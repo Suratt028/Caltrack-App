@@ -1,0 +1,4 @@
+# Windows/Linux, Python 3.14, NVIDIA GPU (CUDA 12.6). CPU only: remove the first line and both "+cu126".
+--extra-index-url https://download.pytorch.org/whl/cu126
+torch==2.14.1+cu126
+torchvision==0.29.1+cu126

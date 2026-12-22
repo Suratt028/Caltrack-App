@@ -43,3 +43,13 @@ server-runtime.*.log
 # generated native folders
 /ios
 /android
+
+# food classifier: photos, weights and results stay out of git (see ml/README.md)
+/ml/.venv/
+/ml/.cache/
+/ml/data/
+/ml/runs/
+__pycache__/
+*.pt
+*.pth
+*.onnx

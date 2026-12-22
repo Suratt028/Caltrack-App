@@ -1,0 +1,300 @@
+{
+  "about": "THFOOD-50 label -> CalTrack foodId, best first. exact = the same dish; close = same kind of dish but other meat, or with/without rice, so the user must confirm. Thai names were translated from the labels without seeing the photos. Check with: python labels.py",
+  "labels": {
+    "BitterMelonSoup": {
+      "nameTh": "ต้มจืดมะระยัดไส้",
+      "foods": []
+    },
+    "BooPadPongali": {
+      "nameTh": "ปูผัดผงกะหรี่",
+      "foods": []
+    },
+    "CurriedFishCake": {
+      "nameTh": "ทอดมันปลา",
+      "foods": [
+        {"foodId": "INMU-T214", "nameTh": "ทอดมัน, ปลา", "match": "exact"},
+        {"foodId": "11062", "nameTh": "ข้าวราดทอดมันปลากราย", "match": "close"}
+      ]
+    },
+    "Dumpling": {
+      "nameTh": "ขนมจีบ/เกี๊ยว",
+      "foods": [
+        {"foodId": "INMU-T243", "nameTh": "ขนมจีบ, หมูสับ", "match": "close"}
+      ],
+      "note": "ต้องดูภาพว่าเป็นขนมจีบหรือเกี๊ยว"
+    },
+    "EggsStewed": {
+      "nameTh": "ไข่พะโล้",
+      "foods": [
+        {"foodId": "INMU-T226", "nameTh": "ต้มพะโล้, รวม", "match": "close"},
+        {"foodId": "INMU-T44", "nameTh": "ข้าวราดไข่พะโล้", "match": "close"},
+        {"foodId": "11061", "nameTh": "ข้าวราดต้มพะโล้", "match": "close"}
+      ]
+    },
+    "FriedChicken": {
+      "nameTh": "ไก่ทอด",
+      "foods": [
+        {"foodId": "INMU-F21", "nameTh": "ไก่, สะโพก, ทอด", "match": "close"},
+        {"foodId": "14005", "nameTh": "ไก่, น่อง, ทอด", "match": "close"}
+      ]
+    },
+    "FriedKale": {
+      "nameTh": "ผัดคะน้า",
+      "foods": [
+        {"foodId": "11065", "nameTh": "ข้าวราดผัดคะน้าหมูกรอบ", "match": "close"}
+      ]
+    },
+    "FriedMusselPancakes": {
+      "nameTh": "หอยทอด",
+      "foods": [
+        {"foodId": "11097", "nameTh": "หอยทอด", "match": "exact"}
+      ]
+    },
+    "GaengJued": {
+      "nameTh": "แกงจืด",
+      "foods": []
+    },
+    "GaengKeawWan": {
+      "nameTh": "แกงเขียวหวาน",
+      "foods": [
+        {"foodId": "INMU-T184", "nameTh": "แกงเขียวหวาน, ไก่", "match": "exact"},
+        {"foodId": "11135", "nameTh": "แกงเขียวหวานหมู", "match": "close"}
+      ]
+    },
+    "GaiYang": {
+      "nameTh": "ไก่ย่าง",
+      "foods": [
+        {"foodId": "INMU-F111", "nameTh": "ไก่, ย่าง", "match": "exact"}
+      ]
+    },
+    "GoongObWoonSen": {
+      "nameTh": "กุ้งอบวุ้นเส้น",
+      "foods": []
+    },
+    "GoongPao": {
+      "nameTh": "กุ้งเผา",
+      "foods": [
+        {"foodId": "INMU-G204", "nameTh": "กุ้งก้ามกราม, ไม่มีไข่, เผา", "match": "exact"}
+      ]
+    },
+    "GrilledQquid": {
+      "nameTh": "ปลาหมึกย่าง",
+      "foods": []
+    },
+    "HoyKraeng": {
+      "nameTh": "หอยแครงลวก",
+      "foods": [
+        {"foodId": "INMU-G171", "nameTh": "หอยแครง, ลวก", "match": "exact"}
+      ]
+    },
+    "HoyLaiPrikPao": {
+      "nameTh": "หอยลายผัดพริกเผา",
+      "foods": [
+        {"foodId": "INMU-G224", "nameTh": "หอยลาย, ผัด", "match": "close"},
+        {"foodId": "11075", "nameTh": "ข้าวราดผัดเผ็ดหอยลาย", "match": "close"}
+      ]
+    },
+    "Joke": {
+      "nameTh": "โจ๊ก",
+      "foods": [
+        {"foodId": "INMU-T68", "nameTh": "โจ๊ก, หมู", "match": "exact"}
+      ]
+    },
+    "KaiJeowMooSaap": {
+      "nameTh": "ไข่เจียวหมูสับ",
+      "foods": [
+        {"foodId": "14010", "nameTh": "ไข่เจียว", "match": "close"},
+        {"foodId": "11058", "nameTh": "ข้าวราดไข่เจียวหมูสับ", "match": "close"}
+      ]
+    },
+    "KaiThoon": {
+      "nameTh": "ไข่ตุ๋น",
+      "foods": [
+        {"foodId": "INMU-H6", "nameTh": "ไข่ไก่, ตุ๋น (เติมน้ำและน้ำปลา)", "match": "exact"}
+      ]
+    },
+    "KaoManGai": {
+      "nameTh": "ข้าวมันไก่",
+      "foods": [
+        {"foodId": "11045", "nameTh": "ข้าวมันไก่", "match": "exact"}
+      ]
+    },
+    "KaoMooDang": {
+      "nameTh": "ข้าวหมูแดง",
+      "foods": [
+        {"foodId": "11087", "nameTh": "ข้าวหมูแดง", "match": "exact"}
+      ]
+    },
+    "KhanomJeenNamYaKati": {
+      "nameTh": "ขนมจีนน้ำยากะทิ",
+      "foods": [
+        {"foodId": "11161", "nameTh": "ขนมจีนน้ำยากะทิ", "match": "exact"}
+      ]
+    },
+    "KhaoMokGai": {
+      "nameTh": "ข้าวหมกไก่",
+      "foods": [
+        {"foodId": "11167", "nameTh": "ข้าวหมกไก่", "match": "exact"},
+        {"foodId": "11086", "nameTh": "ข้าวหมกไก่ + อาจาด", "match": "close"}
+      ]
+    },
+    "KhaoMooTodGratiem": {
+      "nameTh": "ข้าวหมูทอดกระเทียม",
+      "foods": [
+        {"foodId": "11084", "nameTh": "ข้าวราดหมูทอดกระเทียมพริกไทย", "match": "exact"}
+      ]
+    },
+    "KhaoNiewMaMuang": {
+      "nameTh": "ข้าวเหนียวมะม่วง",
+      "foods": []
+    },
+    "KkaoKlukKaphi": {
+      "nameTh": "ข้าวคลุกกะปิ",
+      "foods": [
+        {"foodId": "11043", "nameTh": "ข้าวคลุกกะปิ", "match": "exact"}
+      ]
+    },
+    "KorMooYang": {
+      "nameTh": "คอหมูย่าง",
+      "foods": [
+        {"foodId": "INMU-F97", "nameTh": "หมู, คอ, ย่าง", "match": "exact"}
+      ]
+    },
+    "KuaKling": {
+      "nameTh": "คั่วกลิ้ง",
+      "foods": [
+        {"foodId": "11172", "nameTh": "ผัดคั่วกลิ้ง, เนื้อวัว", "match": "close"},
+        {"foodId": "11048", "nameTh": "ข้าวราดแกงคั่วกลิ้งหมู", "match": "close"}
+      ]
+    },
+    "KuayJab": {
+      "nameTh": "ก๋วยจั๊บ",
+      "foods": [
+        {"foodId": "INMU-T3", "nameTh": "ก๋วยจั๊บ", "match": "exact"},
+        {"foodId": "11003", "nameTh": "ก๋วยจั๊บน้ำข้น", "match": "close"}
+      ]
+    },
+    "KuayTeowReua": {
+      "nameTh": "ก๋วยเตี๋ยวเรือ",
+      "foods": [
+        {"foodId": "11016", "nameTh": "ก๋วยเตี๋ยวเส้นเล็ก, หมู, น้ำตก", "match": "close"}
+      ]
+    },
+    "LarbMoo": {
+      "nameTh": "ลาบหมู",
+      "foods": [
+        {"foodId": "11184", "nameTh": "ลาบคั่ว, หมู", "match": "close"}
+      ]
+    },
+    "MassamanGai": {
+      "nameTh": "แกงมัสมั่นไก่",
+      "foods": [
+        {"foodId": "INMU-T189", "nameTh": "แกงมัสมั่น, ไก่", "match": "exact"},
+        {"foodId": "11053", "nameTh": "ข้าวราดแกงมัสมั่นไก่", "match": "close"}
+      ]
+    },
+    "MooSatay": {
+      "nameTh": "หมูสะเต๊ะ",
+      "foods": [
+        {"foodId": "INMU-T309", "nameTh": "หมูสะเต๊ะ", "match": "exact"}
+      ]
+    },
+    "NamTokMoo": {
+      "nameTh": "น้ำตกหมู",
+      "foods": []
+    },
+    "PadPakBung": {
+      "nameTh": "ผัดผักบุ้งไฟแดง",
+      "foods": []
+    },
+    "PadPakRuamMit": {
+      "nameTh": "ผัดผักรวมมิตร",
+      "foods": [
+        {"foodId": "11071", "nameTh": "ข้าวราดผัดผักรวม", "match": "close"}
+      ]
+    },
+    "PadThai": {
+      "nameTh": "ผัดไทย",
+      "foods": [
+        {"foodId": "11007", "nameTh": "ก๋วยเตี๋ยวผัดไทย, ใส่ไข่", "match": "exact"}
+      ]
+    },
+    "PadYordMala": {
+      "nameTh": "ผัดยอดมะระ (ยอดฟักแม้ว)",
+      "foods": [],
+      "note": "แปลจากชื่อ label ต้องดูภาพยืนยัน"
+    },
+    "PhatKaphrao": {
+      "nameTh": "ผัดกะเพรา",
+      "foods": [
+        {"foodId": "INMU-T174", "nameTh": "ผัดกะเพราไก่", "match": "close"},
+        {"foodId": "11063", "nameTh": "ข้าวราดผัดกะเพราไก่", "match": "close"}
+      ]
+    },
+    "PorkStickyNoodles": {
+      "nameTh": null,
+      "foods": [],
+      "note": "ยังไม่แน่ใจว่าเป็นเมนูใด ต้องดูภาพก่อน"
+    },
+    "Roast_duck": {
+      "nameTh": "เป็ดย่าง",
+      "foods": [
+        {"foodId": "INMU-F117", "nameTh": "เป็ด, ย่าง", "match": "exact"},
+        {"foodId": "INMU-T207", "nameTh": "ข้าวหน้าเป็ดย่าง", "match": "close"}
+      ]
+    },
+    "Roast_fish": {
+      "nameTh": "ปลาเผา",
+      "foods": [
+        {"foodId": "INMU-G214", "nameTh": "ปลานิล, เนื้อ, เผาเกลือ", "match": "close"}
+      ]
+    },
+    "Somtam": {
+      "nameTh": "ส้มตำ",
+      "foods": [
+        {"foodId": "INMU-T231", "nameTh": "ส้มตำ, ไทย", "match": "exact"},
+        {"foodId": "11203", "nameTh": "ส้มตำ, ปลาร้า", "match": "close"}
+      ]
+    },
+    "SonInLawEggs": {
+      "nameTh": "ไข่ลูกเขย",
+      "foods": []
+    },
+    "StewedPorkLeg": {
+      "nameTh": "ขาหมูพะโล้",
+      "foods": [
+        {"foodId": "INMU-T308", "nameTh": "หมู, เท้า(คากิ), ต้มพะโล้", "match": "close"},
+        {"foodId": "11042", "nameTh": "ข้าวขาหมู", "match": "close"}
+      ]
+    },
+    "Suki": {
+      "nameTh": "สุกี้",
+      "foods": [
+        {"foodId": "11092", "nameTh": "สุกี้, รวมมิตร, น้ำ", "match": "close"}
+      ]
+    },
+    "TomKhaGai": {
+      "nameTh": "ต้มข่าไก่",
+      "foods": [
+        {"foodId": "INMU-T211", "nameTh": "ต้มข่าไก่", "match": "exact"}
+      ]
+    },
+    "TomYumGoong": {
+      "nameTh": "ต้มยำกุ้ง",
+      "foods": [
+        {"foodId": "INMU-T212", "nameTh": "ต้มยำ, กุ้ง", "match": "exact"}
+      ]
+    },
+    "YamWoonSen": {
+      "nameTh": "ยำวุ้นเส้น",
+      "foods": []
+    },
+    "Yentafo": {
+      "nameTh": "เย็นตาโฟ",
+      "foods": [
+        {"foodId": "11028", "nameTh": "ก๋วยเตี๋ยวเส้นใหญ่, เย็นตาโฟ, น้ำ", "match": "exact"},
+        {"foodId": "11008", "nameTh": "ก๋วยเตี๋ยววุ้นเส้น, เย็นตาโฟ, น้ำ", "match": "close"}
+      ]
+    }
+  }
+}
