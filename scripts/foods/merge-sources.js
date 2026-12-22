@@ -251,7 +251,7 @@ function mergeSources({ proposed, extras, inmu, names }) {
 
   const rows = [...base.values()].map((r) => ({
     ...r,
-    valueSources: Object.fromEntries(NUTRIENTS.filter((f) => isNum(r[f])).map((f) => [f, r.estimated?.includes(f) ? 'calc:clean-foods' : sourceTag(r)])),
+    valueSources: Object.fromEntries(NUTRIENTS.filter((f) => isNum(r[f])).map((f) => [f, r.estimated?.includes(f) ? (r.origins[0] === 'thai-table' ? 'calc:clean-foods' : `calc:${r.origins[0]}`) : sourceTag(r)])),
   }));
   rows.forEach(perServingToPer100g);
 

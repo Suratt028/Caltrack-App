@@ -40,7 +40,8 @@ function loadExtras() {
   const dir = path.join(ROOT, 'data', 'extra');
   const files = fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => f.endsWith('.json')).sort() : [];
   return [
-    { origin: 'usda', foods: readJson('data/usda/usda-foods.json').foods },
+    // Without a reported fibre value, USDA's available carbs are only total carbs: an estimate.
+    { origin: 'usda', foods: readJson('data/usda/usda-foods.json').foods.map((r) => (isNum(r.fiber_g) ? r : { ...r, estimated: [...new Set([...(r.estimated || []), 'carbAvailable_g'])] })) },
     ...files.map((f) => ({ origin: path.basename(f, '.json'), foods: readJson(`data/extra/${f}`).foods })),
   ];
 }

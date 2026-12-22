@@ -27,7 +27,7 @@ All 1167 `foodId` values of the Thai table are kept.
 |---|---|---|
 | Thai Food Composition Table | 1167 | 392 |
 | INMU Thai Food Composition Database | 1278 | 237 |
-| USDA FoodData Central | 43 | 0 |
+| USDA FoodData Central | 43 | 4 |
 
 ## Food codes INMU uses twice
 
