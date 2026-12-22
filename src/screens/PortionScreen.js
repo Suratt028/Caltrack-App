@@ -12,7 +12,7 @@ import ScreenHeader from '../components/ScreenHeader';
 import SegmentedControl from '../components/SegmentedControl';
 import PortionStepper from '../components/PortionStepper';
 import Banner from '../components/Banner';
-import { defaultMealForNow } from '../components/MealChips';
+import { MEAL_SEGMENTS, defaultMealForNow } from '../components/MealChips';
 import {
   EGG_SIZE_PORTIONS,
   HOUSEHOLD_UNIT_GRAMS,
@@ -20,14 +20,6 @@ import {
   nutritionForGrams,
 } from '../utils/foodPortions';
 import styles from '../style/screens/PortionScreenStyles';
-
-// Short meal labels — same wording as the web prototype (meals.*Short).
-const MEAL_OPTIONS = [
-  { value: 'breakfast', label: 'เช้า' },
-  { value: 'lunch', label: 'กลางวัน' },
-  { value: 'dinner', label: 'เย็น' },
-  { value: 'snack', label: 'ว่าง' },
-];
 
 // The food database is per 100 g with no per-dish weights, so household units
 // use standard approximations and count units (ผล, ฟอง, ลูก, ชิ้น ...) use the
@@ -98,9 +90,12 @@ export default function PortionScreen({ navigation, route }) {
     };
   }, [routeFood, route?.params?.foodId]);
 
+  // Opened from a link or after a reload there is no screen to go back to.
+  const leave = () => (navigation.canGoBack() ? navigation.goBack() : navigation.navigate('Tabs', { screen: 'Log' }));
+
   const backRight = (
     <Pressable
-      onPress={() => navigation.goBack()}
+      onPress={leave}
       accessibilityRole="button"
       accessibilityLabel="ย้อนกลับ"
       accessibilityHint="ไม่บันทึกการเปลี่ยนแปลง"
@@ -260,7 +255,7 @@ export default function PortionScreen({ navigation, route }) {
         <Card style={styles.sectionCard}>
           <Text style={styles.fieldLabel}>มื้ออาหาร</Text>
           <View style={styles.mealWrap}>
-            <SegmentedControl options={MEAL_OPTIONS} value={meal} onChange={setMeal} label="มื้ออาหาร" />
+            <SegmentedControl options={MEAL_SEGMENTS} value={meal} onChange={setMeal} label="มื้ออาหาร" />
           </View>
 
           <PortionStepper
