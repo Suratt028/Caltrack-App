@@ -21,17 +21,17 @@ const niceMax = (values, step = 500) => {
 
 const LEGEND_ROW = { flexDirection: 'row', flexWrap: 'wrap', columnGap: 16, rowGap: 4, marginTop: 8, marginBottom: 4 };
 
-function LegendItem({ color, outlined = false, label }) {
+function LegendItem({ color, outlined = false, line = false, label }) {
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
       <View
         style={{
-          width: 12,
-          height: 12,
-          borderRadius: 3,
-          ...(outlined
-            ? { borderWidth: 1.5, borderStyle: 'dashed', borderColor: colors.primary }
-            : { backgroundColor: color }),
+          width: line ? 16 : 12,
+          ...(line
+            ? { height: 0, borderTopWidth: 1.5, borderStyle: 'dashed', borderColor: colors.ink }
+            : outlined
+              ? { height: 12, borderRadius: 3, borderWidth: 1.5, borderStyle: 'dashed', borderColor: colors.primary }
+              : { height: 12, borderRadius: 3, backgroundColor: color }),
         }}
       />
       <Text style={{ fontSize: 12, color: colors.inkMuted }}>{label}</Text>
@@ -207,18 +207,6 @@ export default function TrendBarChart({
                   strokeWidth={1.5}
                   strokeDasharray="6,5"
                 />
-                {!!goalLabel && !dense && (
-                  <SvgText
-                    x={width - PAD.right}
-                    y={Math.max(y(safeGoal) - 6, 12)}
-                    fontSize={11}
-                    fontWeight="600"
-                    fill={colors.ink}
-                    textAnchor="end"
-                  >
-                    {goalLabel}
-                  </SvgText>
-                )}
               </React.Fragment>
             )}
           </Svg>
@@ -232,6 +220,8 @@ export default function TrendBarChart({
           {data.some((datum) => datum.highlight && datum.value != null) && (
             <LegendItem outlined label="วันนี้ (ยังไม่ครบ)" />
           )}
+          {/* Named here, not on the line, where it covered the bars' own numbers. */}
+          {!!goalLabel && <LegendItem line label={goalLabel} />}
         </View>
       )}
 
