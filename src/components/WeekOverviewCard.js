@@ -2,7 +2,7 @@ import React, { useMemo } from 'react';
 import { View } from 'react-native';
 import { Text } from './AppText';
 import Card from './Card';
-import { colors, spacing, typography } from '../theme/colors';
+import styles from '../style/components/WeekOverviewCardStyles';
 import { lastNDays, todayKey } from '../utils/calculations';
 import { averageKcal, finishedDays, summarizeDays, weightChange } from '../utils/trendStats';
 
@@ -12,16 +12,16 @@ const formatKg = (value) => Number(value).toLocaleString('th-TH', { maximumFract
 function Stat({ label, value, unit, note }) {
   return (
     <View
-      style={{ flexGrow: 1, flexBasis: 90, minWidth: 0 }}
+      style={styles.stat}
       accessible
       accessibilityLabel={[label, value, unit, note].filter(Boolean).join(' ')}
     >
-      <Text style={{ fontSize: 12, color: colors.inkMuted }}>{label}</Text>
-      <Text style={{ fontSize: 20, fontWeight: '700', color: colors.ink, fontVariant: ['tabular-nums'] }}>
+      <Text style={styles.label}>{label}</Text>
+      <Text style={styles.value}>
         {value}
-        {value === '—' ? null : <Text style={{ fontSize: 12, fontWeight: '500', color: colors.inkMuted }}> {unit}</Text>}
+        {value === '—' ? null : <Text style={styles.unit}> {unit}</Text>}
       </Text>
-      {!!note && <Text style={{ fontSize: 12, color: colors.inkMuted }}>{note}</Text>}
+      {!!note && <Text style={styles.note}>{note}</Text>}
     </View>
   );
 }
@@ -40,8 +40,8 @@ export default function WeekOverviewCard({ logsByDay, weightsByDay, goalKcal = 0
 
   return (
     <Card style={style}>
-      <Text style={{ ...typography.h3, color: colors.ink, marginBottom: spacing.sm }}>7 วันล่าสุด</Text>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md }}>
+      <Text style={styles.title}>7 วันล่าสุด</Text>
+      <View style={styles.row}>
         <Stat label="เฉลี่ยต่อวัน" value={average == null ? '—' : formatNumber(average)} unit="kcal" />
         <Stat
           label="อยู่ในเป้า"
@@ -55,7 +55,7 @@ export default function WeekOverviewCard({ logsByDay, weightsByDay, goalKcal = 0
           note={change == null ? '' : `${change > 0 ? '+' : ''}${formatKg(change)} กก. ใน 30 วัน`}
         />
       </View>
-      <Text style={{ fontSize: 12, color: colors.inkMuted, marginTop: spacing.sm }}>
+      <Text style={styles.footnote}>
         ไม่นับวันนี้และวันที่ไม่มีบันทึก
       </Text>
     </Card>

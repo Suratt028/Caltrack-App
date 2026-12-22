@@ -319,7 +319,7 @@ export default function AuthScreen() {
                     onPress={() => switchMode('forgot')}
                     accessibilityRole="button"
                     accessibilityLabel="ลืมรหัสผ่าน"
-                    hitSlop={8}
+                    hitSlop={8} style={styles.inlineLink}
                   >
                     <Text style={styles.linkText}>ลืมรหัสผ่าน?</Text>
                   </Pressable>
@@ -333,7 +333,7 @@ export default function AuthScreen() {
                     disabled={submitting}
                     accessibilityRole="button"
                     accessibilityLabel="ส่งรหัสยืนยันอีกครั้ง"
-                    hitSlop={8}
+                    hitSlop={8} style={styles.inlineLink}
                   >
                     <Text style={styles.linkText}>ส่งรหัสอีกครั้ง</Text>
                   </Pressable>

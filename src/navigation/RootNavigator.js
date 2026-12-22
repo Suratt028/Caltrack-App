@@ -1,11 +1,12 @@
 import React from 'react';
-import { NavigationContainer } from '@react-navigation/native';
+import { DefaultTheme, NavigationContainer } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
 import { Platform, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors } from '../theme/colors';
+import navStyles from '../style/NavigationStyles';
 
 import HomeScreen from '../screens/HomeScreen';
 import LogScreen from '../screens/LogScreen';
@@ -18,6 +19,8 @@ import PortionScreen from '../screens/PortionScreen';
 import NoLogReminderScheduler from '../components/NoLogReminderScheduler';
 import { DesktopSideBar, DesktopTopBar } from '../components/DesktopNav';
 import useDeviceLayout from '../utils/useDeviceLayout';
+
+const NAV_THEME = { ...DefaultTheme, colors: { ...DefaultTheme.colors, background: colors.bg } };
 
 const Tab = createBottomTabNavigator();
 const Stack = createNativeStackNavigator();
@@ -87,7 +90,7 @@ function Tabs({ navigation }) {
           boxShadow: '0px -2px 10px rgba(27, 61, 47, 0.08)',
           elevation: 6,
         },
-        tabBarLabelStyle: { fontSize: 11, fontWeight: '700' },
+        tabBarLabelStyle: navStyles.tabLabel,
         tabBarIcon: ({ color, size, focused }) => {
           if (route.name === 'Scan') {
             return (
@@ -163,7 +166,7 @@ function Tabs({ navigation }) {
 
 export default function RootNavigator() {
   return (
-    <NavigationContainer linking={Platform.OS === 'web' ? WEB_LINKING : undefined}>
+    <NavigationContainer theme={NAV_THEME} linking={Platform.OS === 'web' ? WEB_LINKING : undefined}>
       <Stack.Navigator
         screenOptions={{
           headerShown: false,

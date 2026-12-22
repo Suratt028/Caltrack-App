@@ -185,6 +185,7 @@ export default function HomeScreen({ navigation }) {
           accessibilityLabel="ดูโปรไฟล์"
           accessibilityHint="เปิดหน้าโปรไฟล์เพื่อดูหรือแก้ไขเป้าหมายของคุณ"
           hitSlop={8}
+          style={styles.headerLink}
         >
           <Text style={styles.linkText}>ดูโปรไฟล์</Text>
         </Pressable>
