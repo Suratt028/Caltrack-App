@@ -1,5 +1,5 @@
 import { StyleSheet } from 'react-native';
-import { colors, radius, spacing, typography } from '../../theme/colors';
+import { colors, radius, spacing, size, fontSize, lineHeight, typography } from '../../theme/colors';
 
 export default StyleSheet.create({
   title: {
@@ -8,9 +8,9 @@ export default StyleSheet.create({
   },
   helper: {
     ...typography.body,
-    fontSize: 13,
+    fontSize: fontSize.sm,
     color: colors.inkMuted,
-    lineHeight: 19,
+    lineHeight: lineHeight.sm,
     marginTop: spacing.xs,
     marginBottom: spacing.md,
   },
@@ -34,18 +34,18 @@ export default StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
-    minHeight: 44,
+    minHeight: size.touch,
   },
   indexBadge: {
     width: 28,
     height: 28,
-    borderRadius: 14,
+    borderRadius: radius.pill,
     backgroundColor: colors.primarySoft,
     alignItems: 'center',
     justifyContent: 'center',
   },
   indexBadgeText: {
-    fontSize: 14,
+    fontSize: fontSize.md,
     fontWeight: '700',
     color: colors.primary,
   },
@@ -58,12 +58,12 @@ export default StyleSheet.create({
     color: colors.ink,
   },
   itemMeta: {
-    fontSize: 13,
+    fontSize: fontSize.sm,
     color: colors.inkMuted,
-    marginTop: 2,
+    marginTop: spacing.xxs,
   },
   label: {
-    fontSize: 13,
+    fontSize: fontSize.sm,
     fontWeight: '600',
     color: colors.inkMuted,
     marginTop: spacing.md,
@@ -79,10 +79,10 @@ export default StyleSheet.create({
   chip: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    minHeight: 40,
+    gap: spacing.xs,
+    minHeight: size.touch,
     maxWidth: '100%',
-    paddingHorizontal: 14,
+    paddingHorizontal: spacing.md,
     borderRadius: radius.pill,
     borderWidth: 1,
     borderColor: colors.border,
@@ -98,7 +98,7 @@ export default StyleSheet.create({
     backgroundColor: 'transparent',
   },
   chipText: {
-    fontSize: 14,
+    fontSize: fontSize.md,
     color: colors.ink,
     flexShrink: 1,
   },
@@ -125,8 +125,8 @@ export default StyleSheet.create({
     borderColor: colors.border,
     borderRadius: radius.sm,
     paddingHorizontal: spacing.md,
-    paddingVertical: 10,
-    fontSize: 15,
+    paddingVertical: spacing.sm,
+    fontSize: fontSize.base,
     color: colors.ink,
   },
   inputInvalid: {
@@ -134,11 +134,11 @@ export default StyleSheet.create({
   },
   searchInput: {
     flex: 1,
-    minHeight: 44,
+    minHeight: size.touch,
   },
   searchBtn: {
-    minWidth: 52,
-    minHeight: 44,
+    minWidth: size.controlLg,
+    minHeight: size.touch,
     backgroundColor: colors.primary,
     borderRadius: radius.sm,
     marginLeft: spacing.sm,
@@ -148,23 +148,23 @@ export default StyleSheet.create({
   searchResult: {
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
-    paddingVertical: 10,
-    minHeight: 48,
+    paddingVertical: spacing.sm,
+    minHeight: size.control,
     justifyContent: 'center',
   },
   searchResultName: {
     color: colors.ink,
     fontWeight: '700',
-    fontSize: 14,
+    fontSize: fontSize.md,
   },
   searchResultMeta: {
     color: colors.inkMuted,
-    fontSize: 13,
-    marginTop: 2,
+    fontSize: fontSize.sm,
+    marginTop: spacing.xxs,
   },
   searchError: {
     color: colors.inkMuted,
-    fontSize: 13,
+    fontSize: fontSize.sm,
     marginTop: spacing.sm,
   },
 
@@ -172,11 +172,11 @@ export default StyleSheet.create({
   portionRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: spacing.sm,
   },
   portionChip: {
-    width: 46,
-    height: 44,
+    width: size.touch,
+    height: size.touch,
     borderRadius: radius.sm,
     borderWidth: 1,
     borderColor: colors.border,
@@ -185,33 +185,33 @@ export default StyleSheet.create({
     justifyContent: 'center',
   },
   portionChipText: {
-    fontSize: 15,
+    fontSize: fontSize.base,
     color: colors.ink,
   },
   gramsBox: {
     flex: 1,
     minWidth: 72,
-    height: 44,
+    height: size.touch,
     flexDirection: 'row',
     alignItems: 'center',
     borderWidth: 1,
     borderColor: colors.border,
     borderRadius: radius.sm,
-    paddingHorizontal: 10,
+    paddingHorizontal: spacing.ms,
     backgroundColor: colors.surface,
   },
   gramsInput: {
     flex: 1,
     minWidth: 0,
-    fontSize: 15,
+    fontSize: fontSize.base,
     color: colors.ink,
     textAlign: 'right',
     paddingVertical: 0,
   },
   gramsUnit: {
-    fontSize: 13,
+    fontSize: fontSize.sm,
     color: colors.inkMuted,
-    marginLeft: 4,
+    marginLeft: spacing.xs,
   },
   itemFooter: {
     flexDirection: 'row',
@@ -225,16 +225,16 @@ export default StyleSheet.create({
   },
   itemMacros: {
     flex: 1,
-    fontSize: 13,
+    fontSize: fontSize.sm,
     color: colors.inkMuted,
   },
   itemKcal: {
-    fontSize: 20,
+    fontSize: fontSize.h2,
     fontWeight: '800',
     color: colors.ink,
   },
   itemKcalUnit: {
-    fontSize: 13,
+    fontSize: fontSize.sm,
     fontWeight: '400',
     color: colors.inkMuted,
   },
@@ -244,7 +244,7 @@ export default StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    minHeight: 48,
+    minHeight: size.control,
     borderRadius: radius.md,
     borderWidth: 1.5,
     borderColor: colors.primary,
@@ -254,7 +254,7 @@ export default StyleSheet.create({
   addBtnText: {
     color: colors.primaryDark,
     fontWeight: '700',
-    fontSize: 14,
+    fontSize: fontSize.md,
     marginLeft: spacing.xs,
   },
   totalsCard: {
@@ -270,16 +270,16 @@ export default StyleSheet.create({
   },
   totalsTitle: {
     ...typography.label,
-    fontSize: 14,
+    fontSize: fontSize.md,
     color: colors.primaryDark,
   },
   totalsKcal: {
-    fontSize: 26,
+    fontSize: fontSize.h1,
     fontWeight: '800',
     color: colors.ink,
   },
   totalsKcalUnit: {
-    fontSize: 14,
+    fontSize: fontSize.md,
     fontWeight: '400',
     color: colors.inkMuted,
   },
@@ -296,22 +296,22 @@ export default StyleSheet.create({
   macroDot: {
     width: 8,
     height: 8,
-    borderRadius: 4,
-    marginRight: 6,
+    borderRadius: radius.pill,
+    marginRight: spacing.sm,
   },
   macroText: {
-    fontSize: 13,
+    fontSize: fontSize.sm,
     fontWeight: '600',
     color: colors.ink,
   },
   cancelBtn: {
-    minHeight: 48,
+    minHeight: size.control,
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: spacing.xs,
   },
   cancelText: {
-    fontSize: 14,
+    fontSize: fontSize.md,
     fontWeight: '600',
     color: colors.inkMuted,
   },

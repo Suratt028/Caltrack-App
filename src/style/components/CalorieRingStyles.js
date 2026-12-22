@@ -1,5 +1,5 @@
 import { StyleSheet } from 'react-native';
-import { colors } from '../../theme/colors';
+import { colors, spacing, fontSize, lineHeight } from '../../theme/colors';
 
 export default StyleSheet.create({
   wrap: {
@@ -16,10 +16,10 @@ export default StyleSheet.create({
     color: colors.ink,
     // Noto Sans Thai's ascent is tall: at the 42px stat size a tighter line box
     // clips the top of the digits on iOS.
-    lineHeight: 58,
+    lineHeight: lineHeight.stat,
   },
   unit: {
-    fontSize: 13,
+    fontSize: fontSize.sm,
     fontWeight: '700',
     color: colors.inkMuted,
   },
@@ -27,8 +27,8 @@ export default StyleSheet.create({
     color: colors.carbStrong,
   },
   caption: {
-    marginTop: 6,
-    fontSize: 12,
+    marginTop: spacing.sm,
+    fontSize: fontSize.xs,
     fontWeight: '600',
     color: colors.inkMuted,
   },

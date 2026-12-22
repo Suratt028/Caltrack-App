@@ -1,12 +1,68 @@
 /* Page-level styles for the Expo web build only (imported from index.web.js).
    Components are styled with React Native StyleSheet; this file only covers
-   the document itself: background, base font, focus rings, reduced motion. */
+   the document itself and the dark mode values of the colours in
+   src/theme/colors.js, which reads them as var(--ct-name, light value). */
 
 :root {
-  --brand: #21634c;
-  --surface: #f7f5f0;
-  --text: #1f3a2f;
   color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --ct-bg: #12201A;
+  --ct-surface: #1A2B23;
+  --ct-surfaceMuted: #22362C;
+  --ct-card: #1A2B23;
+  --ct-border: #2C4237;
+  --ct-ink: #E8EFEA;
+  --ct-inkMuted: #B4C4BB;
+  --ct-inkFaint: #A3B5AB;
+  --ct-primary: #5FB493;
+  --ct-primaryDark: #A5D8C3;
+  --ct-primarySoft: #233F33;
+  --ct-mint: #233F33;
+  --ct-turmeric: #D9A752;
+  --ct-turmericDark: #E9C47F;
+  --ct-turmericSoft: #3A3222;
+  --ct-carbStrong: #E9C47F;
+  --ct-barPast: #4F7F69;
+  --ct-warnBg: #3A3222;
+  --ct-chili: #D2917F;
+  --ct-chiliDark: #E3AE9F;
+  --ct-chiliSoft: #3D2A25;
+  --ct-sky: #7FA8CF;
+  --ct-skyDark: #A3C3E2;
+  --ct-skySoft: #22354A;
+  --ct-peach: #1C3228;
+  --ct-peachSoft: #182A21;
+  --ct-danger: #F09A86;
+  --ct-dangerSoft: #42251F;
+  --ct-success: #5FB493;
+  --ct-successSoft: #233F33;
+  --ct-overlay: rgba(0, 0, 0, 0.6);
+  --ct-protein: #7FA8CF;
+  --ct-carbs: #D9A752;
+  --ct-fat: #D2917F;
+  --ct-thumb: #3B5A4B;
+  --ct-handle: #4A6457;
+  --ct-chiliSoftStrong: #4C322B;
+  --ct-sidebar: #16251E;
+  --ct-onDark: #FFFFFF;
+  --ct-onDarkMuted: rgba(230, 240, 231, 0.72);
+  --ct-onDarkActive: rgba(230, 240, 231, 0.16);
+  --ct-onDarkBorder: rgba(255, 255, 255, 0.12);
+  --ct-onTintTrack: rgba(255, 255, 255, 0.2);
+  --ct-white: #0E1A15;
+  --ct-bmi-low-soft: #22354A;
+  --ct-bmi-low-ink: #A3C3E2;
+  --ct-bmi-normal-soft: #233F33;
+  --ct-bmi-normal-ink: #8FD6B2;
+  --ct-bmi-at_risk-soft: #3A3420;
+  --ct-bmi-at_risk-ink: #F0D27A;
+  --ct-bmi-obesity_1-soft: #40301F;
+  --ct-bmi-obesity_1-ink: #F2BC85;
+  --ct-bmi-obesity_2-soft: #42251F;
+  --ct-bmi-obesity_2-ink: #F3A59B;
 }
 
 html {
@@ -15,22 +71,34 @@ html {
 
 body {
   margin: 0;
-  background-color: var(--surface);
-  color: var(--text);
-  font-family: 'Noto Sans Thai', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  background-color: var(--ct-bg, #F7F5F0);
+  color: var(--ct-ink, #1F3A2F);
+  font-family: NotoSansThai_400Regular, 'Noto Sans Thai', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   line-height: 1.55;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }
 
 :where(a, button, input, select, textarea, [tabindex]):focus-visible {
-  outline: 3px solid var(--brand);
+  outline: 3px solid var(--ct-primary, #21634C);
   outline-offset: 2px;
-  border-radius: 6px;
+}
+
+/* Fields already have a border: keep the ring thin and right against it. */
+:where(input, textarea, select):focus-visible {
+  outline-width: 2px;
+  outline-offset: 0;
 }
 
 :focus:not(:focus-visible) {
   outline: none;
+}
+
+/* iOS Safari zooms the page when a focused field's text is under 16px. */
+@supports (-webkit-touch-callout: none) {
+  input, textarea, select {
+    font-size: 16px !important;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -1,17 +1,12 @@
 import React, { useEffect, useRef } from 'react';
-import { Animated, Platform } from 'react-native';
+import { Animated } from 'react-native';
+import { animateTo, springs } from '../theme/motion';
 import styles from '../style/components/CardStyles';
 
 export default function Card({ children, style }) {
   const entrance = useRef(new Animated.Value(0)).current;
 
-  useEffect(() => {
-    Animated.timing(entrance, {
-      toValue: 1,
-      duration: 360,
-      useNativeDriver: Platform.OS !== 'web',
-    }).start();
-  }, [entrance]);
+  useEffect(() => animateTo(entrance, 1, springs.smooth), [entrance]);
 
   return (
     <Animated.View
@@ -25,4 +20,3 @@ export default function Card({ children, style }) {
     </Animated.View>
   );
 }
-

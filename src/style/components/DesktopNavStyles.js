@@ -1,5 +1,5 @@
 import { StyleSheet } from 'react-native';
-import { colors, radius, spacing, typography } from '../../theme/colors';
+import { colors, radius, spacing, size, fontSize, lineHeight, typography, shadows } from '../../theme/colors';
 
 export default StyleSheet.create({
   pressed: { opacity: 0.75 },
@@ -9,7 +9,7 @@ export default StyleSheet.create({
   brandMark: {
     width: 36,
     height: 36,
-    borderRadius: 11,
+    borderRadius: radius.inner,
     backgroundColor: colors.primary,
     alignItems: 'center',
     justifyContent: 'center',
@@ -29,15 +29,15 @@ export default StyleSheet.create({
     borderBottomColor: colors.border,
     zIndex: 10,
   },
-  tagline: { fontSize: 13, color: colors.inkMuted, flexShrink: 1, textAlign: 'center' },
+  tagline: { fontSize: fontSize.sm, color: colors.inkMuted, flexShrink: 1, textAlign: 'center' },
   menuAnchor: { position: 'relative', zIndex: 20 },
   profileChip: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
-    minHeight: 44,
-    paddingLeft: 4,
-    paddingRight: 12,
+    minHeight: size.touch,
+    paddingLeft: spacing.xs,
+    paddingRight: spacing.ms,
     borderRadius: radius.pill,
     maxWidth: 220,
   },
@@ -45,7 +45,7 @@ export default StyleSheet.create({
   avatar: {
     width: 36,
     height: 36,
-    borderRadius: 18,
+    borderRadius: radius.pill,
     backgroundColor: colors.mint,
     alignItems: 'center',
     justifyContent: 'center',
@@ -61,18 +61,17 @@ export default StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
     paddingVertical: spacing.xs,
-    boxShadow: '0px 10px 24px rgba(27, 61, 47, 0.14)',
-    elevation: 8,
+    ...shadows.popover,
   },
   menuItem: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    minHeight: 44,
+    gap: spacing.ms,
+    minHeight: size.touch,
     paddingHorizontal: spacing.md,
   },
   menuItemPressed: { backgroundColor: colors.mint },
-  menuText: { fontSize: 14, color: colors.ink },
+  menuText: { fontSize: fontSize.md, color: colors.ink },
 
   // Side nav
   sideBar: {
@@ -88,16 +87,16 @@ export default StyleSheet.create({
   sideItem: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    minHeight: 48,
-    paddingHorizontal: 12,
+    gap: spacing.ms,
+    minHeight: size.control,
+    paddingHorizontal: spacing.ms,
     borderRadius: radius.sm,
   },
   sideItemHover: { backgroundColor: colors.surfaceMuted },
   sideItemActive: { backgroundColor: colors.mint },
   sideLabel: { ...typography.body, color: colors.inkMuted },
   sideLabelActive: { fontWeight: '700', color: colors.primaryDark },
-  sideNote: { marginTop: spacing.xxl, paddingHorizontal: 12, gap: spacing.sm },
-  sideNoteTitle: { ...typography.label, color: colors.ink, lineHeight: 20 },
-  sideNoteBody: { fontSize: 13, lineHeight: 19, color: colors.inkMuted },
+  sideNote: { marginTop: spacing.xxl, paddingHorizontal: spacing.ms, gap: spacing.sm },
+  sideNoteTitle: { ...typography.label, color: colors.ink, lineHeight: lineHeight.sm },
+  sideNoteBody: { fontSize: fontSize.sm, lineHeight: lineHeight.sm, color: colors.inkMuted },
 });

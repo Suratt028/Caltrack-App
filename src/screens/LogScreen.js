@@ -1,37 +1,30 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { View, Pressable, ActivityIndicator, ScrollView } from 'react-native';
 import { Text } from '../components/AppText';
+import PressableScale from '../components/PressableScale';
 import { TextInput } from '../components/AppTextInput';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../theme/colors';
-import { fetchFocusFoods, macroEnergyShares, searchNutritionFoods } from '../services/foodService';
+import { fetchFocusFoods, macroEnergyShares } from '../services/foodService';
 import FoodFocusPicker, { focusByKey } from '../components/FoodFocusPicker';
-import { isOfflineError } from '../services/atlasService';
 import { useFoodLogs } from '../data/useUserData';
 import FoodSearchRow from '../components/FoodSearchRow';
 import Card from '../components/Card';
 import PrimaryButton from '../components/PrimaryButton';
-import { defaultMealForNow } from '../components/MealChips';
+import { MEAL_LABEL, MEAL_SEGMENTS, defaultMealForNow } from '../components/MealChips';
 import EmptyState from '../components/EmptyState';
 import Banner from '../components/Banner';
 import OfflineState from '../components/OfflineState';
 import ScreenHeader from '../components/ScreenHeader';
 import SegmentedControl from '../components/SegmentedControl';
 import { POPULAR_FOODS, recentFoodNames } from '../utils/quickPicks';
+import useFoodSearch from '../utils/useFoodSearch';
 import { formatServingUnit } from '../utils/foodPortions';
 import styles from '../style/screens/LogScreenStyles';
 
-const SEARCH_DEBOUNCE_MS = 200;
 const SEARCH_LIMIT = 20;
-
-// Short meal labels — same wording as the web prototype (meals.*Short).
-const MEAL_OPTIONS = [
-  { value: 'breakfast', label: 'เช้า' },
-  { value: 'lunch', label: 'กลางวัน' },
-  { value: 'dinner', label: 'เย็น' },
-  { value: 'snack', label: 'ว่าง' },
-];
+const MAX_KCAL = 10000;
 
 /**
  * Log search screen (mirrors the web LogSearchScreen): pick a meal, search the
@@ -48,51 +41,19 @@ export default function LogScreen({ navigation, route }) {
     if (requestedMeal) setMeal(requestedMeal);
   }, [requestedMeal, route?.params?.requestedAt]);
   const [query, setQuery] = useState('');
-  const [results, setResults] = useState([]);
-  const [searching, setSearching] = useState(false);
-  const [searchError, setSearchError] = useState('');
-  // Set (to { timedOut }) when the server couldn't be reached, so we show an offline state.
-  const [searchOffline, setSearchOffline] = useState(null);
-  const [searchAttempt, setSearchAttempt] = useState(0);
+  const {
+    results,
+    searching,
+    error: searchError,
+    offline: searchOffline,
+    retry: retrySearch,
+  } = useFoodSearch(query, SEARCH_LIMIT);
   const [manualOpen, setManualOpen] = useState(false);
   const [manualName, setManualName] = useState('');
   const [manualKcal, setManualKcal] = useState('');
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
-
-  // Debounced search of the server's food database (with stale-response guard).
-  useEffect(() => {
-    const trimmed = query.trim();
-    if (!trimmed) {
-      setResults([]);
-      setSearching(false);
-      setSearchError('');
-      setSearchOffline(null);
-      return undefined;
-    }
-    let cancelled = false;
-    setSearching(true);
-    setSearchError('');
-    setSearchOffline(null);
-    const timer = setTimeout(async () => {
-      try {
-        const data = await searchNutritionFoods(trimmed, SEARCH_LIMIT);
-        if (!cancelled) setResults(Array.isArray(data) ? data : []);
-      } catch (error) {
-        if (!cancelled) {
-          setResults([]);
-          if (isOfflineError(error)) setSearchOffline({ timedOut: !!error.timedOut });
-          setSearchError(error?.message || 'ค้นหาอาหารไม่สำเร็จ กรุณาลองใหม่อีกครั้ง');
-        }
-      } finally {
-        if (!cancelled) setSearching(false);
-      }
-    }, SEARCH_DEBOUNCE_MS);
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-    };
-  }, [query, searchAttempt]);
+  const [savedNotice, setSavedNotice] = useState('');
 
   // "เลือกตามสไตล์มื้อนี้": foods whose energy leans on protein / carbs / fat.
   const [focus, setFocus] = useState(null);
@@ -165,14 +126,20 @@ export default function LogScreen({ navigation, route }) {
 
   const saveManual = async () => {
     const name = manualName.trim();
+    const kcal = Number(manualKcal.replace(',', '.'));
     if (!name || saving) return;
+    if (!manualKcal.trim() || !Number.isFinite(kcal) || kcal < 0 || kcal > MAX_KCAL) {
+      setSaveError(`กรอกพลังงานเป็นตัวเลข 0–${MAX_KCAL.toLocaleString('th-TH')} kcal`);
+      return;
+    }
     setSaving(true);
     setSaveError('');
+    setSavedNotice('');
     try {
       await addFoodLog({
         name,
         meal,
-        kcal: Number(manualKcal) || 0,
+        kcal,
         protein: 0,
         carbs: 0,
         fat: 0,
@@ -182,6 +149,7 @@ export default function LogScreen({ navigation, route }) {
       setManualName('');
       setManualKcal('');
       setManualOpen(false);
+      setSavedNotice(`บันทึก "${name}" ใน${MEAL_LABEL[meal]}แล้ว`);
     } catch (error) {
       // Keep the form open (with the typed values) so the user can retry.
       setSaveError(error?.message || 'บันทึกไม่สำเร็จ กรุณาลองใหม่อีกครั้ง');
@@ -201,7 +169,7 @@ export default function LogScreen({ navigation, route }) {
 
         {/* Meal */}
         <View style={styles.mealWrap}>
-          <SegmentedControl options={MEAL_OPTIONS} value={meal} onChange={setMeal} label="มื้ออาหาร" />
+          <SegmentedControl options={MEAL_SEGMENTS} value={meal} onChange={setMeal} label="มื้ออาหาร" />
         </View>
 
         {/* Search field */}
@@ -255,11 +223,15 @@ export default function LogScreen({ navigation, route }) {
               <Text style={styles.loadingText}>{`กำลังเลือก${focusInfo.listTitle}…`}</Text>
             </View>
           ) : focusError ? (
-            <Banner
-              tone="error"
-              message={focusError}
-              onDismiss={() => setFocusAttempt((attempt) => attempt + 1)}
-            />
+            <Card style={styles.emptyCard}>
+              <EmptyState
+                icon="cloud-offline-outline"
+                title="โหลดเมนูแนะนำไม่สำเร็จ"
+                message={focusError}
+                actionTitle="ลองใหม่"
+                onAction={() => setFocusAttempt((attempt) => attempt + 1)}
+              />
+            </Card>
           ) : focusFoods.length === 0 ? (
             <Card style={styles.emptyCard}>
               <EmptyState icon="restaurant-outline" title="ยังไม่มีเมนูในหมวดนี้" message="ลองค้นหาชื่ออาหารที่ต้องการได้เลย" />
@@ -277,7 +249,7 @@ export default function LogScreen({ navigation, route }) {
             <Text style={styles.quickPickTitle}>{recentNames.length ? 'ทานล่าสุด' : 'เมนูยอดนิยม'}</Text>
             <View style={styles.chipRow}>
               {(recentNames.length ? recentNames : POPULAR_FOODS).map((name) => (
-                <Pressable
+                <PressableScale
                   key={name}
                   onPress={() => setQuery(name)}
                   accessibilityRole="button"
@@ -285,7 +257,7 @@ export default function LogScreen({ navigation, route }) {
                   style={({ pressed }) => [styles.chip, pressed && styles.chipPressed]}
                 >
                   <Text style={styles.chipText} numberOfLines={1}>{name}</Text>
-                </Pressable>
+                </PressableScale>
               ))}
             </View>
             <Text style={styles.quickPickHint}>
@@ -301,7 +273,7 @@ export default function LogScreen({ navigation, route }) {
           <Card style={styles.emptyCard}>
             <OfflineState
               timedOut={searchOffline.timedOut}
-              onRetry={() => setSearchAttempt((attempt) => attempt + 1)}
+              onRetry={retrySearch}
             />
           </Card>
         ) : searchError ? (
@@ -320,8 +292,11 @@ export default function LogScreen({ navigation, route }) {
 
         {/* Add manually */}
         <View style={styles.manualSection}>
-          <Pressable
-            onPress={() => setManualOpen((open) => !open)}
+          <PressableScale
+            onPress={() => {
+              setSavedNotice('');
+              setManualOpen((open) => !open);
+            }}
             accessibilityRole="button"
             accessibilityLabel="ไม่พบเมนูที่ต้องการ? เพิ่มชื่ออาหารและโภชนาการเอง"
             accessibilityState={{ expanded: manualOpen }}
@@ -337,7 +312,11 @@ export default function LogScreen({ navigation, route }) {
             <View style={[styles.chevron, manualOpen && styles.chevronOpen]}>
               <Ionicons name="chevron-forward" size={20} color={colors.inkMuted} />
             </View>
-          </Pressable>
+          </PressableScale>
+
+          {!!savedNotice && (
+            <Banner tone="success" message={savedNotice} onDismiss={() => setSavedNotice('')} style={{ marginTop: 8 }} />
+          )}
 
           {manualOpen && (
             <Card style={styles.manualForm}>
@@ -376,7 +355,7 @@ export default function LogScreen({ navigation, route }) {
                   icon="checkmark"
                   onPress={saveManual}
                   loading={saving}
-                  disabled={!manualName.trim()}
+                  disabled={!manualName.trim() || !manualKcal.trim()}
                   style={[styles.actionGap, { flex: 1 }]}
                 />
                 <PrimaryButton

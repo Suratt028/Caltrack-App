@@ -146,9 +146,12 @@ export default function FoodScanReview({ analysis, onConfirm, onReset }) {
   const [computedKey, setComputedKey] = useState('');
   const [calculating, setCalculating] = useState(false);
   const [calculationError, setCalculationError] = useState('');
+  const [calculationAttempt, setCalculationAttempt] = useState(0);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
 
+  // Opened from the database search instead of a photo.
+  const fromSearch = analysis.source === 'database_search';
   const includedItems = items.filter((item) => item.included);
   const currentCalculationKey = calculationKey(items);
   const dbItems = includedItems.filter((item) => item.foodId && validGrams(item.grams));
@@ -193,7 +196,7 @@ export default function FoodScanReview({ analysis, onConfirm, onReset }) {
       active = false;
       clearTimeout(timer);
     };
-  }, [currentCalculationKey]);
+  }, [currentCalculationKey, calculationAttempt]);
 
   const updateItem = (itemId, patch) => {
     setItems((previous) =>
@@ -348,8 +351,12 @@ export default function FoodScanReview({ analysis, onConfirm, onReset }) {
 
   return (
     <View>
-      <Text style={styles.title}>ใช่เมนูเหล่านี้ไหม?</Text>
-      <Text style={styles.helper}>AI ประเมินจากภาพ ค่าจริงอาจต่างตามสูตรและปริมาณ</Text>
+      <Text style={styles.title}>{fromSearch ? 'ตรวจปริมาณก่อนบันทึก' : 'ใช่เมนูเหล่านี้ไหม?'}</Text>
+      <Text style={styles.helper}>
+        {fromSearch
+          ? 'ค่าจากฐานข้อมูล ค่าจริงอาจต่างตามสูตรและปริมาณ'
+          : 'AI ประเมินจากภาพ ค่าจริงอาจต่างตามสูตรและปริมาณ'}
+      </Text>
 
       {items.map((item, index) => {
         const nutrition = item.included ? getItemNutrition(item) : null;
@@ -557,11 +564,11 @@ export default function FoodScanReview({ analysis, onConfirm, onReset }) {
       <Pressable
         onPress={addManualItem}
         accessibilityRole="button"
-        accessibilityLabel="เพิ่มรายการที่ AI มองไม่เห็น"
+        accessibilityLabel={fromSearch ? 'เพิ่มอีกเมนู' : 'เพิ่มรายการที่ AI มองไม่เห็น'}
         style={({ pressed }) => [styles.addBtn, pressed && styles.pressed]}
       >
         <Ionicons name="add" size={20} color={colors.primaryDark} />
-        <Text style={styles.addBtnText}>เพิ่มสิ่งที่ AI มองไม่เห็น</Text>
+        <Text style={styles.addBtnText}>{fromSearch ? 'เพิ่มอีกเมนู' : 'เพิ่มสิ่งที่ AI มองไม่เห็น'}</Text>
       </Pressable>
 
       {includedItems.length > 0 && (
@@ -593,6 +600,13 @@ export default function FoodScanReview({ analysis, onConfirm, onReset }) {
       {!!calculationError && (
         <View style={styles.errorBlock}>
           <Banner tone="error" message={calculationError} />
+          <PrimaryButton
+            title="คำนวณอีกครั้ง"
+            icon="refresh"
+            variant="outline"
+            onPress={() => setCalculationAttempt((attempt) => attempt + 1)}
+            style={{ marginTop: 8 }}
+          />
         </View>
       )}
       {unchosenItems.length > 0 && (
@@ -629,7 +643,7 @@ export default function FoodScanReview({ analysis, onConfirm, onReset }) {
         accessibilityRole="button"
         style={({ pressed }) => [styles.cancelBtn, pressed && styles.pressed]}
       >
-        <Text style={styles.cancelText}>ยกเลิกและถ่ายใหม่</Text>
+        <Text style={styles.cancelText}>{fromSearch ? 'ยกเลิก' : 'ยกเลิกและถ่ายใหม่'}</Text>
       </Pressable>
     </View>
   );

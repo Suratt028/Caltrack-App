@@ -1,16 +1,16 @@
 import { StyleSheet } from 'react-native';
-import { colors, spacing, typography } from '../../theme/colors';
+import { colors, radius, spacing, fontSize, lineHeight, typography } from '../../theme/colors';
 
 export default StyleSheet.create({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    gap: spacing.ms,
   },
   iconCircle: {
     width: 40,
     height: 40,
-    borderRadius: 20,
+    borderRadius: radius.pill,
     backgroundColor: colors.mint,
     alignItems: 'center',
     justifyContent: 'center',
@@ -21,18 +21,18 @@ export default StyleSheet.create({
   },
   title: {
     ...typography.h3,
-    fontSize: 15,
+    fontSize: fontSize.base,
     color: colors.ink,
   },
   subtitle: {
-    fontSize: 13,
-    lineHeight: 19,
+    fontSize: fontSize.sm,
+    lineHeight: lineHeight.sm,
     color: colors.inkMuted,
-    marginTop: 2,
+    marginTop: spacing.xxs,
   },
   denied: {
     marginTop: spacing.sm,
-    fontSize: 13,
+    fontSize: fontSize.sm,
     color: colors.turmericDark,
     textDecorationLine: 'underline',
   },

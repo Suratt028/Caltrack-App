@@ -4,6 +4,7 @@ import { Text } from './AppText';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../theme/colors';
 import { MEAL_LABEL } from './MealChips';
+import { entryClock, entryServing } from '../utils/logEntry';
 import styles from '../style/components/MealEntryCardStyles';
 
 // One icon per meal, mirroring the web MealCard (coffee / utensils / soup /
@@ -16,15 +17,6 @@ const MEAL_ICON = {
 };
 
 const formatNumber = (value) => Math.round(Number(value) || 0).toLocaleString('th-TH');
-
-// Entries store an ISO timestamp; show local "HH:mm". Older values may already be "HH:mm".
-function formatTime(value) {
-  if (!value) return '';
-  if (/^\d{1,2}:\d{2}$/.test(String(value))) return String(value);
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return '';
-  return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
-}
 
 /**
  * A single logged food entry for the Home screen: mint meal tile, meal label +
@@ -44,14 +36,8 @@ export default function MealEntryCard({
   const label = mealLabel || MEAL_LABEL[meal] || 'อาหาร';
   const iconName = MEAL_ICON[meal] || 'restaurant-outline';
   const calories = Math.round(Number(kcal) || 0);
-  const timeLabel = formatTime(time);
-  const servingCount = Number(servings) || 0;
-  const gramCount = Math.round(Number(grams) || 0);
-  // Entries from the portion screen carry a unit and gram total; older ones only a count.
-  let servingLabel = '';
-  if (unit === 'กรัม' && gramCount > 0) servingLabel = `${gramCount} กรัม`;
-  else if (unit && servingCount > 0) servingLabel = `${servingCount} ${unit}${gramCount > 0 ? ` (≈${gramCount} ก.)` : ''}`;
-  else if (servingCount > 0 && servingCount !== 1) servingLabel = `${servingCount} หน่วย`;
+  const timeLabel = entryClock(time);
+  const servingLabel = entryServing({ servings, unit, grams });
   const accessibilityLabel = [
     label,
     timeLabel || null,
@@ -87,7 +73,7 @@ export default function MealEntryCard({
           hitSlop={8}
           accessibilityRole="button"
           accessibilityLabel={`ลบ ${name}`}
-          accessibilityHint="ลบรายการนี้ออกจากบันทึกวันนี้"
+          accessibilityHint="ลบรายการนี้ออกจากบันทึก"
           style={({ pressed }) => [styles.removeBtn, pressed && styles.removeBtnPressed]}
         >
           <Ionicons name="close" size={18} color={colors.inkMuted} />

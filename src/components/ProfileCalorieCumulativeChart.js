@@ -104,7 +104,9 @@ export default function ProfileCalorieCumulativeChart({
   const averageLine = smoothPath(toXY(averagePoints));
   const nowX = x(endMinute);
   const barY = baseY + 6;
-  // Keep the "now" label clear of the 00:00 labels at both ends.
+  // Near midnight the "now" label takes the place of the 00:00 label beside it.
+  const hideStart = referenceIsToday && nowX < PAD.left + 54;
+  const hideEnd = referenceIsToday && nowX > width - PAD.right - 54;
   const nowAnchor = nowX < PAD.left + 46 ? 'start' : nowX > width - PAD.right - 46 ? 'end' : 'middle';
 
   return (
@@ -190,17 +192,21 @@ export default function ProfileCalorieCumulativeChart({
             )}
 
             {/* Time axis: 00:00 · now · 00:00 only */}
-            <SvgText x={x(0)} y={CHART_HEIGHT - 6} fontSize={TICK_FONT} fill={colors.inkMuted} textAnchor="start">
-              00:00
-            </SvgText>
+            {!hideStart && (
+              <SvgText x={x(0)} y={CHART_HEIGHT - 6} fontSize={TICK_FONT} fill={colors.inkMuted} textAnchor="start">
+                00:00
+              </SvgText>
+            )}
             {referenceIsToday && (
               <SvgText x={nowX} y={CHART_HEIGHT - 6} fontSize={TICK_FONT} fontWeight="700" fill={colors.ink} textAnchor={nowAnchor}>
                 {timeLabel(nowMinute)}
               </SvgText>
             )}
-            <SvgText x={x(1440)} y={CHART_HEIGHT - 6} fontSize={TICK_FONT} fill={colors.inkMuted} textAnchor="end">
-              00:00
-            </SvgText>
+            {!hideEnd && (
+              <SvgText x={x(1440)} y={CHART_HEIGHT - 6} fontSize={TICK_FONT} fill={colors.inkMuted} textAnchor="end">
+                00:00
+              </SvgText>
+            )}
           </Svg>
         )}
       </View>

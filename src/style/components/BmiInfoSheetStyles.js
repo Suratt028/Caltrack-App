@@ -1,34 +1,7 @@
 import { StyleSheet } from 'react-native';
-import { colors, radius, spacing, typography } from '../../theme/colors';
+import { colors, radius, spacing, size, fontSize, lineHeight, typography } from '../../theme/colors';
 
 export default StyleSheet.create({
-  backdrop: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: colors.overlay,
-  },
-  // Bottom sheet on phones; on wide screens it sits centred with a max width.
-  sheetWrap: {
-    flex: 1,
-    justifyContent: 'flex-end',
-    alignItems: 'center',
-  },
-  sheet: {
-    width: '100%',
-    maxWidth: 560,
-    maxHeight: '88%',
-    backgroundColor: colors.surface,
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
-    paddingTop: 10,
-  },
-  handle: {
-    alignSelf: 'center',
-    width: 44,
-    height: 5,
-    borderRadius: 3,
-    backgroundColor: colors.border,
-    marginBottom: spacing.sm,
-  },
   content: {
     paddingHorizontal: spacing.lg,
     paddingBottom: spacing.xl,
@@ -39,9 +12,9 @@ export default StyleSheet.create({
     marginTop: spacing.sm,
   },
   subtitle: {
-    fontSize: 14,
+    fontSize: fontSize.md,
     color: colors.inkMuted,
-    marginTop: 4,
+    marginTop: spacing.xs,
     marginBottom: spacing.md,
   },
   formula: {
@@ -51,14 +24,14 @@ export default StyleSheet.create({
     marginBottom: spacing.lg,
   },
   formulaMain: {
-    fontSize: 16,
+    fontSize: fontSize.lg,
     fontWeight: '700',
     color: colors.primaryDark,
   },
   formulaWorked: {
-    fontSize: 14,
+    fontSize: fontSize.md,
     color: colors.inkMuted,
-    marginTop: 6,
+    marginTop: spacing.sm,
     fontVariant: ['tabular-nums'],
   },
   sectionTitle: {
@@ -69,12 +42,12 @@ export default StyleSheet.create({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    minHeight: 46,
-    paddingHorizontal: 8,
+    gap: spacing.ms,
+    minHeight: size.touch,
+    paddingHorizontal: spacing.sm,
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
-    borderRadius: 8,
+    borderRadius: radius.xs,
   },
   rowLast: {
     borderBottomWidth: 0,
@@ -82,22 +55,22 @@ export default StyleSheet.create({
   dot: {
     width: 10,
     height: 10,
-    borderRadius: 5,
+    borderRadius: radius.pill,
   },
   rowName: {
     flex: 1,
-    fontSize: 14,
+    fontSize: fontSize.md,
     color: colors.ink,
   },
   rowRange: {
-    fontSize: 14,
+    fontSize: fontSize.md,
     fontWeight: '700',
     color: colors.ink,
     fontVariant: ['tabular-nums'],
   },
   note: {
-    fontSize: 13,
-    lineHeight: 20,
+    fontSize: fontSize.sm,
+    lineHeight: lineHeight.sm,
     color: colors.inkMuted,
     marginTop: spacing.md,
   },

@@ -1,5 +1,5 @@
 import { StyleSheet } from 'react-native';
-import { colors, spacing, typography } from '../../theme/colors';
+import { colors, spacing, lineHeight, typography } from '../../theme/colors';
 
 export default StyleSheet.create({
   wrap: {
@@ -18,13 +18,13 @@ export default StyleSheet.create({
     marginLeft: spacing.sm,
   },
   title: {
-    ...typography.h1,
+    ...typography.display,
     color: colors.ink,
   },
   subtitle: {
     ...typography.body,
     color: colors.inkMuted,
     marginTop: spacing.xs,
-    lineHeight: 21,
+    lineHeight: lineHeight.base,
   },
 });

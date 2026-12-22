@@ -1,5 +1,5 @@
 import { StyleSheet } from 'react-native';
-import { colors, spacing, radius, typography } from '../../theme/colors';
+import { colors, radius, spacing, size, fontSize, typography } from '../../theme/colors';
 
 export default StyleSheet.create({
   fieldLabel: {
@@ -13,9 +13,9 @@ export default StyleSheet.create({
     gap: spacing.sm,
   },
   chip: {
-    minHeight: 40,
-    paddingVertical: 9,
-    paddingHorizontal: 14,
+    minHeight: size.touch,
+    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.md,
     borderRadius: radius.pill,
     borderWidth: 1.5,
     borderColor: colors.border,
@@ -31,7 +31,7 @@ export default StyleSheet.create({
     opacity: 0.85,
   },
   chipText: {
-    fontSize: 13,
+    fontSize: fontSize.sm,
     fontWeight: '700',
     color: colors.inkMuted,
   },

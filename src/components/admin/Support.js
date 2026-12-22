@@ -3,7 +3,7 @@ import { View, Pressable, ActivityIndicator } from 'react-native';
 import { Text } from '../AppText';
 import styles from '../../style/screens/AdminScreenStyles';
 import { colors } from '../../theme/colors';
-import { Title, Card, Badge, formatDate, notify } from './AdminCommon';
+import { Title, Card, Badge, WideTable, formatDate, notify } from './AdminCommon';
 import { confirmAsync } from '../../utils/confirm';
 import { fetchAllTickets, updateTicketStatus, deleteTicket } from '../../services/atlasService';
 
@@ -65,7 +65,7 @@ export default function Support({ token }) {
       <Card style={{ marginTop: 16, flexBasis: 'auto' }}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
           <Text style={styles.sectionTitle}>User Support Tickets ({tickets.length})</Text>
-          <Pressable onPress={loadTickets} style={{ padding: 4 }}>
+          <Pressable onPress={loadTickets} style={styles.textButton}>
             <Text style={{ color: colors.primary, fontWeight: '600', fontSize: 13 }}>↻ โหลดใหม่</Text>
           </Pressable>
         </View>
@@ -76,7 +76,7 @@ export default function Support({ token }) {
         ) : tickets.length === 0 ? (
           <Text style={{ color: colors.inkMuted, fontStyle: 'italic', paddingVertical: 12 }}>ยังไม่มีรายงานปัญหาจากผู้ใช้</Text>
         ) : (
-          <>
+          <WideTable>
             <View style={styles.tableHead}>
               <Text style={styles.tableCell}>Ticket ID</Text>
               <Text style={styles.tableCell}>User</Text>
@@ -95,18 +95,18 @@ export default function Support({ token }) {
                   <Text style={{ fontSize: 10, color: colors.inkFaint, marginTop: 2 }}>{formatDate(t.createdAt)}</Text>
                 </View>
                 <View style={styles.tableCell}>
-                  <Pressable onPress={() => handleCycleStatus(t)}>
+                  <Pressable onPress={() => handleCycleStatus(t)} style={styles.textButton}>
                     <Badge color={getStatusColor(t.status)}>{t.status}</Badge>
                   </Pressable>
                 </View>
                 <View style={styles.tableCell}>
-                  <Pressable onPress={() => handleDelete(t.ticketId || t._id)}>
+                  <Pressable onPress={() => handleDelete(t.ticketId || t._id)} style={styles.textButton}>
                     <Text style={styles.delete}>Delete</Text>
                   </Pressable>
                 </View>
               </View>
             ))}
-          </>
+          </WideTable>
         )}
       </Card>
     </>

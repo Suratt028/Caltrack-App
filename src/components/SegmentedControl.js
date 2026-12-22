@@ -1,15 +1,42 @@
-import React from 'react';
-import { View, Pressable } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { Animated, View, Pressable } from 'react-native';
 import { Text } from './AppText';
+import { spacing } from '../theme/colors';
+import { animateTo, springs } from '../theme/motion';
 import styles from '../style/components/SegmentedControlStyles';
 
 /**
- * Pill segmented control (meals, trends ranges).
+ * iOS-style segmented control (meals, trends ranges) with a sliding thumb.
  * Radio semantics so screen readers announce the selected option.
  */
 export default function SegmentedControl({ options = [], value, onChange, label, size = 'md' }) {
+  const [trackWidth, setTrackWidth] = useState(0);
+  const thumbX = useRef(new Animated.Value(0)).current;
+  const placed = useRef(false);
+  const index = options.findIndex((option) => option.value === value);
+  const thumbWidth = Math.max((trackWidth - spacing.xs * (options.length + 1)) / Math.max(options.length, 1), 0);
+  const target = index * (thumbWidth + spacing.xs);
+
+  // The thumb slides between options; the first placement and resizes don't animate.
+  const lastWidth = useRef(0);
+  useEffect(() => {
+    if (!trackWidth || index < 0) return;
+    if (placed.current && lastWidth.current === thumbWidth) animateTo(thumbX, target, springs.snappy);
+    else thumbX.setValue(target);
+    placed.current = true;
+    lastWidth.current = thumbWidth;
+  }, [trackWidth, thumbWidth, target, index, thumbX]);
+
   return (
-    <View style={styles.track} accessibilityRole="radiogroup" accessibilityLabel={label}>
+    <View
+      style={styles.track}
+      onLayout={(event) => setTrackWidth(event.nativeEvent.layout.width)}
+      accessibilityRole="radiogroup"
+      accessibilityLabel={label}
+    >
+      {trackWidth > 0 && index >= 0 && (
+        <Animated.View style={[styles.thumb, { width: thumbWidth, transform: [{ translateX: thumbX }] }]} />
+      )}
       {options.map((option) => {
         const selected = option.value === value;
         return (
@@ -22,7 +49,6 @@ export default function SegmentedControl({ options = [], value, onChange, label,
             style={({ pressed }) => [
               styles.segment,
               size === 'sm' && styles.segmentSm,
-              selected && styles.segmentSelected,
               pressed && !selected && styles.segmentPressed,
             ]}
           >

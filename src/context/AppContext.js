@@ -18,14 +18,18 @@ import {
   legacyUserDataKeys,
   migrateLegacyUserCache,
   prefetchUserData,
+  userDataKeys,
 } from '../data/userDataQueries';
 import { isRemoteUser } from '../data/userDataTransforms';
+import { DEMO_USER, buildDemoData } from '../data/demoData';
 
 // Session only: who is signed in. The user's profile, logs and weights are
 // server state in TanStack Query — see src/data/useUserData.js.
 // The token itself lives in SecureStore (src/services/authStorage.js), never
 // in this AsyncStorage record.
 const USER_KEY = '@caltrack/user';
+
+const SESSION_EXPIRED = 'เซสชันหมดอายุ กรุณาเข้าสู่ระบบใหม่';
 
 const AppContext = createContext(null);
 
@@ -44,6 +48,8 @@ export function AppProvider({ children }) {
   const isRestoring = useIsRestoring();
   const [user, setUser] = useState(null);
   const [isBootstrapping, setIsBootstrapping] = useState(true);
+  // Shown once on the sign-in screen, e.g. after an expired session.
+  const [sessionNotice, setSessionNotice] = useState('');
   const userRef = useRef(null);
   userRef.current = user;
   const bootstrapStarted = useRef(false);
@@ -56,7 +62,11 @@ export function AppProvider({ children }) {
       try {
         const rawUser = await AsyncStorage.getItem(USER_KEY);
         const persisted = rawUser ? JSON.parse(rawUser) : null;
-        if (!persisted) return;
+        if (!persisted) {
+          // The demo isn't kept across launches, but its cache may have been saved.
+          queryClient.removeQueries({ queryKey: userDataKeys.all(DEMO_USER.id) });
+          return;
+        }
 
         // Older builds stored the token inside this record: move it to SecureStore.
         const { token: legacyToken, ...storedUser } = persisted;
@@ -66,6 +76,7 @@ export function AppProvider({ children }) {
         // Sessions saved before the server issued tokens can't call the API: sign in again.
         if (isRemoteUser(storedUser) && !token) {
           await AsyncStorage.removeItem(USER_KEY);
+          setSessionNotice(SESSION_EXPIRED);
           return;
         }
         await migrateLegacyUserCache(queryClient, storedUser);
@@ -86,6 +97,7 @@ export function AppProvider({ children }) {
     await saveUserToken(token);
     await AsyncStorage.setItem(USER_KEY, JSON.stringify(sessionUser));
     await migrateLegacyUserCache(queryClient, sessionUser);
+    setSessionNotice('');
     setUser(sessionUser);
     return sessionUser;
   }, [queryClient]);
@@ -157,9 +169,21 @@ export function AppProvider({ children }) {
     return finishOAuthLogin(existingUser);
   }, [finishOAuthLogin]);
 
+  // Look around with sample data: no account, no server calls, gone after sign-out or reload.
+  const startDemo = useCallback(() => {
+    const { profile, logsByDay, weightsByDay } = buildDemoData();
+    queryClient.setQueryData(userDataKeys.profile(DEMO_USER.id), profile);
+    queryClient.setQueryData(userDataKeys.logs(DEMO_USER.id), logsByDay);
+    queryClient.setQueryData(userDataKeys.weights(DEMO_USER.id), weightsByDay);
+    setAuthToken(null);
+    setSessionNotice('');
+    setUser(DEMO_USER);
+  }, [queryClient]);
+
   // The server rejected our token (expired after 30 days, or AUTH_SECRET changed).
   useEffect(() => {
     setUnauthorizedHandler(() => {
+      setSessionNotice(SESSION_EXPIRED);
       clearSessionData().catch((error) => console.warn('Failed to clear expired session', error));
     });
     return () => setUnauthorizedHandler(null);
@@ -180,6 +204,8 @@ export function AppProvider({ children }) {
     () => ({
       isLoading: isRestoring || isBootstrapping,
       user,
+      sessionNotice,
+      startDemo,
       login,
       loginWithProvider,
       loginWithAppleTicket,
@@ -187,7 +213,7 @@ export function AppProvider({ children }) {
       logout,
       resetAllData,
     }),
-    [isRestoring, isBootstrapping, user, login, loginWithProvider, loginWithAppleTicket, register, logout, resetAllData]
+    [isRestoring, isBootstrapping, user, sessionNotice, startDemo, login, loginWithProvider, loginWithAppleTicket, register, logout, resetAllData]
   );
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

@@ -15,7 +15,7 @@ const ZONES = [
   { min: 18.5, max: 23, label: 'ตามเกณฑ์', fill: colors.mint },
   { min: 23, max: 25, label: 'เริ่มเสี่ยง', fill: colors.turmericSoft },
   { min: 25, max: 30, label: 'อ้วนระดับ 1', fill: colors.chiliSoft },
-  { min: 30, max: Infinity, label: 'อ้วนระดับ 2', fill: '#EDD6CE' },
+  { min: 30, max: Infinity, label: 'อ้วนระดับ 2', fill: colors.chiliSoftStrong },
 ];
 
 const parseKey = (key) => {

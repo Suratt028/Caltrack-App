@@ -2,11 +2,12 @@ import React from 'react';
 import { View } from 'react-native';
 import { Text } from './AppText';
 import Svg, { Circle } from 'react-native-svg';
+import { useTween } from '../theme/motion';
 import { colors, typography } from '../theme/colors';
 import styles from '../style/components/CalorieRingStyles';
 
 // A ring that fills as the day's calories are logged.
-// Green while there is room left, warm red once the goal is passed.
+// Green while there is room left, still green, with gold text, once the goal is passed.
 // consumed/goal are in kcal. size/strokeWidth are in dp.
 export default function CalorieRing({ consumed, goal, size = 220, strokeWidth = 18 }) {
   const safeConsumed = Math.max(Number(consumed) || 0, 0);
@@ -21,6 +22,10 @@ export default function CalorieRing({ consumed, goal, size = 220, strokeWidth = 
   // The ring always reads as progress in brand green — over-goal is never
   // signalled with alarm red (design keeps feedback supportive, not blaming).
   const ringColor = colors.primary;
+
+  // The ring fills and the number counts up together.
+  const shownPct = useTween(pct);
+  const shownNumber = useTween(isOver ? over : remaining);
 
   return (
     <View
@@ -50,13 +55,13 @@ export default function CalorieRing({ consumed, goal, size = 220, strokeWidth = 
           strokeWidth={strokeWidth}
           strokeLinecap="round"
           strokeDasharray={[circumference, circumference]}
-          strokeDashoffset={circumference * (1 - pct)}
+          strokeDashoffset={circumference * (1 - shownPct)}
           fill="none"
           transform={`rotate(-90 ${size / 2} ${size / 2})`}
         />
       </Svg>
       <View style={[styles.centerLabel, { pointerEvents: 'none' }]}>
-        <Text style={[typography.stat, styles.value]}>{Math.round(isOver ? over : remaining)}</Text>
+        <Text style={[typography.stat, styles.value]}>{Math.round(shownNumber).toLocaleString('th-TH')}</Text>
         <Text style={[styles.unit, isOver && styles.unitOver]}>kcal</Text>
         <Text style={[styles.caption, isOver && styles.captionOver]}>
           {isOver ? 'เกินเป้าหมายวันนี้' : 'เหลือในวันนี้'}

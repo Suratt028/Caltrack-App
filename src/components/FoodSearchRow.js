@@ -1,5 +1,6 @@
 import React from 'react';
-import { View, Pressable } from 'react-native';
+import { View } from 'react-native';
+import PressableScale from './PressableScale';
 import { Text } from './AppText';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../theme/colors';
@@ -44,7 +45,7 @@ export default function FoodSearchRow({ name, subtitle, kcal, kcalEstimated = fa
         <Text style={styles.kcalUnit}> kcal</Text>
       </Text>
 
-      <Pressable
+      <PressableScale
         onPress={onPress}
         disabled={!onPress}
         accessibilityRole="button"
@@ -54,7 +55,7 @@ export default function FoodSearchRow({ name, subtitle, kcal, kcalEstimated = fa
         hitSlop={6}
       >
         <Ionicons name="add" size={22} color={colors.primary} />
-      </Pressable>
+      </PressableScale>
     </View>
   );
 }

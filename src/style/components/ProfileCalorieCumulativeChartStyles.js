@@ -1,13 +1,13 @@
 import { StyleSheet } from 'react-native';
-import { colors, spacing } from '../../theme/colors';
+import { colors, radius, spacing, fontSize, lineHeight } from '../../theme/colors';
 
 export default StyleSheet.create({
   wrap: {
     width: '100%',
   },
   headline: {
-    fontSize: 14,
-    lineHeight: 20,
+    fontSize: fontSize.md,
+    lineHeight: lineHeight.md,
     fontWeight: '700',
     color: colors.ink,
     marginBottom: spacing.sm,
@@ -21,8 +21,8 @@ export default StyleSheet.create({
     marginBottom: spacing.xs,
   },
   summaryValue: {
-    fontSize: 30,
-    lineHeight: 40,
+    fontSize: fontSize.figure,
+    lineHeight: lineHeight.figure,
     fontWeight: '800',
     color: colors.ink,
     fontVariant: ['tabular-nums'],
@@ -31,7 +31,7 @@ export default StyleSheet.create({
     color: colors.inkFaint,
   },
   summaryUnit: {
-    fontSize: 15,
+    fontSize: fontSize.base,
     fontWeight: '700',
     color: colors.inkFaint,
   },
@@ -54,14 +54,14 @@ export default StyleSheet.create({
   legendLine: {
     width: 18,
     height: 3,
-    borderRadius: 2,
+    borderRadius: radius.bar,
   },
   legendText: {
-    fontSize: 13,
+    fontSize: fontSize.sm,
     color: colors.inkMuted,
   },
   hint: {
-    fontSize: 13,
+    fontSize: fontSize.sm,
     color: colors.inkMuted,
     marginTop: spacing.sm,
   },

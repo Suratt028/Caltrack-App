@@ -10,6 +10,8 @@ import { useProfile } from './src/data/useUserData';
 import { FONT_ASSETS } from './src/theme/fonts';
 import AuthScreen from './src/screens/AuthScreen';
 import OnboardingScreen from './src/screens/OnboardingScreen';
+import OfflineState from './src/components/OfflineState';
+import PrimaryButton from './src/components/PrimaryButton';
 import RootNavigator from './src/navigation/RootNavigator';
 import AdminScreen from './src/screens/Admin/AdminScreen';
 import { colors } from './src/theme/colors';
@@ -18,13 +20,13 @@ import styles from './src/style/AppStyles';
 wireNativeQueryManagers();
 
 function Gate() {
-  const { isLoading: isSessionLoading, user } = useApp();
-  const { profile, isProfileLoading } = useProfile();
+  const { isLoading: isSessionLoading, user, logout } = useApp();
+  const { profile, isProfileLoading, isProfileUnavailable, retryProfile } = useProfile();
   // Signed in but the profile is still on its first fetch: wait instead of
   // flashing onboarding.
   const isLoading = isSessionLoading || (Boolean(user) && isProfileLoading);
-  
-  // ตรวจสอบว่าเป็น Web และมี window.location อยู่จริงก่อนเรียกใช้
+
+  // Web only: native has no window.location.
   const [pathname, setPathname] = useState(() => {
     if (Platform.OS === 'web' && typeof window !== 'undefined' && window.location) {
       return window.location.pathname;
@@ -61,21 +63,19 @@ function Gate() {
     );
   }
 
-  // Web Path-based Routing
-  if (Platform.OS === 'web') {
-    if (pathname.startsWith('/admin') || user?.role === 'admin') {
-      return <AdminScreen />;
-    }
-    if (!user) return <AuthScreen />;
-    return profile ? <RootNavigator /> : <OnboardingScreen />;
-  }
-
-  // Native Mobile App Routing (Android & iOS)
-  if (user?.role === 'admin') {
+  // Admins get the console; on web /admin also opens it (with its own sign-in).
+  if (user?.role === 'admin' || (Platform.OS === 'web' && pathname.startsWith('/admin'))) {
     return <AdminScreen />;
   }
-  if (!user) {
-    return <AuthScreen />;
+  if (!user) return <AuthScreen />;
+  if (isProfileUnavailable) {
+    // Not onboarding: finishing it here would overwrite the profile we couldn't load.
+    return (
+      <View style={[styles.loading, { padding: 24, gap: 12 }]}>
+        <OfflineState message="โหลดโปรไฟล์ของคุณไม่สำเร็จ ข้อมูลเดิมยังอยู่ ลองใหม่อีกครั้ง" onRetry={() => retryProfile()} />
+        <PrimaryButton title="ออกจากระบบ" variant="outline" onPress={logout} />
+      </View>
+    );
   }
   return profile ? <RootNavigator /> : <OnboardingScreen />;
 }
