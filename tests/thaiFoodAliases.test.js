@@ -108,10 +108,7 @@ test('search ranking: complete exact/variant matches first, incomplete rows sink
 // Keeps the table honest: every name it points at must exist in the shipped data.
 test('alias targets and spellings exist in the food data', () => {
   const root = path.join(__dirname, '..');
-  const names = [
-    ...require(path.join(root, 'thaiFoods_clean.json')).map((f) => f.nameTh),
-    ...Object.values(require(path.join(root, 'data/inmu/inmu-foods.json')).foods).map((f) => f.thai),
-  ].map(canonicalSpelling);
+  const names = require(path.join(root, 'data/foods.json')).map((f) => canonicalSpelling(f.nameTh));
   for (const [, targets] of DISH_ALIASES) {
     for (const target of targets) {
       assert.ok(names.some((name) => name.includes(canonicalSpelling(target))), `alias target not in data: ${target}`);

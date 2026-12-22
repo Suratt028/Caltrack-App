@@ -1,0 +1,74 @@
+# ข้อมูลอาหาร: `data/foods.json`
+
+ไฟล์ข้อมูลอาหารหลักไฟล์เดียวของ CalTrack สร้างด้วยสคริปต์จากข้อมูลต้นทาง ห้ามแก้ไฟล์นี้ด้วยมือ
+
+```powershell
+node scripts/build-foods.js
+```
+
+ตรวจว่าไฟล์ตรงกับข้อมูลต้นทาง (มีอยู่ใน `npm test` ด้วย):
+
+```powershell
+node scripts/build-foods.js --check
+```
+
+นำเข้า MongoDB ตาม `MONGODB_URI` ใน `.env` แบบ upsert ตาม `foodId` ไม่ลบแถวที่แอดมินเพิ่มเอง:
+
+```powershell
+node seed-foods.js
+```
+
+## ข้อมูลต้นทาง
+
+| ไฟล์ | ที่มา | เงื่อนไข |
+| --- | --- | --- |
+| `data/thai-table/thai-table.json` | ตารางคุณค่าทางโภชนาการอาหารไทย (เดิมคือ `thaiFoods_full.json`) | – |
+| `data/inmu/inmu-all.json` | สถาบันโภชนาการ มหาวิทยาลัยมหิดล Online version 3 | ใช้ฟรีเฉพาะงานไม่เชิงพาณิชย์ ต้องอ้างอิง ใช้เชิงพาณิชย์ต้องขออนุญาต |
+| `data/usda/usda-foods.json` | USDA FoodData Central | สาธารณสมบัติ (CC0) |
+| `data/extra/*.json` | แหล่งใหม่จากส่วน api (ถ้ามี) | ระบุใน `license` ของแต่ละไฟล์ |
+| `data/food-name-translations.json` | ชื่อที่ทีมแปลเอง | ควรตรวจก่อนอ้างอิง |
+
+## Schema
+
+ไฟล์เป็น JSON array หนึ่งแถวต่อหนึ่งบรรทัด ค่าสารอาหารทุกตัวเป็นต่อ **100 กรัมส่วนที่กินได้** ช่องที่ไม่มีค่าจะไม่มีใน object (ไม่ใช่ `null` และไม่ใช่ 0)
+
+| field | ชนิด | มีเสมอ | ความหมาย |
+| --- | --- | --- | --- |
+| `foodId` | string | ใช่ | ไม่ซ้ำ ตัวเลขล้วน = ตารางไทย, `INMU-<code>`, `INMU-<code>-<inmuId>` (กรณี INMU ใช้รหัสซ้ำ), `USDA-<fdcId>` |
+| `nameTh`, `nameEn` | string | ใช่ | |
+| `scientificName` | string | | |
+| `foodGroupTh`, `foodGroupEn` | string | ใช่ | |
+| `kcal`, `protein_g`, `fat_g`, `carbAvailable_g` | number | ยกเว้นแถวที่มี flag `incomplete` | |
+| `water_g`, `carbTotal_g`, `fiber_g`, `sugar_g`, `ash_g`, `saturatedFat_g` | number | | |
+| `calcium_mg`, `phosphorus_mg`, `magnesium_mg`, `sodium_mg`, `potassium_mg`, `iron_mg`, `copper_mg`, `zinc_mg`, `cholesterol_mg` | number | | |
+| `iodine_ug`, `betacarotene_ug`, `retinol_ug`, `vitaminA_RAE_ug`, `folate_ug` | number | | |
+| `thiamin_mg`, `riboflavin_mg`, `niacin_mg`, `vitaminC_mg`, `vitaminE_mg` | number | | |
+| `servingSize`, `servingGrams` | string, number | | ขนาดหน่วยบริโภคจากต้นทาง |
+| `density_g_per_ml`, `ediblePortion_pct` | number | | จาก INMU |
+| `source`, `sourceRef` | string, object | `source` | แหล่งหลักของแถว |
+| `estimated` | string[] | | ช่องที่คำนวณ ไม่ใช่ค่าที่วัด |
+| `valueSources` | object | | เฉพาะช่องที่มาจากแหล่งอื่น เช่น `{"sodium_mg":"INMU:A10"}` |
+| `originalValues` | object | | ค่าเดิมของช่องที่ถูกแก้หรือนำออก, `basis` บอกหน่วยเดิม |
+| `flags` | string[] | | จุดที่ควรให้คนตรวจ (ดูด้านล่าง) |
+| `duplicateOf` | string | | แถวนี้ซ้ำกับ `foodId` นั้น เก็บไว้เพราะบันทึกเก่าอาจอ้างถึง |
+| `mergedFrom` | string[] | | `INMU-…` ที่รวมเข้าแถวนี้ |
+
+`flags`: `incomplete` ขาดค่าหลัก, `kcal-macros-disagree` พลังงานไม่ตรงกับโปรตีน/ไขมัน/คาร์บ, `kcal-too-high` เกิน 902 kcal, `mass-over-100g` ส่วนประกอบรวมเกิน 105 กรัม, `fiber-over-carbs`, `same-name` ชื่อเดียวกันแต่ค่าต่างกัน, `per-100ml` ยังเป็นค่าต่อ 100 มล. เพราะไม่รู้ความหนาแน่น
+
+## เพิ่มแหล่งข้อมูลใหม่
+
+วางไฟล์ `data/extra/<ชื่อ>.json` รูปแบบ `{ "source", "license", "fetchedAt", "foods": [...] }` แต่ละแถวใช้ schema ข้างบน ต้องมี `foodId` ที่ขึ้นต้นด้วยรหัสแหล่งของตัวเอง, `nameTh`, `nameEn`, `foodGroupTh`, `foodGroupEn`, `source` และค่าหลักครบ 4 ตัวต่อ 100 กรัม แล้วรันสคริปต์ build ใหม่ แถวที่ชื่อไทยซ้ำกับแถวเดิมจะไม่ถูกเพิ่ม และจะอยู่ใน `reports/foods-build-rows.csv`
+
+## กฎที่ใช้
+
+1. เก็บ `foodId` ของตารางไทยครบทุกแถว
+2. อาหารเดียวกันจากหลายแหล่งรวมเป็นแถวเดียว โดยดูชื่อและค่า kcal/โปรตีน/ไขมัน/คาร์บ/น้ำ ชื่อเดียวกันแต่ค่าต่างกันชัดเจนถือเป็นคนละตัวอย่าง จะไม่ผสมค่ากัน
+3. แถวใหม่ที่ขาดค่าหลักจะไม่ถูกเพิ่ม
+4. ค่าที่เป็นไปไม่ได้จะถูกนำออกและเก็บไว้ใน `originalValues` ไม่มีการเดาค่าแทน
+5. วิตามินและแร่ธาตุของตารางไทยที่ต่างจาก INMU เกิน 2 เท่าในอาหารเดียวกัน ใช้ค่าของ INMU
+
+## ข้อจำกัด
+
+วิตามินและแร่ธาตุของตารางไทยมีการเลื่อนคอลัมน์หลายจุด กฎข้างบนจับได้เฉพาะค่าที่เห็นชัดหรือเทียบกับ INMU ได้ ค่าผิดที่ยังดูสมเหตุสมผลอาจเหลืออยู่ (เช่น โซเดียมที่ต่ำเกินจริง) จึงไม่ควรใช้อ้างอิงทางการแพทย์
+
+รายละเอียดทุกแถวและทุกค่าที่เปลี่ยน: `reports/foods-build-report.md`, `reports/foods-build-rows.csv`, `reports/foods-build-values.csv`

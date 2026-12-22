@@ -1,42 +1,14 @@
-// Builds a reviewable proposal from INMU data (data/inmu/inmu-foods.json, made
-// by scripts/fetch-inmu.js) on top of thaiFoods_clean.json. Never touches the
-// database or the input files.
-//
-//   node scripts/propose-food-updates.js
-//
-// Outputs:
-//   thaiFoods_proposed.json             thaiFoods_clean.json + the changes below
-//   reports/food-update-proposal.md     what changes, why, and what stays unresolved
-//   reports/food-update-proposal.csv    one line per changed value (opens in Excel)
-//
-// Upload after review:  node seed-foods.js --file thaiFoods_proposed.json
+// Stage 2: hand-reviewed fixes and additions from INMU on top of the cleaned Thai table.
+// Each decision names the INMU record it relies on and why.
 
-const fs = require('fs');
-const path = require('path');
-const { rankFoodCandidates, isConfidentMatch } = require('../server/foodMatching');
+const { NUTRIENTS, CORE, isNum, atwaterKcal } = require('./common');
 
-const ROOT = path.join(__dirname, '..');
-const CLEAN = path.join(ROOT, 'thaiFoods_clean.json');
-const INMU = path.join(ROOT, 'data', 'inmu', 'inmu-foods.json');
-const OUT_JSON = path.join(ROOT, 'thaiFoods_proposed.json');
-const REPORT_DIR = path.join(ROOT, 'reports');
-
-const NUTRIENT_FIELDS = [
-  'kcal', 'water_g', 'protein_g', 'fat_g', 'carbAvailable_g', 'carbTotal_g', 'fiber_g', 'ash_g',
-  'calcium_mg', 'phosphorus_mg', 'magnesium_mg', 'sodium_mg', 'potassium_mg', 'iron_mg', 'copper_mg',
-  'zinc_mg', 'iodine_ug', 'betacarotene_ug', 'retinol_ug', 'vitaminA_RAE_ug', 'thiamin_mg',
-  'riboflavin_mg', 'niacin_mg', 'vitaminC_mg', 'vitaminE_mg', 'sugar_g', 'cholesterol_mg', 'folate_ug',
-];
 const INMU_SOURCE = 'INMU Thai Food Composition Database, online v3 (2025)';
 const GROUP_BY_INMU_PREFIX = {
   T: ['อาหารปรุงสำเร็จ อาหารจานเดียว', 'One plate dishes, main dishes, local foods'],
   F: ['เนื้อสัตว์ เป็ด ไก่ และผลิตภัณฑ์', 'Meat, poultry and their products'],
   Q: ['อื่นๆ ของทอด เครื่องดื่ม', 'Miscellaneous (Fried foods, beverages)'],
 };
-
-// ---------------------------------------------------------------------------
-// Decisions. Each one names the INMU record it relies on and why.
-// ---------------------------------------------------------------------------
 
 // Common dishes the AI scan returns that had no database row. All have complete
 // kcal/protein/fat/carbs in INMU. nameTh keeps INMU's wording unless noted.
@@ -54,7 +26,7 @@ const ADDITIONS = [
   { inmuId: 1527, why: 'ก๋วยเตี๋ยวเส้นปลา was missing' },
   { inmuId: 1555, why: 'ข้าวมันไก่ต้ม was missing (only generic ข้าวมันไก่)' },
   { inmuId: 1556, why: 'ข้าวมันไก่ทอด was missing' },
-  { inmuId: 1404, nameTh: 'ชานม', servingSize: '100 mL', why: 'No tea drink with complete values existed. INMU gives it per 100 mL; tea is ~1 g/mL, so it is used as per 100 g' },
+  { inmuId: 1404, nameTh: 'ชานม', why: 'No tea drink with complete values existed' },
 ];
 
 // Changes to existing rows.
@@ -89,29 +61,23 @@ const UNRESOLVED = [
   { ref: 'Already in our data', note: 'เย็นตาโฟ (11028) and ข้าวราดแกงเขียวหวานไก่ (11047) exist, so INMU T10/T46 were not added.' },
 ];
 
-// ---------------------------------------------------------------------------
-
-const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
-const atwater = (f) => 4 * f.protein_g + 4 * f.carbAvailable_g + 9 * f.fat_g + 2 * (isNum(f.fiber_g) ? f.fiber_g : 0);
 const inmuUrl = 'https://inmu.mahidol.ac.th/thaifcd/home';
 
 function sourceRef(inmu, extra = {}) {
   return { database: INMU_SOURCE, code: inmu.code, inmuId: inmu.inmuId, inmuNameTh: inmu.thai, url: inmuUrl, ...extra };
 }
 
-function main() {
-  const clean = JSON.parse(fs.readFileSync(CLEAN, 'utf8'));
-  const inmuFile = JSON.parse(fs.readFileSync(INMU, 'utf8'));
+/** `inmuById`: Map of inmuId → INMU food. Returns { rows, changes }. */
+function applyReviewedUpdates(clean, inmuById) {
   const inmu = (id) => {
-    const food = inmuFile.foods[id];
-    if (!food) throw new Error(`INMU id ${id} missing from ${path.relative(ROOT, INMU)}; run scripts/fetch-inmu.js`);
+    const food = inmuById.get(id);
+    if (!food) throw new Error(`INMU id ${id} missing from data/inmu/inmu-all.json; run scripts/fetch-inmu.js --all`);
     return food;
   };
 
   const rows = clean.map((row) => ({ ...row }));
   const byId = new Map(rows.map((row) => [String(row.foodId), row]));
   const changes = []; // { foodId, nameTh, action, field, before, after, source }
-  const summary = [];
 
   // --- updates ---
   for (const u of UPDATES) {
@@ -130,7 +96,7 @@ function main() {
       row.nameTh = u.nameTh;
       if (src) row.sourceRef = sourceRef(src, { usedFor: 'name only (macros match)' });
     } else if (u.action === 'replace' || u.action === 'set') {
-      const fields = u.action === 'replace' ? Object.keys(src.values) : u.fields;
+      const fields = u.action === 'replace' ? NUTRIENTS.filter((k) => k in src.values) : u.fields;
       for (const field of fields) {
         const after = src.values[field] ?? null;
         if (JSON.stringify(row[field] ?? null) === JSON.stringify(after)) continue;
@@ -145,21 +111,19 @@ function main() {
       }
       row.sourceRef = sourceRef(src, { usedFor: u.action === 'replace' ? 'all listed nutrients' : fields.join(', ') });
     } else if (u.action === 'atwater') {
-      const value = Math.round(atwater(row));
+      const value = Math.round(atwaterKcal(row));
       keepOriginal('kcal');
       note('kcal', row.kcal, value);
       row.kcal = value;
       row.estimated = [...new Set([...(row.estimated || []), 'kcal'])];
       row.sourceRef = sourceRef(src, { usedFor: `corroboration only (INMU ${src.values.kcal} kcal)` });
     }
-    summary.push({ ...u, nameTh: row.nameTh });
   }
 
   // --- additions ---
-  const added = [];
   for (const a of ADDITIONS) {
     const src = inmu(a.inmuId);
-    const missing = ['kcal', 'protein_g', 'fat_g', 'carbAvailable_g'].filter((k) => !isNum(src.values[k]));
+    const missing = CORE.filter((k) => !isNum(src.values[k]));
     if (missing.length) throw new Error(`INMU ${src.code} is missing ${missing.join(', ')}; don't add it`);
     const [groupTh, groupEn] = GROUP_BY_INMU_PREFIX[src.code[0]] || GROUP_BY_INMU_PREFIX.T;
     const foodId = `INMU-${src.code}`;
@@ -169,8 +133,7 @@ function main() {
       nameTh: a.nameTh || src.thai,
       nameEn: src.english,
       scientificName: src.scientific,
-      ...Object.fromEntries(NUTRIENT_FIELDS.map((field) => [field, src.values[field] ?? null])),
-      servingSize: a.servingSize || null,
+      ...Object.fromEntries(NUTRIENTS.map((field) => [field, src.values[field] ?? null])),
       foodGroupTh: groupTh,
       foodGroupEn: groupEn,
       source: INMU_SOURCE,
@@ -178,78 +141,10 @@ function main() {
     };
     rows.push(row);
     byId.set(foodId, row);
-    added.push({ ...a, foodId, row });
     changes.push({ foodId, nameTh: row.nameTh, action: 'add', field: '(new row)', before: null, after: `${row.kcal} kcal, P ${row.protein_g}, F ${row.fat_g}, C ${row.carbAvailable_g}`, source: `INMU ${src.code}` });
   }
 
-  // --- matching preview: what a scan would now pick for these names ---
-  const previewNames = [
-    ['ต้มยำกุ้ง', 'Tom yum goong'], ['ต้มข่าไก่', 'Chicken coconut soup'], ['ผัดกะเพราไก่', 'Basil chicken'],
-    ['โจ๊กหมู', 'Pork congee'], ['ส้มตำไทย', 'Papaya salad'], ['ไก่ย่าง', 'Grilled chicken'],
-    ['แกงเขียวหวานไก่', 'Green curry chicken'], ['ข้าวมันไก่ทอด', 'Fried chicken rice'], ['ชานม', 'Milk tea'],
-  ];
-  const preview = previewNames.map(([th, en]) => {
-    const before = rankFoodCandidates(clean, th, en, 1)[0];
-    const after = rankFoodCandidates(rows, th, en, 1)[0];
-    const label = (c) => (c ? `${c.nameTh} (${c.matchType}${isConfidentMatch(c) ? ', auto' : ''})` : '—');
-    return `| ${th} | ${label(before)} | ${label(after)} |`;
-  });
-
-  // --- outputs ---
-  fs.writeFileSync(OUT_JSON, `${JSON.stringify(rows, null, 2)}\n`);
-  fs.mkdirSync(REPORT_DIR, { recursive: true });
-  const csvCell = (v) => { const s = v == null ? '' : String(v); return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
-  fs.writeFileSync(
-    path.join(REPORT_DIR, 'food-update-proposal.csv'),
-    `﻿${['foodId,nameTh,action,field,before,after,source', ...changes.map((c) => [c.foodId, c.nameTh, c.action, c.field, c.before, c.after, c.source].map(csvCell).join(','))].join('\r\n')}\r\n`
-  );
-
-  const unusable = (list) => list.filter((f) => !['kcal', 'protein_g', 'fat_g', 'carbAvailable_g'].every((k) => isNum(f[k]))).length;
-  const md = [
-    '# Food data update proposal (INMU)',
-    '',
-    `Source: ${inmuFile.source} ${inmuFile.url} — fetched ${inmuFile.fetchedAt.slice(0, 10)}, values ${inmuFile.basis}.`,
-    `License: ${inmuFile.license}`,
-    '',
-    `Input \`thaiFoods_clean.json\` (${clean.length} rows) → \`thaiFoods_proposed.json\` (${rows.length} rows). **Nothing has been written to the database.** After review: \`node seed-foods.js --file thaiFoods_proposed.json\`.`,
-    '',
-    '| | before | after |',
-    '|---|---|---|',
-    `| rows | ${clean.length} | ${rows.length} |`,
-    `| rows missing kcal/protein/fat/carbs | ${unusable(clean)} | ${unusable(rows)} |`,
-    `| values changed in existing rows | — | ${changes.filter((c) => c.action !== 'add').length} |`,
-    '',
-    `## New dishes (${added.length})`,
-    '',
-    '| foodId | nameTh | INMU | kcal | P | F | C | why |',
-    '|---|---|---|---|---|---|---|---|',
-    ...added.map((a) => `| ${a.foodId} | ${a.row.nameTh} | ${a.row.sourceRef.code} ${a.row.sourceRef.inmuNameTh} | ${a.row.kcal} | ${a.row.protein_g} | ${a.row.fat_g} | ${a.row.carbAvailable_g} | ${a.why} |`),
-    '',
-    `## Changes to existing rows (${summary.length})`,
-    '',
-    '| foodId | nameTh (after) | action | INMU | why |',
-    '|---|---|---|---|---|',
-    ...summary.map((u) => `| ${u.foodId} | ${u.nameTh} | ${u.action} | ${u.inmuId ? inmu(u.inmuId).code : '—'} | ${u.why} |`),
-    '',
-    'Every changed value, with before/after, is in `reports/food-update-proposal.csv`; changed rows keep old values in `originalValues` and cite INMU in `sourceRef`.',
-    '',
-    '## What a scan would pick (top candidate)',
-    '',
-    '| AI name | before | after |',
-    '|---|---|---|',
-    ...preview,
-    '',
-    '## Not changed — needs a person or another source',
-    '',
-    '| item | why |',
-    '|---|---|',
-    ...UNRESOLVED.map((u) => `| ${u.ref} | ${u.note} |`),
-    '',
-  ].join('\n');
-  fs.writeFileSync(path.join(REPORT_DIR, 'food-update-proposal.md'), md);
-
-  console.log(`rows ${clean.length} → ${rows.length}; incomplete ${unusable(clean)} → ${unusable(rows)}; changed values ${changes.length}`);
-  console.log(`wrote ${path.relative(ROOT, OUT_JSON)}, reports/food-update-proposal.md, reports/food-update-proposal.csv`);
+  return { rows, changes };
 }
 
-main();
+module.exports = { applyReviewedUpdates, UNRESOLVED };
