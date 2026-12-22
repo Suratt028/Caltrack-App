@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { View, ScrollView, Pressable, ActivityIndicator, Alert, Platform } from 'react-native';
+import { View, ScrollView, Pressable, ActivityIndicator } from 'react-native';
 import { Text } from '../components/AppText';
 import { TextInput } from '../components/AppTextInput';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -7,7 +7,9 @@ import { Ionicons } from '@expo/vector-icons';
 import { colors, spacing } from '../theme/colors';
 import { useApp } from '../context/AppContext';
 import Card from '../components/Card';
+import Banner from '../components/Banner';
 import PrimaryButton from '../components/PrimaryButton';
+import { isRemoteUser } from '../data/userDataTransforms';
 import { submitTicket, fetchTickets } from '../services/atlasService';
 import styles from '../style/screens/ReportScreenStyle';
 
@@ -19,18 +21,23 @@ export default function ReportScreen({ onClose }) {
   const [tickets, setTickets] = useState([]);
   const [loadingTickets, setLoadingTickets] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');
+  const [sentMsg, setSentMsg] = useState('');
+  const [historyError, setHistoryError] = useState('');
+  // The demo has no account to send a report from.
+  const canReport = isRemoteUser(user);
 
   const loadUserTickets = async () => {
-    if (!user?.email) {
+    if (!canReport) {
       setLoadingTickets(false);
       return;
     }
     setLoadingTickets(true);
+    setHistoryError('');
     try {
       const userTickets = await fetchTickets();
       setTickets(userTickets);
     } catch (err) {
-      console.warn('Failed to load tickets:', err);
+      setHistoryError(err.message || 'โหลดประวัติไม่สำเร็จ');
     } finally {
       setLoadingTickets(false);
     }
@@ -38,13 +45,12 @@ export default function ReportScreen({ onClose }) {
 
   useEffect(() => {
     loadUserTickets();
-  }, [user]);
+  }, [user?.id]);
 
   const handleSubmit = async () => {
+    setSentMsg('');
     if (!topic.trim()) {
-      const msg = 'กรุณาระบุหัวข้อปัญหาที่ต้องการแจ้ง';
-      if (Platform.OS === 'web') alert(msg);
-      else Alert.alert('ข้อผิดพลาด', msg);
+      setErrorMsg('กรุณาระบุหัวข้อปัญหาที่ต้องการแจ้ง');
       return;
     }
 
@@ -52,16 +58,13 @@ export default function ReportScreen({ onClose }) {
     setErrorMsg('');
     try {
       await submitTicket({
-        userId: user?.id || '',
-        userEmail: user?.email || 'guest@caltrack.app',
+        userId: user.id,
+        userEmail: user.email,
         topic: topic.trim(),
         detail: detail.trim(),
       });
 
-      const successMsg = 'ส่งรายงานปัญหาเรียบร้อยแล้ว ทีมงานจะดำเนินการตรวจสอบให้โดยเร็วที่สุด';
-      if (Platform.OS === 'web') alert(successMsg);
-      else Alert.alert('สำเร็จ', successMsg);
-
+      setSentMsg('ส่งรายงานเรียบร้อยแล้ว ติดตามสถานะได้ในประวัติด้านล่าง');
       setTopic('');
       setDetail('');
       await loadUserTickets();
@@ -120,6 +123,8 @@ export default function ReportScreen({ onClose }) {
             placeholder="เช่น สแกนอาหารแล้วแคลอรีไม่ตรง, ระบบมีปัญหา"
             value={topic}
             onChangeText={setTopic}
+            maxLength={200}
+            accessibilityLabel="หัวข้อเรื่อง"
           />
 
           <Text style={[styles.label, { marginTop: spacing.md }]}>รายละเอียดเพิ่มเติม</Text>
@@ -128,17 +133,24 @@ export default function ReportScreen({ onClose }) {
             placeholder="อธิบายรายละเอียดหรือขั้นตอนการเกิดปัญหาเพิ่มเติม..."
             value={detail}
             onChangeText={setDetail}
+            maxLength={5000}
+            accessibilityLabel="รายละเอียดเพิ่มเติม"
             multiline
             numberOfLines={4}
             textAlignVertical="top"
           />
 
-          {errorMsg ? <Text style={styles.errorText}>{errorMsg}</Text> : null}
+          {errorMsg ? <Banner tone="error" message={errorMsg} style={{ marginTop: spacing.md }} /> : null}
+          {sentMsg ? <Banner tone="success" message={sentMsg} style={{ marginTop: spacing.md }} /> : null}
+          {!canReport ? (
+            <Banner tone="info" message="ต้องเข้าสู่ระบบก่อนจึงจะส่งรายงานได้" style={{ marginTop: spacing.md }} />
+          ) : null}
 
           <PrimaryButton
-            title={submitting ? 'กำลังส่ง...' : 'ส่งรายงานปัญหา'}
+            title="ส่งรายงานปัญหา"
             onPress={handleSubmit}
-            disabled={submitting}
+            loading={submitting}
+            disabled={!canReport}
             style={{ marginTop: spacing.lg }}
           />
         </Card>
@@ -148,6 +160,11 @@ export default function ReportScreen({ onClose }) {
 
           {loadingTickets ? (
             <ActivityIndicator color={colors.primary} style={{ marginVertical: spacing.md }} />
+          ) : historyError ? (
+            <>
+              <Banner tone="error" message={historyError} />
+              <PrimaryButton title="ลองใหม่" variant="outline" onPress={loadUserTickets} style={{ marginTop: spacing.sm }} />
+            </>
           ) : tickets.length === 0 ? (
             <Text style={styles.emptyText}>คุณยังไม่มีประวัติการแจ้งปัญหา</Text>
           ) : (
