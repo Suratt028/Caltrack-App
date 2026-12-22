@@ -221,7 +221,8 @@ export default function ScanScreen({ navigation }) {
 
         {!!notice && <Banner tone="warning" message={notice} onDismiss={() => setNotice('')} style={{ marginBottom: spacing.md }} />}
 
-        {!imageUri && (
+        {/* Hidden during a review, which would otherwise open below the fold. */}
+        {!imageUri && !result && (
           <View>
             <View style={styles.databaseSearchCard}>
               <View style={styles.databaseSearchHeader}>
