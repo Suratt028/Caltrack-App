@@ -26,10 +26,30 @@ function trialErrorMessage(error) {
  */
 export default function TrialScanScreen({ onClose, onSignup }) {
   const [imageUri, setImageUri] = useState(null);
+  const [lastAsset, setLastAsset] = useState(null);
   const [analyzing, setAnalyzing] = useState(false);
   const [error, setError] = useState('');
   const [summary, setSummary] = useState(null);
   const [limitReached, setLimitReached] = useState(false);
+
+  // Shared by a new photo and "try again" after a failed scan.
+  const analyze = async (asset) => {
+    setLastAsset(asset);
+    setImageUri(asset.uri);
+    setSummary(null);
+    setError('');
+    setAnalyzing(true);
+    try {
+      const upload = await prepareScanImage(asset);
+      const result = await analyzeFoodImageTrial(upload.base64, upload.mimeType);
+      setSummary(summarizeScanItems(result.items));
+    } catch (scanError) {
+      if (scanError?.code === 'RATE_LIMITED' || scanError?.code === 'TRIAL_DISABLED') setLimitReached(true);
+      setError(trialErrorMessage(scanError));
+    } finally {
+      setAnalyzing(false);
+    }
+  };
 
   const pick = async (source) => {
     setError('');
@@ -45,21 +65,7 @@ export default function TrialScanScreen({ onClose, onSignup }) {
     const picker = source === 'camera' ? ImagePicker.launchCameraAsync : ImagePicker.launchImageLibraryAsync;
     const res = await picker({ quality: 0.7, base64: true, allowsEditing: true, aspect: [1, 1] });
     const asset = res.canceled ? null : res.assets?.[0];
-    if (!asset?.uri) return;
-
-    setImageUri(asset.uri);
-    setSummary(null);
-    setAnalyzing(true);
-    try {
-      const upload = await prepareScanImage(asset);
-      const result = await analyzeFoodImageTrial(upload.base64, upload.mimeType);
-      setSummary(summarizeScanItems(result.items));
-    } catch (scanError) {
-      if (scanError?.code === 'RATE_LIMITED' || scanError?.code === 'TRIAL_DISABLED') setLimitReached(true);
-      setError(trialErrorMessage(scanError));
-    } finally {
-      setAnalyzing(false);
-    }
+    if (asset?.uri) await analyze(asset);
   };
 
   const canPick = !analyzing && !limitReached;
@@ -108,13 +114,22 @@ export default function TrialScanScreen({ onClose, onSignup }) {
         {!!error && (
           <View style={styles.block}>
             <Banner tone={limitReached ? 'info' : 'error'} message={error} />
+            {lastAsset && !limitReached && !analyzing && (
+              <PrimaryButton
+                title="ลองวิเคราะห์อีกครั้ง"
+                icon="refresh"
+                variant="outline"
+                onPress={() => analyze(lastAsset)}
+                style={{ marginTop: 8 }}
+              />
+            )}
           </View>
         )}
 
         {summary && (
           <View style={styles.resultCard} accessibilityLiveRegion="polite">
             <Text style={styles.resultLabel}>พลังงานโดยประมาณ</Text>
-            <Text style={styles.resultKcal}>≈ {summary.total.kcal.toLocaleString()} kcal</Text>
+            <Text style={styles.resultKcal}>≈ {summary.total.kcal.toLocaleString('th-TH')} kcal</Text>
             <View style={styles.macroRow}>
               <MacroPill color={colors.protein} label="โปรตีน" grams={summary.total.protein} />
               <MacroPill color={colors.carbs} label="คาร์บ" grams={summary.total.carbs} />
@@ -136,7 +151,7 @@ export default function TrialScanScreen({ onClose, onSignup }) {
       <View style={styles.footer}>
         {summary || limitReached ? (
           <>
-            <PrimaryButton title="สมัครฟรีเพื่อบันทึกมื้อนี้" icon="person-add-outline" onPress={onSignup} />
+            <PrimaryButton title="สมัครฟรีเพื่อเริ่มบันทึกอาหาร" icon="person-add-outline" onPress={onSignup} />
             {!limitReached && (
               <PrimaryButton
                 title="ลองรูปอื่น"
