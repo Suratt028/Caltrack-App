@@ -26,8 +26,9 @@ export const EGG_SIZE_PORTIONS = [
 // Units for any food (not counted by the piece). `กรัม` is the exact fallback.
 export const HOUSEHOLD_UNIT_GRAMS = { จาน: 250, ถ้วย: 240, ช้อนโต๊ะ: 15, กรัม: 1 };
 
-// Processed fruit products are weighed, not counted.
-const PROCESSED_FRUIT = /น้ำ(?:คั้น|ผลไม้)|กวน|แห้ง|ตาก|อบแห้ง|เชื่อม|แช่อิ่ม|ดอง|ฉาบ|ทอด|เมล็ด|เปลือก|juice|paste|yam\b|dried|syrup|pickle|chips|fried|seeds?\b|peel|outer layer|sauce|pie\b/i;
+// Processed fruit products and leaves are weighed, not counted. ใบ and อบ must be
+// whole words: ลิ้นจี่กะโหลกใบอ้อ is a fruit variety.
+const PROCESSED_FRUIT = /น้ำ(?:คั้น|ผลไม้)|กวน|แห้ง|ตาก|อบแห้ง|เชื่อม|แช่อิ่ม|ดอง|ฉาบ|ทอด|กรอบ|บวช|เมล็ด|เปลือก|(?:^| )(?:ใบ|อบ)(?= |$)|juice|paste|yam\b|dried|syrup|pickle|chips|fried|seeds?\b|peel|outer layer|sauce|pie\b/i;
 
 /**
  * One row per count-unit food. `th` is tested against the Thai name and `en`
@@ -46,7 +47,7 @@ export const COUNT_UNIT_PORTIONS = [
   { id: 'duck-egg-yolk', th: /^ไข่เป็ด ไข่แดง/, en: /^egg duck yolk/i, unit: 'ฟอง', grams: 28, source: 'estimate', note: 'about 40% of a 70 g duck egg' },
   { id: 'quail-egg', th: /^ไข่นก(?:กะ|กระ)ทา/, en: /^(?:egg quail|quail egg)/i, unit: 'ฟอง', grams: 9, source: 'usda', note: 'quail egg, 1 egg 9 g' },
   { id: 'fried-egg', th: /^ไข่ดาว/, en: /^(?:fried egg|egg fried)/i, unit: 'ฟอง', grams: 46, source: 'usda', note: 'fried egg, 1 large 46 g' },
-  { id: 'hen-egg', th: /^ไข่(?:ไก่|เปรี้ยว|ต้ม|ลวก|ยางมะตูม)/, en: /^(?:chicken egg|egg (?:hen|whole|chicken))/i, exclude: /ไข่ขาว|ไข่แดง|\bwhite\b|\byolk\b/i, unit: 'ฟอง', grams: 50, source: 'egg-size', note: 'size 3 by default; the portion screen offers sizes 0–6', eggSizes: true },
+  { id: 'hen-egg', th: /^ไข่(?:ไก่|เปรี้ยว|ต้ม|ลวก|ยางมะตูม)/, en: /^(?:chicken egg|egg (?:hen|whole|chicken))/i, exclude: /ไข่ขาว|ไข่แดง|ตุ๋น|\bwhite\b|\byolk\b/i, unit: 'ฟอง', grams: 50, source: 'egg-size', note: 'size 3 by default; the portion screen offers sizes 0–6', eggSizes: true },
   { id: 'duck-egg', th: /^ไข่เป็ด/, en: /^(?:duck egg|egg duck)/i, unit: 'ฟอง', grams: 70, source: 'usda', note: 'duck egg, 1 egg 70 g' },
 
   // --- Bananas (ผล); the fried-banana snack is a dessert piece, so it goes first
@@ -60,7 +61,7 @@ export const COUNT_UNIT_PORTIONS = [
 
   // --- Fruit counted whole (ผล / ลูก) ----------------------------------------
   { id: 'pomelo', th: /^ส้มโอ/, en: /^(?:pummelo|pomelo)/i, unit: 'กลีบ', grams: 40, source: 'estimate', note: 'one peeled segment' },
-  { id: 'orange', th: /^ส้ม(?! ?(?:ตำ|แขก|โอ|ฉุน|ซ่า|ป่อย|จี๊ด|ลิ้ม|หมู|ปลา|ผัก|ฟัก|มะขาม|เกรียบ))/, en: /^(?:orange|tangerine|mandarin)s?\b/i, unit: 'ลูก', grams: 130, source: 'estimate', note: 'peeled; between USDA tangerine (88 g) and navel orange (140 g)' },
+  { id: 'orange', th: /^ส้ม(?! ?(?:ตำ|แขก|โอ|ฉุน|ซ่า|ป่อย|จี๊ด|ลิ้ม|หมู|ปลา|ผัก|ฟัก|มะขาม|เกรียบ|เนื้อ))/, en: /^(?:orange|tangerine|mandarin)s?\b/i, unit: 'ลูก', grams: 130, source: 'estimate', note: 'peeled; between USDA tangerine (88 g) and navel orange (140 g)' },
   { id: 'apple', th: /^แอปเปิ้?ล/, en: /^apples?\b/i, unit: 'ผล', grams: 165, source: 'usda', note: 'apple, 1 medium 182 g less the core' },
   { id: 'mango', th: /^มะม่วง(?!หิมพานต์|หาว)/, en: /^mangos?\b/i, unit: 'ผล', grams: 200, source: 'usda', note: 'mango, 1 fruit without peel and seed, 207 g' },
   { id: 'guava', th: /^ฝรั่ง/, en: /^guavas?\b/i, unit: 'ผล', grams: 250, source: 'estimate', note: 'medium Thai guava (กิมจู/แป้นสีทอง)' },
@@ -70,7 +71,7 @@ export const COUNT_UNIT_PORTIONS = [
   { id: 'custard-apple', th: /^น้อยหน่า/, en: /^custard apple/i, unit: 'ผล', grams: 100, source: 'estimate', note: 'flesh without skin and seeds' },
   { id: 'cherry', th: /^เชอร์รี่/, en: /^cherr(?:y|ies)\b/i, unit: 'ผล', grams: 8, source: 'usda', note: 'sweet cherry, 1 cherry 8 g' },
   { id: 'persimmon', th: /^พลับ(?!พลึง)/, en: /^persimmon/i, unit: 'ผล', grams: 168, source: 'usda', note: 'Japanese persimmon, 1 fruit 168 g' },
-  { id: 'jujube-apple', th: /^พุทรา แอปเปิ้?ล/, en: /^jujube apple/i, unit: 'ผล', grams: 60, source: 'estimate', note: 'large apple jujube' },
+  { id: 'jujube-apple', th: /^พุทรา ?แอ[ปบ]เปิ้?ล/, en: /^jujube apple/i, unit: 'ผล', grams: 60, source: 'estimate', note: 'large apple jujube' },
   { id: 'jujube', th: /^พุทรา/, en: /^jujube/i, unit: 'ผล', grams: 30, source: 'estimate', note: 'Thai jujube' },
   { id: 'hog-plum', th: /^มะกอกฝรั่ง/, en: /^hog plum/i, unit: 'ผล', grams: 40, source: 'estimate', note: 'without seed' },
   { id: 'sweet-tamarind', th: /^มะขามหวาน/, en: /^tamarind sweet/i, unit: 'ฝัก', grams: 15, source: 'estimate', note: 'flesh of one pod' },
@@ -104,8 +105,8 @@ export const COUNT_UNIT_PORTIONS = [
   { id: 'jackfruit', th: /^ขนุน(?! ?อ่อน)/, en: /^jackfruit/i, unit: 'ยวง', grams: 20, source: 'estimate', note: 'one bulb without seed' },
 
   // --- Starchy foods --------------------------------------------------------
-  { id: 'corn-cob', th: /^ข้าวโพด(?!.*(?:อ่อน|คั่ว|อบกรอบ|กระป๋อง))/, en: /^corn (?:sweet|yellow)/i, unit: 'ฝัก', grams: 100, source: 'estimate', note: 'kernels from one medium cob (USDA medium ear ≈ 100 g)' },
-  { id: 'baked-potato', th: /^มันฝรั่ง อบ/, en: /^potato(?:es)? baked/i, unit: 'หัว', grams: 173, source: 'usda', note: 'baked potato, 1 medium 173 g' },
+  { id: 'corn-cob', th: /^ข้าวโพด(?!.*(?:อ่อน|คั่ว|กรอบ|กระป๋อง))/, en: /^corn (?:sweet|yellow)/i, unit: 'ฝัก', grams: 100, source: 'estimate', note: 'kernels from one medium cob (USDA medium ear ≈ 100 g)' },
+  { id: 'baked-potato', th: /^มันฝรั่ง อบ(?!กรอบ)/, en: /^potato(?:es)? baked/i, unit: 'หัว', grams: 173, source: 'usda', note: 'baked potato, 1 medium 173 g' },
   { id: 'bread-slice', th: /^ขนมปัง ?(?:ปอนด์|แผ่น|ขาว|โฮลวี[ตท]|โฮลเกรน)/, en: /^bread (?:white|whole)/i, unit: 'แผ่น', grams: 30, source: 'estimate', note: 'one sandwich-loaf slice (USDA slice 25–32 g)' },
   { id: 'bagel', th: /^เบเกิล/, en: /^bagel/i, unit: 'ชิ้น', grams: 105, source: 'usda', note: 'bagel, 1 medium 105 g' },
   { id: 'steamed-bun', th: /^ซาลาเปา/, en: /^(?:steamed bun|salapao)/i, unit: 'ลูก', grams: 70, source: 'estimate', note: 'medium bun with filling' },
@@ -129,7 +130,7 @@ export const COUNT_UNIT_PORTIONS = [
   { id: 'donut', th: /^(?:ขนม)?โดนัท/, en: /(?:donut|doughnut)$/i, unit: 'ชิ้น', grams: 60, source: 'estimate', note: 'one medium doughnut' },
   { id: 'eclair', th: /^เอแคลร์/, en: /^eclair/i, unit: 'ชิ้น', grams: 40, source: 'estimate', note: 'one éclair' },
   { id: 'jam-roll', th: /^แยมโรล/, en: /jam roll/i, unit: 'ชิ้น', grams: 30, source: 'estimate', note: 'one slice' },
-  { id: 'puff-pie', th: /^(?:พัฟ|พาย)/, en: /^tuna (?:puff|pie)/i, unit: 'ชิ้น', grams: 60, source: 'estimate', note: 'one puff or pie' },
+  { id: 'puff-pie', th: /^(?:พัฟ|พาย(?!กรอบ))/, en: /^tuna (?:puff|pie)/i, unit: 'ชิ้น', grams: 60, source: 'estimate', note: 'one puff or pie' },
 
   // --- Thai desserts --------------------------------------------------------
   { id: 'khanom-kluay', th: /^ขนมกล้วย/, unit: 'ชิ้น', grams: 40, source: 'estimate', note: 'one banana-leaf parcel' },

@@ -14,6 +14,7 @@ export default StyleSheet.create({
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   legendSwatch: { width: 12, height: 12, borderRadius: radius.bar },
   legendOutlined: { borderWidth: 1.5, borderStyle: 'dashed', borderColor: colors.primary },
+  legendLine: { width: 16, height: 0, borderTopWidth: 1.5, borderStyle: 'dashed', borderColor: colors.ink },
   legendText: { fontSize: fontSize.xs, color: colors.inkMuted },
   caption: {
     fontSize: fontSize.xs,

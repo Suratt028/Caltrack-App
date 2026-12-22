@@ -121,6 +121,7 @@ export default function ReportScreen({ onClose }) {
           <TextInput
             style={styles.input}
             placeholder="เช่น สแกนอาหารแล้วแคลอรีไม่ตรง, ระบบมีปัญหา"
+            placeholderTextColor={colors.inkFaint}
             value={topic}
             onChangeText={setTopic}
             maxLength={200}
@@ -131,6 +132,7 @@ export default function ReportScreen({ onClose }) {
           <TextInput
             style={[styles.input, styles.textArea]}
             placeholder="อธิบายรายละเอียดหรือขั้นตอนการเกิดปัญหาเพิ่มเติม..."
+            placeholderTextColor={colors.inkFaint}
             value={detail}
             onChangeText={setDetail}
             maxLength={5000}

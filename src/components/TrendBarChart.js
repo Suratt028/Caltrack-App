@@ -19,10 +19,11 @@ const niceMax = (values, step = 500) => {
   return Math.ceil(max / step) * step;
 };
 
-function LegendItem({ color, outlined = false, label }) {
+function LegendItem({ color, outlined = false, line = false, label }) {
+  const swatch = line ? styles.legendLine : [styles.legendSwatch, outlined ? styles.legendOutlined : { backgroundColor: color }];
   return (
     <View style={styles.legendItem}>
-      <View style={[styles.legendSwatch, outlined ? styles.legendOutlined : { backgroundColor: color }]} />
+      <View style={swatch} />
       <Text style={styles.legendText}>{label}</Text>
     </View>
   );
@@ -196,18 +197,6 @@ export default function TrendBarChart({
                   strokeWidth={1.5}
                   strokeDasharray="6,5"
                 />
-                {!!goalLabel && !dense && (
-                  <SvgText
-                    x={width - PAD.right}
-                    y={12}
-                    fontSize={11}
-                    fontWeight="600"
-                    fill={colors.ink}
-                    textAnchor="end"
-                  >
-                    {goalLabel}
-                  </SvgText>
-                )}
               </React.Fragment>
             )}
           </Svg>
@@ -221,6 +210,8 @@ export default function TrendBarChart({
           {data.some((datum) => datum.highlight && datum.value != null) && (
             <LegendItem outlined label="วันนี้ (ยังไม่ครบ)" />
           )}
+          {/* Named here, not on the line, where it covered the bars' own numbers. */}
+          {!!goalLabel && <LegendItem line label={goalLabel} />}
         </View>
       )}
 
