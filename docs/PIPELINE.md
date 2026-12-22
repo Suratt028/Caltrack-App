@@ -38,11 +38,11 @@ status (ติดตามทุกส่วน)
 
 | ส่วน | ไฟล์ |
 | --- | --- |
-| pages | `App.js`, `index*.js`, `src/screens/`, `src/components/`, `src/navigation/`, `src/context/`, `src/data/`, `src/utils/`, `web/` |
+| pages | `App.js`, `index*.js`, `src/screens/`, `src/components/`, `src/navigation/`, `src/context/`, `src/data/`, `src/utils/` |
 | style | `src/style/`, `src/theme/`, `src/global.css` |
-| dataset | `thaiFoods_*.json`, `data/`, `seed-foods.js`, `reports/food*`, สคริปต์ clean/merge/build/compare ใน `scripts/` |
+| dataset | `data/` (ยกเว้น `data/openfoodfacts/`), `seed-foods.js`, `reports/food*`, `scripts/build-foods.js`, `scripts/foods/`, `scripts/compare-foods-db.js`, `docs/food-data.md` |
 | scan-model | `ml/` (ใหม่), `scan-test/`, `scripts/scan-accuracy.js`, `docs/scan-model.md` |
-| api | `server.js`, `server/`, `src/services/`, `scripts/fetch-*.js`, `docs/data-sources.md` |
+| api | `server.js`, `server/`, `src/services/`, `scripts/fetch-*.js`, `data/openfoodfacts/`, `docs/data-sources.md` |
 | report | `docs/report/` (ใหม่) |
 | status | `docs/STATUS.md`, `docs/PIPELINE.md`, `README.md` |
 
