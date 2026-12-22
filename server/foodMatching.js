@@ -64,6 +64,34 @@ function spellingRegexSource(term) {
   return source + escapeRegex(canonical.slice(last));
 }
 
+// Table names put commas and spaces between parts ("ต้มยำ, กุ้ง") where people
+// type none ("ต้มยำกุ้ง"), or the other way round ("ข้าวผัด หมู").
+const SEPARATOR = '[\\s,()./-]*';
+
+/** Like spellingRegexSource, but ignores spaces and punctuation on both sides; '' if nothing is left to match. */
+function looseNameRegexSource(name) {
+  const canonical = canonicalSpelling(normalize(name));
+  const loose = (text) => [...text].map(escapeRegex).join(SEPARATOR);
+  const parts = [];
+  let last = 0;
+  for (const match of canonical.matchAll(CANONICAL_PATTERN)) {
+    if (match.index > last) parts.push(loose(canonical.slice(last, match.index)));
+    parts.push(`(?:${SPELLINGS_BY_CANONICAL.get(match[0]).map(loose).join('|')})`);
+    last = match.index + match[0].length;
+  }
+  if (last < canonical.length) parts.push(loose(canonical.slice(last)));
+  return parts.join(SEPARATOR);
+}
+
+/** Separate words of a typed query (Thai or English), for matching them in any order. */
+function queryWords(q) {
+  const words = [...thaiSegmenter.segment(canonicalSpelling(String(q || '').toLowerCase()))]
+    .filter((part) => part.isWordLike)
+    .map((part) => part.segment.trim())
+    .filter((word) => word.length >= 2);
+  return [...new Set(words)];
+}
+
 /**
  * The names to try for one query: the name itself (canonical spelling), each
  * everyday-name alias that starts it, and any extra names (the AI's aliases),
@@ -315,6 +343,8 @@ module.exports = {
   englishWords,
   canonicalSpelling,
   spellingRegexSource,
+  looseNameRegexSource,
+  queryWords,
   thaiNameVariants,
   scoreFood,
   rankFoodCandidates,
