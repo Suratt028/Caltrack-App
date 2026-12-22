@@ -1,5 +1,5 @@
 import { StyleSheet } from 'react-native';
-import { colors, radius, spacing, typography } from '../../theme/colors';
+import { colors, radius, spacing, size, fontSize, lineHeight, typography } from '../../theme/colors';
 
 export default StyleSheet.create({
   titleRow: {
@@ -13,12 +13,12 @@ export default StyleSheet.create({
     color: colors.ink,
   },
   infoBtn: {
-    width: 44,
-    height: 44,
+    width: size.touch,
+    height: size.touch,
     alignItems: 'center',
     justifyContent: 'center',
-    marginRight: -10,
-    marginVertical: -10,
+    marginRight: -spacing.ms,
+    marginVertical: -spacing.sm,
   },
 
   // Figure + value
@@ -40,46 +40,46 @@ export default StyleSheet.create({
     minWidth: 0,
   },
   valueLabel: {
-    fontSize: 13,
+    fontSize: fontSize.sm,
     color: colors.inkMuted,
   },
   value: {
-    fontSize: 48,
-    lineHeight: 60,
+    fontSize: fontSize.hero,
+    lineHeight: lineHeight.hero,
     fontWeight: '800',
     color: colors.ink,
     fontVariant: ['tabular-nums'],
   },
   unit: {
-    fontSize: 13,
+    fontSize: fontSize.sm,
     color: colors.inkFaint,
-    marginTop: -4,
+    marginTop: -spacing.xs,
     marginBottom: spacing.sm,
   },
   pill: {
     alignSelf: 'flex-start',
-    paddingHorizontal: 12,
-    paddingVertical: 5,
+    paddingHorizontal: spacing.ms,
+    paddingVertical: spacing.xs,
     borderRadius: radius.pill,
   },
   pillText: {
-    fontSize: 14,
+    fontSize: fontSize.md,
     fontWeight: '700',
   },
   healthyRow: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    gap: 6,
+    gap: spacing.sm,
     marginTop: spacing.md,
   },
   healthyText: {
     flex: 1,
-    fontSize: 13,
-    lineHeight: 19,
+    fontSize: fontSize.sm,
+    lineHeight: lineHeight.sm,
     color: colors.inkMuted,
   },
   healthyStrong: {
-    fontSize: 15,
+    fontSize: fontSize.base,
     fontWeight: '700',
     color: colors.primaryDark,
     fontVariant: ['tabular-nums'],
@@ -91,12 +91,12 @@ export default StyleSheet.create({
   },
   bandNames: {
     flexDirection: 'row',
-    marginTop: 6,
+    marginTop: spacing.sm,
   },
   bandName: {
     flex: 1,
-    fontSize: 12,
-    lineHeight: 17,
+    fontSize: fontSize.xs,
+    lineHeight: lineHeight.xs,
     textAlign: 'center',
     color: colors.inkMuted,
   },
@@ -106,22 +106,22 @@ export default StyleSheet.create({
     flexDirection: 'row',
     gap: spacing.sm,
     paddingVertical: spacing.sm,
-    paddingHorizontal: 12,
+    paddingHorizontal: spacing.ms,
     borderRadius: radius.md,
     backgroundColor: colors.surfaceMuted,
   },
   hintIcon: {
-    marginTop: 1,
+    marginTop: spacing.xxs,
   },
   hintText: {
     flex: 1,
-    fontSize: 14,
-    lineHeight: 21,
+    fontSize: fontSize.md,
+    lineHeight: lineHeight.md,
     color: colors.inkMuted,
   },
   note: {
-    fontSize: 13,
-    lineHeight: 19,
+    fontSize: fontSize.sm,
+    lineHeight: lineHeight.sm,
     color: colors.inkMuted,
     marginTop: spacing.sm,
   },

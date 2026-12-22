@@ -1,5 +1,5 @@
 import { StyleSheet } from 'react-native';
-import { colors, radius, spacing } from '../../theme/colors';
+import { colors, radius, spacing, fontSize } from '../../theme/colors';
 
 export default StyleSheet.create({
   base: {
@@ -11,7 +11,7 @@ export default StyleSheet.create({
     borderWidth: 1.5,
     borderColor: colors.border,
     backgroundColor: colors.card,
-    paddingVertical: 12,
+    paddingVertical: spacing.ms,
     paddingHorizontal: spacing.md,
   },
   active: {
@@ -29,19 +29,19 @@ export default StyleSheet.create({
     paddingRight: spacing.sm,
   },
   kcal: {
-    fontSize: 15,
+    fontSize: fontSize.base,
     fontWeight: '700',
     color: colors.ink,
   },
   unit: {
-    fontSize: 13,
+    fontSize: fontSize.sm,
     fontWeight: '600',
     color: colors.inkMuted,
   },
   macros: {
-    fontSize: 12,
+    fontSize: fontSize.xs,
     color: colors.inkMuted,
-    marginTop: 2,
+    marginTop: spacing.xxs,
   },
   check: {
     marginLeft: spacing.sm,

@@ -1,5 +1,5 @@
 import { StyleSheet } from 'react-native';
-import { colors, spacing, typography, radius } from '../../theme/colors';
+import { colors, radius, spacing, size, fontSize, lineHeight, typography } from '../../theme/colors';
 
 export default StyleSheet.create({
   safe: {
@@ -7,8 +7,8 @@ export default StyleSheet.create({
     backgroundColor: colors.bg,
   },
   progressWrap: {
-    paddingHorizontal: 20,
-    paddingTop: 18,
+    paddingHorizontal: spacing.ml,
+    paddingTop: spacing.md,
   },
   progressTrack: {
     flexDirection: 'row',
@@ -30,20 +30,20 @@ export default StyleSheet.create({
     letterSpacing: 0.2,
   },
   content: {
-    padding: 20,
+    padding: spacing.ml,
     paddingTop: spacing.md,
     paddingBottom: spacing.lg,
   },
   title: {
     ...typography.display,
     color: colors.ink,
-    marginBottom: 6,
+    marginBottom: spacing.sm,
   },
   subtitle: {
     ...typography.body,
     color: colors.inkMuted,
-    marginBottom: 18,
-    lineHeight: 21,
+    marginBottom: spacing.md,
+    lineHeight: lineHeight.base,
   },
   bmiGuidance: {
     backgroundColor: colors.surface,
@@ -61,12 +61,12 @@ export default StyleSheet.create({
   bmiGuidanceText: {
     ...typography.body,
     color: colors.ink,
-    lineHeight: 21,
+    lineHeight: lineHeight.base,
   },
   bmiGuidanceNote: {
     ...typography.caption,
     color: colors.inkMuted,
-    lineHeight: 18,
+    lineHeight: lineHeight.xs,
     marginTop: spacing.sm,
   },
   goalPrompt: {
@@ -77,9 +77,9 @@ export default StyleSheet.create({
   fieldLabel: {
     ...typography.bodyBold,
     color: colors.ink,
-    marginTop: 10,
-    marginBottom: 8,
-    fontSize: 13,
+    marginTop: spacing.sm,
+    marginBottom: spacing.sm,
+    fontSize: fontSize.sm,
   },
   input: {
     backgroundColor: colors.surface,
@@ -87,10 +87,10 @@ export default StyleSheet.create({
     borderColor: colors.border,
     borderRadius: radius.sm,
     paddingHorizontal: spacing.md,
-    paddingVertical: 12,
-    fontSize: 16,
+    paddingVertical: spacing.ms,
+    fontSize: fontSize.lg,
     color: colors.ink,
-    minHeight: 50,
+    minHeight: size.control,
   },
   inputError: {
     borderColor: colors.danger,
@@ -98,13 +98,13 @@ export default StyleSheet.create({
   },
   fieldError: {
     color: colors.danger,
-    fontSize: 12,
+    fontSize: fontSize.xs,
     fontWeight: '600',
-    marginTop: 6,
-    marginBottom: 4,
+    marginTop: spacing.sm,
+    marginBottom: spacing.xs,
   },
   fieldBlock: {
-    marginBottom: 10,
+    marginBottom: spacing.sm,
   },
   option: {
     flexDirection: 'row',
@@ -113,8 +113,8 @@ export default StyleSheet.create({
     borderWidth: 1.5,
     borderColor: colors.border,
     borderRadius: radius.md,
-    padding: 16,
-    marginBottom: 12,
+    padding: spacing.md,
+    marginBottom: spacing.ms,
     minHeight: 64,
   },
   optionPressed: {
@@ -125,7 +125,7 @@ export default StyleSheet.create({
     backgroundColor: colors.primarySoft,
   },
   optionLabel: {
-    fontSize: 15,
+    fontSize: fontSize.base,
     fontWeight: '700',
     color: colors.ink,
   },
@@ -133,18 +133,18 @@ export default StyleSheet.create({
     color: colors.primaryDark,
   },
   optionSub: {
-    fontSize: 13,
+    fontSize: fontSize.sm,
     color: colors.inkMuted,
     marginTop: spacing.xs,
-    lineHeight: 19,
+    lineHeight: lineHeight.sm,
   },
   radio: {
     width: 24,
     height: 24,
-    borderRadius: 12,
+    borderRadius: radius.pill,
     borderWidth: 2,
     borderColor: colors.border,
-    marginLeft: 12,
+    marginLeft: spacing.ms,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -153,9 +153,9 @@ export default StyleSheet.create({
     backgroundColor: colors.primary,
   },
   footer: {
-    paddingHorizontal: 20,
-    paddingBottom: 16,
-    paddingTop: 10,
+    paddingHorizontal: spacing.ml,
+    paddingBottom: spacing.md,
+    paddingTop: spacing.sm,
     borderTopWidth: 1,
     borderTopColor: colors.border,
     backgroundColor: colors.bg,
@@ -166,9 +166,9 @@ export default StyleSheet.create({
   },
   requirementHint: {
     ...typography.body,
-    fontSize: 12.5,
+    fontSize: fontSize.sm,
     color: colors.inkMuted,
     marginBottom: spacing.sm,
-    lineHeight: 17,
+    lineHeight: lineHeight.sm,
   },
 });

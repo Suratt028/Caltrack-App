@@ -1,25 +1,24 @@
 import { StyleSheet } from 'react-native';
-import { colors, radius, spacing, shadows } from '../../theme/colors';
+import { colors, radius, spacing, size, fontSize, shadows } from '../../theme/colors';
 
 export default StyleSheet.create({
   base: {
     borderRadius: radius.button,
-    minHeight: 52,
-    paddingVertical: 14,
+    minHeight: size.controlLg,
+    paddingVertical: spacing.ms,
     paddingHorizontal: spacing.lg,
     alignItems: 'center',
     justifyContent: 'center',
     ...shadows.soft,
   },
   compact: {
-    minHeight: 44,
-    paddingVertical: 10,
+    minHeight: size.touch,
+    paddingVertical: spacing.sm,
     paddingHorizontal: spacing.md,
   },
   solid: {
     backgroundColor: colors.primary,
-    boxShadow: '0px 6px 12px rgba(27, 61, 47, 0.18)',
-    elevation: 3,
+    ...shadows.button,
   },
   outline: {
     backgroundColor: colors.surface,
@@ -34,7 +33,7 @@ export default StyleSheet.create({
     justifyContent: 'center',
   },
   icon: { marginRight: spacing.sm },
-  text: { fontSize: 15, fontWeight: '700' },
+  text: { fontSize: fontSize.base, fontWeight: '700' },
   textSolid: { color: colors.white },
   textOutline: { color: colors.ink },
 });

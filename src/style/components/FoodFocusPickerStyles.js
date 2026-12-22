@@ -1,5 +1,5 @@
 import { StyleSheet } from 'react-native';
-import { colors, radius, spacing, shadows } from '../../theme/colors';
+import { colors, radius, spacing, fontSize, lineHeight, shadows } from '../../theme/colors';
 
 export default StyleSheet.create({
   header: {
@@ -10,12 +10,12 @@ export default StyleSheet.create({
     marginBottom: spacing.sm,
   },
   title: {
-    fontSize: 16,
+    fontSize: fontSize.lg,
     fontWeight: '700',
     color: colors.ink,
   },
   clear: {
-    fontSize: 14,
+    fontSize: fontSize.md,
     fontWeight: '600',
     color: colors.primary,
   },
@@ -27,8 +27,8 @@ export default StyleSheet.create({
     flex: 1,
     minWidth: 0,
     minHeight: 128,
-    padding: 12,
-    paddingBottom: 16,
+    padding: spacing.ms,
+    paddingBottom: spacing.md,
     borderRadius: radius.lg,
     borderWidth: 1.5,
     borderColor: colors.border,
@@ -49,19 +49,19 @@ export default StyleSheet.create({
   iconCircle: {
     width: 36,
     height: 36,
-    borderRadius: 18,
+    borderRadius: radius.pill,
     alignItems: 'center',
     justifyContent: 'center',
   },
   cardTitle: {
-    fontSize: 15,
+    fontSize: fontSize.base,
     fontWeight: '700',
   },
   cardTagline: {
-    fontSize: 13,
-    lineHeight: 19,
+    fontSize: fontSize.sm,
+    lineHeight: lineHeight.sm,
     color: colors.inkMuted,
-    marginTop: 2,
+    marginTop: spacing.xxs,
   },
   // Thin macro-colour strip along the bottom edge.
   accent: {

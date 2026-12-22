@@ -1,5 +1,5 @@
 import { StyleSheet } from 'react-native';
-import { colors, spacing } from '../../theme/colors';
+import { colors, radius, spacing, fontSize, shadows } from '../../theme/colors';
 
 const PAD_LEFT = 34;
 
@@ -19,10 +19,10 @@ export default StyleSheet.create({
   legendSwatch: {
     width: 9,
     height: 9,
-    borderRadius: 2,
+    borderRadius: radius.bar,
   },
   legendText: {
-    fontSize: 11,
+    fontSize: fontSize.micro,
     color: colors.inkMuted,
   },
   canvas: {
@@ -50,7 +50,7 @@ export default StyleSheet.create({
   band: {
     position: 'absolute',
     zIndex: 0,
-    borderRadius: 6,
+    borderRadius: radius.bar,
     backgroundColor: colors.surfaceMuted,
   },
 
@@ -64,34 +64,30 @@ export default StyleSheet.create({
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    shadowColor: colors.ink,
-    shadowOpacity: 0.12,
-    shadowRadius: 14,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 6,
+    borderRadius: radius.inner,
+    paddingHorizontal: spacing.ms,
+    paddingVertical: spacing.sm,
+    ...shadows.popover,
   },
   tooltipDate: {
-    fontSize: 13,
+    fontSize: fontSize.sm,
     fontWeight: '700',
     color: colors.ink,
   },
   tooltipMuted: {
-    fontSize: 13,
+    fontSize: fontSize.sm,
     fontWeight: '400',
     color: colors.inkMuted,
   },
   tooltipKcal: {
-    fontSize: 20,
+    fontSize: fontSize.h2,
     fontWeight: '700',
     color: colors.ink,
-    marginTop: 2,
+    marginTop: spacing.xxs,
     fontVariant: ['tabular-nums'],
   },
   tooltipStatus: {
-    fontSize: 13,
+    fontSize: fontSize.sm,
     color: colors.inkMuted,
   },
   tooltipStatusOver: {
@@ -112,21 +108,21 @@ export default StyleSheet.create({
   tooltipMacroLabelRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
+    gap: spacing.xs,
   },
   tooltipDot: {
     width: 8,
     height: 8,
-    borderRadius: 4,
+    borderRadius: radius.pill,
   },
   tooltipMacroValue: {
-    fontSize: 14,
+    fontSize: fontSize.md,
     fontWeight: '700',
     color: colors.ink,
     fontVariant: ['tabular-nums'],
   },
   tooltipMacroGoal: {
-    fontSize: 12,
+    fontSize: fontSize.xs,
     color: colors.inkFaint,
   },
 });

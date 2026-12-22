@@ -1,5 +1,5 @@
 import { StyleSheet } from 'react-native';
-import { colors, radius, spacing, shadows } from '../../theme/colors';
+import { colors, radius, spacing, size, fontSize, shadows } from '../../theme/colors';
 
 export default StyleSheet.create({
   card: {
@@ -9,54 +9,54 @@ export default StyleSheet.create({
     borderRadius: radius.md,
     borderWidth: 1,
     borderColor: colors.border,
-    padding: 12,
+    padding: spacing.ms,
     marginBottom: spacing.sm,
     ...shadows.soft,
   },
   iconTile: {
-    width: 44,
-    height: 44,
+    width: size.touch,
+    height: size.touch,
     borderRadius: radius.md,
     backgroundColor: colors.mint,
     alignItems: 'center',
     justifyContent: 'center',
-    marginRight: spacing.sm + 2,
+    marginRight: spacing.ms,
   },
   main: {
     flex: 1,
     minWidth: 0,
   },
   meta: {
-    fontSize: 11.5,
+    fontSize: fontSize.xs,
     fontWeight: '600',
     color: colors.inkMuted,
   },
   name: {
-    fontSize: 15,
+    fontSize: fontSize.base,
     fontWeight: '700',
     color: colors.ink,
-    marginTop: 1,
+    marginTop: spacing.xxs,
   },
   subtitle: {
-    fontSize: 12,
+    fontSize: fontSize.xs,
     color: colors.inkMuted,
-    marginTop: 1,
+    marginTop: spacing.xxs,
   },
   kcal: {
-    fontSize: 17,
+    fontSize: fontSize.h3,
     fontWeight: '700',
     color: colors.ink,
     marginLeft: spacing.sm,
   },
   kcalUnit: {
-    fontSize: 11,
+    fontSize: fontSize.micro,
     fontWeight: '400',
     color: colors.inkMuted,
   },
   removeBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+    width: size.touch,
+    height: size.touch,
+    borderRadius: radius.pill,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: colors.surfaceMuted,

@@ -1,5 +1,5 @@
 import { StyleSheet } from 'react-native';
-import { colors, spacing, typography, radius } from '../../theme/colors';
+import { colors, radius, spacing, size, fontSize, lineHeight, typography } from '../../theme/colors';
 
 export default StyleSheet.create({
   safe: {
@@ -7,9 +7,9 @@ export default StyleSheet.create({
     backgroundColor: colors.bg,
   },
   content: {
-    padding: 20,
-    paddingTop: 20,
-    paddingBottom: 48,
+    padding: spacing.ml,
+    paddingTop: spacing.ml,
+    paddingBottom: spacing.xxl,
   },
 
   /* ------------------------------- header -------------------------------- */
@@ -23,12 +23,12 @@ export default StyleSheet.create({
     alignItems: 'center',
     backgroundColor: colors.surface,
     borderRadius: radius.md,
-    padding: 4,
+    padding: spacing.xs,
     marginBottom: spacing.md,
   },
   dateArrow: {
-    width: 44,
-    height: 44,
+    width: size.touch,
+    height: size.touch,
     borderRadius: radius.sm,
     alignItems: 'center',
     justifyContent: 'center',
@@ -42,12 +42,12 @@ export default StyleSheet.create({
     color: colors.ink,
   },
   dateText: {
-    fontSize: 13,
+    fontSize: fontSize.sm,
     color: colors.inkMuted,
   },
   backToToday: {
     alignSelf: 'center',
-    minHeight: 32,
+    minHeight: size.touch,
     justifyContent: 'center',
     marginTop: -spacing.sm,
     marginBottom: spacing.sm,
@@ -73,7 +73,7 @@ export default StyleSheet.create({
   },
   linkText: {
     ...typography.label,
-    fontSize: 12,
+    fontSize: fontSize.xs,
     color: colors.primary,
   },
 
@@ -83,6 +83,13 @@ export default StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: spacing.sm,
+  },
+  // Pressable around the header's text link: full tap height, same header height.
+  headerLink: {
+    minHeight: size.touch,
+    justifyContent: 'center',
+    paddingLeft: spacing.sm,
+    marginVertical: -spacing.sm,
   },
   energyRow: {
     flexDirection: 'row',
@@ -98,29 +105,29 @@ export default StyleSheet.create({
     alignItems: 'flex-start',
   },
   statLabel: {
-    fontSize: 12,
+    fontSize: fontSize.xs,
     color: colors.inkMuted,
   },
   statValue: {
-    fontSize: 22,
+    fontSize: fontSize.value,
     fontWeight: '800',
     color: colors.ink,
-    marginTop: 2,
+    marginTop: spacing.xxs,
   },
   statValueSm: {
-    fontSize: 18,
+    fontSize: fontSize.h3,
     fontWeight: '700',
     color: colors.ink,
-    marginTop: 2,
+    marginTop: spacing.xxs,
   },
   statUnit: {
-    fontSize: 12,
+    fontSize: fontSize.xs,
     fontWeight: '400',
     color: colors.inkMuted,
   },
   overText: {
     ...typography.label,
-    fontSize: 13,
+    fontSize: fontSize.sm,
     color: colors.carbStrong,
     marginTop: spacing.md,
     textAlign: 'center',
@@ -146,8 +153,8 @@ export default StyleSheet.create({
 
   /* ----------------------------- no-goal cards --------------------------- */
   sproutTile: {
-    width: 48,
-    height: 48,
+    width: size.control,
+    height: size.control,
     borderRadius: radius.md,
     backgroundColor: colors.surface,
     alignItems: 'center',
@@ -161,9 +168,9 @@ export default StyleSheet.create({
   },
   noGoalDesc: {
     ...typography.body,
-    fontSize: 13.5,
+    fontSize: fontSize.md,
     color: colors.primaryDark,
-    lineHeight: 20,
+    lineHeight: lineHeight.md,
     marginTop: spacing.xs,
   },
   noGoalCta: {
@@ -171,21 +178,21 @@ export default StyleSheet.create({
     alignSelf: 'stretch',
   },
   bigKcal: {
-    fontSize: 32,
+    fontSize: fontSize.display,
     fontWeight: '800',
     color: colors.ink,
     marginTop: spacing.sm,
   },
   bigKcalUnit: {
-    fontSize: 14,
+    fontSize: fontSize.md,
     fontWeight: '400',
     color: colors.inkMuted,
   },
   explainText: {
     ...typography.body,
-    fontSize: 13,
+    fontSize: fontSize.sm,
     color: colors.inkMuted,
-    lineHeight: 20,
+    lineHeight: lineHeight.sm,
     marginTop: spacing.sm,
   },
 
@@ -197,7 +204,7 @@ export default StyleSheet.create({
     marginBottom: spacing.sm,
   },
   countText: {
-    fontSize: 12,
+    fontSize: fontSize.xs,
     color: colors.inkMuted,
   },
   mealGroup: {
@@ -207,7 +214,7 @@ export default StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
-    minHeight: 44,
+    minHeight: size.touch,
     marginBottom: spacing.xs,
     paddingLeft: spacing.xs,
   },
@@ -217,7 +224,7 @@ export default StyleSheet.create({
     color: colors.ink,
   },
   mealGroupEmpty: {
-    fontSize: 13,
+    fontSize: fontSize.sm,
     fontWeight: '400',
     color: colors.inkMuted,
   },
@@ -226,8 +233,8 @@ export default StyleSheet.create({
     color: colors.inkMuted,
   },
   mealAddBtn: {
-    width: 44,
-    height: 44,
+    width: size.touch,
+    height: size.touch,
     borderRadius: radius.sm,
     backgroundColor: colors.mint,
     alignItems: 'center',
@@ -237,9 +244,9 @@ export default StyleSheet.create({
   /* ---------------------------- reflective card -------------------------- */
   reflectBody: {
     ...typography.body,
-    fontSize: 13.5,
+    fontSize: fontSize.md,
     color: colors.primaryDark,
-    lineHeight: 20,
+    lineHeight: lineHeight.md,
     marginTop: spacing.sm,
   },
   reflectHead: {
@@ -252,8 +259,8 @@ export default StyleSheet.create({
   // Figma "CalTrack · Desktop web home": header, then energy/pattern/goal on
   // the left and "มื้อต่อไป" + latest meal + today's food on the right.
   contentDesktop: {
-    paddingHorizontal: 32,
-    paddingTop: 28,
+    paddingHorizontal: spacing.xl,
+    paddingTop: spacing.lg,
   },
   desktopHeader: {
     flexDirection: 'row',
@@ -271,9 +278,9 @@ export default StyleSheet.create({
     color: colors.ink,
   },
   desktopSubtitle: {
-    fontSize: 14,
+    fontSize: fontSize.md,
     color: colors.inkMuted,
-    marginTop: 4,
+    marginTop: spacing.xs,
   },
   desktopDayNav: {
     alignItems: 'flex-end',
@@ -320,10 +327,10 @@ export default StyleSheet.create({
     color: colors.ink,
   },
   nextBody: {
-    fontSize: 14,
-    lineHeight: 21,
+    fontSize: fontSize.md,
+    lineHeight: lineHeight.md,
     color: colors.inkMuted,
-    marginTop: 6,
+    marginTop: spacing.sm,
     marginBottom: spacing.md,
   },
   nextPrimary: {
@@ -335,12 +342,12 @@ export default StyleSheet.create({
   nextLatest: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: spacing.sm,
     marginTop: spacing.xs,
   },
   nextLatestText: {
     flex: 1,
-    fontSize: 13,
+    fontSize: fontSize.sm,
     color: colors.inkMuted,
   },
 
@@ -350,41 +357,42 @@ export default StyleSheet.create({
     justifyContent: 'center',
   },
   latestMeta: {
-    fontSize: 13,
+    fontSize: fontSize.sm,
     color: colors.inkMuted,
   },
   latestName: {
     ...typography.h3,
     color: colors.ink,
-    marginTop: 4,
+    marginTop: spacing.xs,
   },
   latestDetail: {
-    fontSize: 14,
+    fontSize: fontSize.md,
     color: colors.ink,
     marginTop: spacing.sm,
     fontVariant: ['tabular-nums'],
   },
   latestNote: {
-    fontSize: 13,
+    fontSize: fontSize.sm,
     color: colors.primary,
-    marginTop: 4,
+    marginTop: spacing.xs,
   },
 
   // Profile goal
   goalLine: {
-    fontSize: 15,
+    fontSize: fontSize.base,
     fontWeight: '600',
     color: colors.ink,
     marginTop: spacing.sm,
   },
   goalSub: {
-    fontSize: 13,
-    lineHeight: 20,
+    fontSize: fontSize.sm,
+    lineHeight: lineHeight.sm,
     color: colors.inkMuted,
-    marginTop: 4,
+    marginTop: spacing.xs,
   },
   goalLink: {
-    marginTop: spacing.sm,
+    minHeight: size.touch,
+    justifyContent: 'center',
     alignSelf: 'flex-start',
   },
 });

@@ -1,5 +1,5 @@
 import { StyleSheet } from 'react-native';
-import { colors, spacing, radius, shadows } from '../../theme/colors';
+import { colors, radius, spacing, size, fontSize, lineHeight, shadows } from '../../theme/colors';
 
 export default StyleSheet.create({
   safe: {
@@ -13,13 +13,13 @@ export default StyleSheet.create({
     minHeight: 56,
   },
   backBtn: {
-    width: 48,
-    height: 48,
+    width: size.control,
+    height: size.control,
     alignItems: 'center',
     justifyContent: 'center',
   },
   headerTitle: {
-    fontSize: 17,
+    fontSize: fontSize.h3,
     fontWeight: '700',
     color: colors.ink,
     marginLeft: spacing.xs,
@@ -36,22 +36,22 @@ export default StyleSheet.create({
   introIcon: {
     width: 72,
     height: 72,
-    borderRadius: 36,
+    borderRadius: radius.pill,
     backgroundColor: colors.mint,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: spacing.md,
   },
   introTitle: {
-    fontSize: 20,
+    fontSize: fontSize.h2,
     fontWeight: '700',
     color: colors.ink,
     textAlign: 'center',
     marginBottom: spacing.sm,
   },
   introText: {
-    fontSize: 15,
-    lineHeight: 23,
+    fontSize: fontSize.base,
+    lineHeight: lineHeight.base,
     color: colors.inkMuted,
     textAlign: 'center',
   },
@@ -76,7 +76,7 @@ export default StyleSheet.create({
   },
   analyzingText: {
     flex: 1,
-    fontSize: 15,
+    fontSize: fontSize.base,
     color: colors.inkMuted,
   },
   block: {
@@ -92,12 +92,12 @@ export default StyleSheet.create({
     ...shadows.soft,
   },
   resultLabel: {
-    fontSize: 13,
+    fontSize: fontSize.sm,
     fontWeight: '600',
     color: colors.inkMuted,
   },
   resultKcal: {
-    fontSize: 32,
+    fontSize: fontSize.display,
     fontWeight: '800',
     color: colors.ink,
     marginTop: spacing.xs,
@@ -113,19 +113,19 @@ export default StyleSheet.create({
   macroPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: spacing.sm,
     paddingHorizontal: spacing.sm,
-    paddingVertical: 6,
+    paddingVertical: spacing.sm,
     borderRadius: radius.pill,
     backgroundColor: colors.surfaceMuted,
   },
   macroDot: {
     width: 8,
     height: 8,
-    borderRadius: 4,
+    borderRadius: radius.pill,
   },
   macroText: {
-    fontSize: 13,
+    fontSize: fontSize.sm,
     fontWeight: '600',
     color: colors.ink,
   },
@@ -140,17 +140,17 @@ export default StyleSheet.create({
   },
   itemName: {
     flex: 1,
-    fontSize: 15,
+    fontSize: fontSize.base,
     fontWeight: '600',
     color: colors.ink,
   },
   itemMeta: {
-    fontSize: 13,
+    fontSize: fontSize.sm,
     color: colors.inkMuted,
   },
   disclaimer: {
-    fontSize: 13,
-    lineHeight: 20,
+    fontSize: fontSize.sm,
+    lineHeight: lineHeight.sm,
     color: colors.inkMuted,
     marginTop: spacing.sm,
   },

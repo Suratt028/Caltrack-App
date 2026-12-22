@@ -1,5 +1,5 @@
 import { StyleSheet } from 'react-native';
-import { colors, spacing } from '../../theme/colors';
+import { colors, spacing, fontSize, lineHeight } from '../../theme/colors';
 
 export default StyleSheet.create({
   wrap: {
@@ -11,8 +11,8 @@ export default StyleSheet.create({
     alignItems: 'flex-start',
   },
   caption: {
-    fontSize: 11.5,
-    lineHeight: 16,
+    fontSize: fontSize.xs,
+    lineHeight: lineHeight.xs,
     color: colors.inkMuted,
     marginTop: spacing.sm,
   },
@@ -22,7 +22,7 @@ export default StyleSheet.create({
     left: 0,
     top: 0,
     opacity: 0,
-    fontSize: 11,
-    lineHeight: 14,
+    fontSize: fontSize.micro,
+    lineHeight: lineHeight.micro,
   },
 });

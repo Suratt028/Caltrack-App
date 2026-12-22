@@ -1,6 +1,8 @@
 /* Page-level styles for the Expo web build only (imported from index.web.js).
    Components are styled with React Native StyleSheet; this file only covers
-   the document itself: background, base font, focus rings, reduced motion. */
+   the document itself: background, base font, focus rings, reduced motion.
+   The colours below repeat primary / bg / ink from src/theme/colors.js
+   (tests/themeTokens.test.js fails when they drift apart). */
 
 :root {
   --brand: #21634c;
@@ -17,7 +19,7 @@ body {
   margin: 0;
   background-color: var(--surface);
   color: var(--text);
-  font-family: 'Noto Sans Thai', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font-family: NotoSansThai_400Regular, 'Noto Sans Thai', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   line-height: 1.55;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
@@ -26,11 +28,23 @@ body {
 :where(a, button, input, select, textarea, [tabindex]):focus-visible {
   outline: 3px solid var(--brand);
   outline-offset: 2px;
-  border-radius: 6px;
+}
+
+/* Fields already have a border: keep the ring thin and right against it. */
+:where(input, textarea, select):focus-visible {
+  outline-width: 2px;
+  outline-offset: 0;
 }
 
 :focus:not(:focus-visible) {
   outline: none;
+}
+
+/* iOS Safari zooms the page when a focused field's text is under 16px. */
+@supports (-webkit-touch-callout: none) {
+  input, textarea, select {
+    font-size: 16px !important;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

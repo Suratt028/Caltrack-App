@@ -1,5 +1,5 @@
 import { StyleSheet } from 'react-native';
-import { colors, radius, spacing, typography } from '../../theme/colors';
+import { colors, radius, spacing, fontSize, lineHeight, typography } from '../../theme/colors';
 
 export default StyleSheet.create({
   title: {
@@ -7,36 +7,36 @@ export default StyleSheet.create({
     color: colors.ink,
   },
   subtitle: {
-    fontSize: 13,
-    lineHeight: 19,
+    fontSize: fontSize.sm,
+    lineHeight: lineHeight.sm,
     color: colors.inkMuted,
-    marginTop: 2,
+    marginTop: spacing.xxs,
     marginBottom: spacing.md,
   },
   stripHead: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'baseline',
-    marginBottom: 6,
+    marginBottom: spacing.sm,
   },
   stripLabel: {
-    fontSize: 13,
+    fontSize: fontSize.sm,
     fontWeight: '700',
     color: colors.ink,
   },
   stripMissed: {
-    fontSize: 13,
+    fontSize: fontSize.sm,
     color: colors.turmericDark,
   },
   strip: {
     flexDirection: 'row',
-    gap: 4,
+    gap: spacing.xs,
     marginBottom: spacing.md,
   },
   dot: {
     flex: 1,
     height: 10,
-    borderRadius: 5,
+    borderRadius: radius.bar,
   },
   dotOn: {
     backgroundColor: colors.primary,
@@ -56,7 +56,7 @@ export default StyleSheet.create({
   scenario: {
     flex: 1,
     minWidth: 0,
-    padding: 14,
+    padding: spacing.md,
     borderRadius: radius.md,
     borderWidth: 1,
     borderColor: colors.border,
@@ -69,59 +69,59 @@ export default StyleSheet.create({
   scenarioEmpty: {
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
+    gap: spacing.sm,
   },
   scenarioHead: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    marginBottom: 6,
+    gap: spacing.sm,
+    marginBottom: spacing.sm,
   },
   scenarioTitle: {
     flex: 1,
-    fontSize: 14,
+    fontSize: fontSize.md,
     fontWeight: '700',
     color: colors.ink,
   },
   scenarioWeight: {
-    fontSize: 28,
-    lineHeight: 38,
+    fontSize: fontSize.figure,
+    lineHeight: lineHeight.figure,
     fontWeight: '800',
     color: colors.ink,
     fontVariant: ['tabular-nums'],
   },
   scenarioUnit: {
-    fontSize: 14,
+    fontSize: fontSize.md,
     fontWeight: '600',
     color: colors.inkMuted,
   },
   chip: {
     alignSelf: 'flex-start',
-    paddingHorizontal: 10,
-    paddingVertical: 3,
+    paddingHorizontal: spacing.ms,
+    paddingVertical: spacing.xs,
     borderRadius: radius.pill,
-    marginTop: 2,
+    marginTop: spacing.xxs,
   },
   chipText: {
-    fontSize: 13,
+    fontSize: fontSize.sm,
     fontWeight: '700',
     fontVariant: ['tabular-nums'],
   },
   scenarioRange: {
-    fontSize: 13,
+    fontSize: fontSize.sm,
     color: colors.inkMuted,
-    marginTop: 6,
+    marginTop: spacing.sm,
     fontVariant: ['tabular-nums'],
   },
   scenarioCaption: {
-    fontSize: 13,
-    lineHeight: 19,
+    fontSize: fontSize.sm,
+    lineHeight: lineHeight.sm,
     color: colors.inkMuted,
-    marginTop: 2,
+    marginTop: spacing.xxs,
   },
   note: {
-    fontSize: 13,
-    lineHeight: 19,
+    fontSize: fontSize.sm,
+    lineHeight: lineHeight.sm,
     color: colors.inkMuted,
     marginTop: spacing.md,
   },

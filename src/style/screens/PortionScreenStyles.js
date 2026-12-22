@@ -1,5 +1,5 @@
 import { StyleSheet } from 'react-native';
-import { colors, spacing, radius, typography, shadows } from '../../theme/colors';
+import { colors, radius, spacing, size, fontSize, lineHeight, typography, shadows } from '../../theme/colors';
 
 export default StyleSheet.create({
   safe: {
@@ -7,14 +7,14 @@ export default StyleSheet.create({
     backgroundColor: colors.bg,
   },
   content: {
-    paddingHorizontal: 20,
+    paddingHorizontal: spacing.ml,
     paddingTop: spacing.sm,
-    paddingBottom: 40,
+    paddingBottom: spacing.xxl,
   },
   backBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+    width: size.touch,
+    height: size.touch,
+    borderRadius: radius.pill,
     backgroundColor: colors.surfaceMuted,
     borderWidth: 1,
     borderColor: colors.border,
@@ -32,16 +32,16 @@ export default StyleSheet.create({
     color: colors.ink,
   },
   identityMeta: {
-    fontSize: 13,
+    fontSize: fontSize.sm,
     fontWeight: '400',
     color: colors.inkMuted,
     marginTop: spacing.xs,
   },
   identityKcal: {
-    fontSize: 13,
+    fontSize: fontSize.sm,
     fontWeight: '700',
     color: colors.primaryDark,
-    marginTop: 6,
+    marginTop: spacing.sm,
   },
 
   // Controls card
@@ -69,7 +69,7 @@ export default StyleSheet.create({
   },
   eggSizeOption: {
     minWidth: 66,
-    minHeight: 40,
+    minHeight: size.touch,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: spacing.sm,
@@ -83,7 +83,7 @@ export default StyleSheet.create({
     borderColor: colors.primary,
   },
   eggSizeOptionText: {
-    fontSize: 13,
+    fontSize: fontSize.sm,
     fontWeight: '600',
     color: colors.inkMuted,
   },
@@ -99,11 +99,11 @@ export default StyleSheet.create({
     borderRadius: radius.lg,
     borderWidth: 1,
     borderColor: colors.border,
-    padding: 20,
+    padding: spacing.ml,
     ...shadows.soft,
   },
   calcLabel: {
-    fontSize: 13,
+    fontSize: fontSize.sm,
     fontWeight: '600',
     color: colors.primaryDark,
   },
@@ -117,30 +117,30 @@ export default StyleSheet.create({
     color: colors.ink,
   },
   calcKcalUnit: {
-    fontSize: 14,
+    fontSize: fontSize.md,
     fontWeight: '600',
     color: colors.primaryDark,
-    marginLeft: 6,
-    marginBottom: 8,
+    marginLeft: spacing.sm,
+    marginBottom: spacing.sm,
   },
   calcMacros: {
-    fontSize: 15,
+    fontSize: fontSize.base,
     fontWeight: '700',
     color: colors.primaryDark,
     marginTop: spacing.sm,
   },
   calcNote: {
-    fontSize: 12,
+    fontSize: fontSize.xs,
     fontWeight: '400',
     color: colors.inkMuted,
     marginTop: spacing.xs,
   },
 
   hint: {
-    fontSize: 12,
+    fontSize: fontSize.xs,
     fontWeight: '400',
     color: colors.inkMuted,
-    lineHeight: 18,
+    lineHeight: lineHeight.xs,
     marginTop: spacing.md,
     marginBottom: spacing.md,
   },

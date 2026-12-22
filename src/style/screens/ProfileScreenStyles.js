@@ -1,5 +1,5 @@
 import { StyleSheet } from 'react-native';
-import { colors, spacing, typography, radius } from '../../theme/colors';
+import { colors, radius, spacing, size, fontSize, lineHeight, typography } from '../../theme/colors';
 
 export default StyleSheet.create({
   safe: {
@@ -7,9 +7,9 @@ export default StyleSheet.create({
     backgroundColor: colors.bg,
   },
   content: {
-    padding: 20,
-    paddingTop: 20,
-    paddingBottom: 40,
+    padding: spacing.ml,
+    paddingTop: spacing.ml,
+    paddingBottom: spacing.xxl,
     maxWidth: 640,
     width: '100%',
     alignSelf: 'center',
@@ -17,8 +17,8 @@ export default StyleSheet.create({
   // Desktop: use the screen width, two columns side by side.
   contentDesktop: {
     maxWidth: 1240,
-    paddingHorizontal: 32,
-    paddingTop: 28,
+    paddingHorizontal: spacing.xl,
+    paddingTop: spacing.lg,
   },
   columns: {
     flexDirection: 'row',
@@ -40,16 +40,16 @@ export default StyleSheet.create({
     marginBottom: spacing.md,
   },
   avatar: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
+    width: size.control,
+    height: size.control,
+    borderRadius: radius.pill,
     backgroundColor: colors.primarySoft,
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: spacing.md,
   },
   avatarText: {
-    fontSize: 19,
+    fontSize: fontSize.h2,
     fontWeight: '800',
     color: colors.primaryDark,
   },
@@ -61,9 +61,9 @@ export default StyleSheet.create({
     color: colors.ink,
   },
   identityMeta: {
-    fontSize: 13,
+    fontSize: fontSize.sm,
     color: colors.inkMuted,
-    marginTop: 2,
+    marginTop: spacing.xxs,
   },
   fieldLabel: {
     ...typography.label,
@@ -76,9 +76,9 @@ export default StyleSheet.create({
     borderColor: colors.border,
     borderRadius: radius.input,
     paddingHorizontal: spacing.md,
-    paddingVertical: 12,
-    minHeight: 48,
-    fontSize: 16,
+    paddingVertical: spacing.ms,
+    minHeight: size.control,
+    fontSize: fontSize.lg,
     color: colors.ink,
   },
   // ----- Shared section pieces -----
@@ -92,16 +92,16 @@ export default StyleSheet.create({
   },
   sectionHint: {
     ...typography.body,
-    fontSize: 12.5,
+    fontSize: fontSize.sm,
     color: colors.inkMuted,
-    lineHeight: 18,
+    lineHeight: lineHeight.sm,
     marginBottom: spacing.md,
   },
   row: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingVertical: 12,
+    paddingVertical: spacing.ms,
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
   },
@@ -111,12 +111,12 @@ export default StyleSheet.create({
   },
   label: {
     color: colors.ink,
-    fontSize: 14,
+    fontSize: fontSize.md,
     fontWeight: '600',
   },
   value: {
     color: colors.inkMuted,
-    fontSize: 13,
+    fontSize: fontSize.sm,
     fontWeight: '600',
   },
   input: {
@@ -125,9 +125,9 @@ export default StyleSheet.create({
     borderColor: colors.border,
     borderRadius: radius.input,
     paddingHorizontal: spacing.md,
-    paddingVertical: 11,
-    minHeight: 48,
-    fontSize: 16,
+    paddingVertical: spacing.ms,
+    minHeight: size.control,
+    fontSize: fontSize.lg,
     color: colors.ink,
     marginTop: spacing.xs,
   },
@@ -136,87 +136,13 @@ export default StyleSheet.create({
     backgroundColor: colors.dangerSoft,
   },
   inputHint: {
-    fontSize: 12,
+    fontSize: fontSize.xs,
     color: colors.inkMuted,
     marginTop: spacing.xs,
   },
   inputHintError: {
     color: colors.danger,
     fontWeight: '600',
-  },
-  bmiSummary: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    gap: spacing.sm,
-    marginBottom: spacing.xs,
-  },
-  bmiValue: {
-    fontSize: 30,
-    fontWeight: '800',
-    color: colors.ink,
-  },
-  bmiCategory: {
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  bmiNote: {
-    fontSize: 11.5,
-    lineHeight: 16,
-    color: colors.inkMuted,
-    marginTop: spacing.sm,
-  },
-  bmiFigureScale: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginTop: spacing.sm,
-    marginBottom: spacing.sm,
-  },
-  bmiFigureItem: {
-    flex: 1,
-    alignItems: 'center',
-    paddingVertical: 14,
-    marginHorizontal: 2,
-    borderRadius: 20,
-  },
-  bmiFigureRange: {
-    marginTop: spacing.sm,
-    fontSize: 12,
-    color: '#6B7280',
-    textAlign: 'center',
-    fontVariant: ['tabular-nums'],
-  },
-  bmiRanges: {
-    marginTop: spacing.sm,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radius.md,
-    overflow: 'hidden',
-  },
-  bmiRangeRow: {
-    minHeight: 40,
-    paddingHorizontal: spacing.sm,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-  },
-  bmiRangeRowActive: {
-    backgroundColor: colors.primarySoft,
-  },
-  bmiRangeName: {
-    fontSize: 13,
-    color: colors.inkMuted,
-  },
-  bmiRangeNameActive: {
-    color: colors.primaryDark,
-    fontWeight: '700',
-  },
-  bmiRangeValue: {
-    fontSize: 13,
-    color: colors.ink,
-    fontVariant: ['tabular-nums'],
   },
   activityInputs: {
     flexDirection: 'row',
@@ -231,7 +157,7 @@ export default StyleSheet.create({
   optionRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 12,
+    paddingVertical: spacing.ms,
     minHeight: 56,
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
@@ -244,20 +170,20 @@ export default StyleSheet.create({
     paddingRight: spacing.sm,
   },
   optionText: {
-    fontSize: 14,
+    fontSize: fontSize.md,
     color: colors.ink,
     fontWeight: '700',
   },
   optionSub: {
-    fontSize: 12,
+    fontSize: fontSize.xs,
     color: colors.inkMuted,
-    marginTop: 2,
-    lineHeight: 17,
+    marginTop: spacing.xxs,
+    lineHeight: lineHeight.xs,
   },
   radio: {
     width: 24,
     height: 24,
-    borderRadius: 12,
+    borderRadius: radius.pill,
     borderWidth: 2,
     borderColor: colors.border,
     alignItems: 'center',
@@ -276,43 +202,23 @@ export default StyleSheet.create({
     padding: spacing.md,
     marginTop: spacing.sm,
   },
-  goalSummaryTitle: {
-    ...typography.label,
-    color: colors.primaryDark,
-    marginBottom: spacing.sm,
-  },
-  goalValueRow: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-  },
-  goalValue: {
-    fontSize: 28,
-    fontWeight: '800',
-    color: colors.ink,
-  },
-  goalUnit: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: colors.primaryDark,
-    marginLeft: spacing.xs,
-  },
   goalMacroRow: {
-    fontSize: 14,
+    fontSize: fontSize.md,
     fontWeight: '600',
     color: colors.primaryDark,
     marginTop: spacing.xs,
   },
   goalNote: {
-    fontSize: 12,
+    fontSize: fontSize.xs,
     color: colors.primaryDark,
     marginTop: spacing.sm,
-    lineHeight: 17,
+    lineHeight: lineHeight.xs,
   },
   previewHint: {
-    fontSize: 12,
+    fontSize: fontSize.xs,
     color: colors.inkMuted,
     marginTop: spacing.sm,
-    lineHeight: 17,
+    lineHeight: lineHeight.xs,
   },
   placeholderCard: {
     flexDirection: 'row',
@@ -325,22 +231,22 @@ export default StyleSheet.create({
     marginTop: spacing.sm,
   },
   placeholderIcon: {
-    marginTop: 2,
+    marginTop: spacing.xxs,
     marginRight: spacing.sm,
   },
   placeholderTextWrap: {
     flex: 1,
   },
   placeholderTitle: {
-    fontSize: 15,
+    fontSize: fontSize.base,
     fontWeight: '700',
     color: colors.ink,
   },
   placeholderBody: {
-    fontSize: 13.5,
+    fontSize: fontSize.md,
     color: colors.inkMuted,
-    marginTop: 2,
-    lineHeight: 20,
+    marginTop: spacing.xxs,
+    lineHeight: lineHeight.md,
   },
   legend: {
     ...typography.label,
@@ -371,17 +277,17 @@ export default StyleSheet.create({
     marginTop: spacing.md,
   },
   activityHint: {
-    fontSize: 12,
+    fontSize: fontSize.xs,
     color: colors.inkMuted,
     marginTop: spacing.sm,
-    lineHeight: 17,
+    lineHeight: lineHeight.xs,
   },
   // ----- Support -----
   supportRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    minHeight: 48,
+    minHeight: size.control,
   },
   supportLeft: {
     flexDirection: 'row',
@@ -389,7 +295,7 @@ export default StyleSheet.create({
     flex: 1,
   },
   supportText: {
-    fontSize: 14,
+    fontSize: fontSize.md,
     fontWeight: '600',
     color: colors.ink,
     flex: 1,
@@ -403,7 +309,7 @@ export default StyleSheet.create({
     marginBottom: spacing.sm,
   },
   resetBtn: {
-    minHeight: 48,
+    minHeight: size.control,
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: radius.md,
@@ -418,13 +324,13 @@ export default StyleSheet.create({
   resetText: {
     color: colors.danger,
     fontWeight: '700',
-    fontSize: 14,
+    fontSize: fontSize.md,
   },
   footerHint: {
-    fontSize: 12,
+    fontSize: fontSize.xs,
     color: colors.inkMuted,
     textAlign: 'center',
     marginTop: spacing.xs,
-    lineHeight: 17,
+    lineHeight: lineHeight.xs,
   },
 });

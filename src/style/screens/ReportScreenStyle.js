@@ -1,10 +1,10 @@
 import { StyleSheet } from 'react-native';
-import { colors, spacing } from '../../theme/colors';
+import { colors, radius, spacing, size, fontSize } from '../../theme/colors';
 
 export default StyleSheet.create({
   safe: {
     flex: 1,
-    backgroundColor: colors.bg || colors.background,
+    backgroundColor: colors.bg,
   },
   header: {
     flexDirection: 'row',
@@ -16,37 +16,39 @@ export default StyleSheet.create({
     backgroundColor: colors.surface,
   },
   backBtn: {
-    marginRight: spacing.md,
-    padding: spacing.xs,
+    minWidth: size.touch,
+    minHeight: size.touch,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: spacing.sm,
   },
   title: {
-    fontSize: 18,
+    fontSize: fontSize.h3,
     fontWeight: '700',
     color: colors.ink,
   },
   content: {
-    padding: spacing.lg,
-    paddingHorizontal: spacing.lg + 15,
-    paddingTop: spacing.lg + 30,
+    padding: spacing.ml,
+    paddingBottom: spacing.xxl,
   },
   sectionTitle: {
-    fontSize: 16,
+    fontSize: fontSize.lg,
     fontWeight: '700',
     color: colors.ink,
     marginBottom: spacing.md,
   },
   label: {
-    fontSize: 13,
+    fontSize: fontSize.sm,
     fontWeight: '600',
-    color: colors.inkMuted || colors.inkLight,
+    color: colors.inkMuted,
     marginBottom: spacing.xs,
   },
   input: {
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: 8,
+    borderRadius: radius.input,
     padding: spacing.md,
-    fontSize: 14,
+    fontSize: fontSize.md,
     backgroundColor: colors.surface,
     color: colors.ink,
   },
@@ -55,12 +57,12 @@ export default StyleSheet.create({
   },
   errorText: {
     color: colors.danger,
-    fontSize: 13,
+    fontSize: fontSize.sm,
     marginTop: spacing.sm,
   },
   emptyText: {
-    color: colors.inkFaint || colors.inkMuted,
-    fontSize: 13,
+    color: colors.inkFaint,
+    fontSize: fontSize.sm,
     fontStyle: 'italic',
     paddingVertical: spacing.sm,
   },
@@ -73,35 +75,35 @@ export default StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 4,
+    marginBottom: spacing.xs,
   },
   ticketId: {
-    fontSize: 12,
+    fontSize: fontSize.xs,
     fontWeight: '700',
-    color: colors.inkFaint || colors.inkMuted,
+    color: colors.inkFaint,
   },
   ticketTopic: {
-    fontSize: 14,
+    fontSize: fontSize.md,
     fontWeight: '700',
     color: colors.ink,
   },
   ticketDetail: {
-    fontSize: 13,
-    color: colors.inkMuted || colors.inkLight,
-    marginTop: 2,
+    fontSize: fontSize.sm,
+    color: colors.inkMuted,
+    marginTop: spacing.xxs,
   },
   ticketDate: {
-    fontSize: 11,
-    color: colors.inkFaint || colors.inkMuted,
-    marginTop: 6,
+    fontSize: fontSize.micro,
+    color: colors.inkFaint,
+    marginTop: spacing.sm,
   },
   badge: {
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 12,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.xs,
+    borderRadius: radius.pill,
   },
   badgeText: {
-    fontSize: 11,
+    fontSize: fontSize.micro,
     fontWeight: '600',
   },
 });

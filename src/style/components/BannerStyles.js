@@ -1,5 +1,5 @@
 import { StyleSheet } from 'react-native';
-import { spacing, radius } from '../../theme/colors';
+import { radius, spacing, fontSize, lineHeight } from '../../theme/colors';
 
 export default StyleSheet.create({
   wrap: {
@@ -7,7 +7,7 @@ export default StyleSheet.create({
     alignItems: 'center',
     borderWidth: 1,
     borderRadius: radius.sm,
-    paddingVertical: 10,
+    paddingVertical: spacing.sm,
     paddingHorizontal: spacing.md,
   },
   icon: {
@@ -15,8 +15,8 @@ export default StyleSheet.create({
   },
   message: {
     flex: 1,
-    fontSize: 13,
+    fontSize: fontSize.sm,
     fontWeight: '600',
-    lineHeight: 19,
+    lineHeight: lineHeight.sm,
   },
 });
