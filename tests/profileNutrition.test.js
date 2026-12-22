@@ -97,7 +97,7 @@ test('infers standard single-item portions only for matching foods', () => {
   });
   assert.deepEqual(foodPortions.inferServingUnit({ nameTh: 'ไข่เป็ด เบอร์ 1' }), {
     unit: 'ฟอง',
-    grams: 50,
+    grams: 70,
   });
   assert.deepEqual(foodPortions.inferServingUnit({ nameTh: 'ส้มเขียวหวาน' }), {
     unit: 'ลูก',
@@ -106,4 +106,109 @@ test('infers standard single-item portions only for matching foods', () => {
   assert.equal(foodPortions.inferServingUnit({ nameTh: 'ส้มตำไทย' }), null);
   assert.equal(foodPortions.inferServingUnit({ nameTh: 'น้ำส้ม' }), null);
   assert.equal(foodPortions.inferServingUnit({ nameTh: 'กล้วยทอด' }), null);
+});
+
+test('count-unit weight table has one valid, sourced weight per row', () => {
+  const rows = foodPortions.COUNT_UNIT_PORTIONS;
+  const ids = rows.map((row) => row.id);
+  assert.equal(new Set(ids).size, ids.length, 'row ids are unique');
+  for (const row of rows) {
+    assert.ok(row.th instanceof RegExp, `${row.id} has a Thai pattern`);
+    assert.ok(typeof row.unit === 'string' && row.unit.length > 0, `${row.id} has a unit`);
+    assert.ok(Number.isFinite(row.grams) && row.grams > 0 && row.grams <= 500, `${row.id} grams in range`);
+    assert.ok(['usda', 'egg-size', 'estimate'].includes(row.source), `${row.id} says where the weight came from`);
+    assert.ok(row.note, `${row.id} has a note`);
+  }
+});
+
+test('every count-unit food gets its per-piece weight and dishes stay weighed', () => {
+  const portion = (nameTh, nameEn) => foodPortions.inferServingUnit({ nameTh, nameEn });
+  const expected = [
+    ['ส้ม, เขียวหวาน', 'ลูก', 130],
+    ['ส้มโอ, ทองดี', 'กลีบ', 40],
+    ['กล้วยหอม, สุก', 'ผล', 118],
+    ['กล้วยน้ำว้า, สุก', 'ผล', 60],
+    ['กล้วยไข่, สุก', 'ผล', 40],
+    ['กล้วยแขก', 'ชิ้น', 25],
+    ['แอปเปิ้ลแดง, ฟูจิ', 'ผล', 165],
+    ['มะม่วง, น้ำดอกไม้, สุก', 'ผล', 200],
+    ['ฝรั่ง, กิมจู', 'ผล', 250],
+    ['ชมพู่, ทับทิมจันทร์', 'ผล', 70],
+    ['มังคุด', 'ผล', 25],
+    ['ลำใย', 'ผล', 7],
+    ['ลิ้นจี่', 'ผล', 10],
+    ['องุ่นเขียว', 'ผล', 5],
+    ['แตงโม, กินรี', 'ชิ้น', 100],
+    ['ทุเรียน, หมอนทอง', 'เม็ด', 40],
+    ['ขนุน, หนัง', 'ยวง', 20],
+    ['ไข่ไก่, ไข่ขาว', 'ฟอง', 33],
+    ['ไข่ไก่, ไข่แดง', 'ฟอง', 17],
+    ['ไข่นกกะทา', 'ฟอง', 9],
+    ['ไข่ดาว', 'ฟอง', 46],
+    ['ข้าวโพด, เหลือง, ต้ม', 'ฝัก', 100],
+    ['ขนมปังปอนด์', 'แผ่น', 30],
+    ['ครัวซอง', 'ชิ้น', 57],
+    ['ปาท่องโก๋ (ลูกใหญ่)', 'ตัว', 30],
+    ['ปาท่องโก๋ (ลูกเล็ก)', 'ตัว', 15],
+    ['ทองหยอด', 'ลูก', 7],
+    ['หมู, ลูกชิ้น, ทอด', 'ลูก', 12],
+    ['ไส้กรอกเวียนนา, หมู', 'ชิ้น', 16],
+    ['หมูสะเต๊ะ', 'ไม้', 15],
+    ['หมูปิ้ง', 'ไม้', 30],
+    ['ไก่, น่อง, ทอด', 'ชิ้น', 70],
+    ['ปลาทู, สด, ทอด', 'ตัว', 60],
+  ];
+  for (const [nameTh, unit, grams] of expected) {
+    assert.deepEqual(portion(nameTh), { unit, grams }, nameTh);
+  }
+  // English name is the fallback when there is no Thai name.
+  assert.deepEqual(portion('', 'Avocados, raw'), { unit: 'ผล', grams: 201 });
+
+  // Dishes, processed products and vegetables that only share a word.
+  for (const [nameTh, nameEn] of [
+    ['ส้มตำ, อีสาน', 'Papaya, salad'],
+    ['แกงไข่ (ไข่เป็ด)', 'Egg curry'],
+    ['เต้าหู้ไข่ไก่', 'Egg, steamed, soft, packed in a pouch'],
+    ['ไข่เจียว', 'Egg, hen, omelet'],
+    ['ปลารากกล้วย, ชุบแป้งทอด', 'Fish, battered'],
+    ['พริกหยวก', 'Banana pepper'],
+    ['หอยโข่ง, สด', 'Apple snail, raw'],
+    ['มะเขือเทศ, ราชินี', 'Cherry tomato'],
+    ['ทุเรียนกวน', 'Durian paste'],
+    ['กล้วยไข่, เชื่อม', 'Banana, boiled in syrup'],
+    ['มะม่วงหิมพานต์, ผล, สุก', 'Cashew nut, fruit, ripe'],
+    ['แตงโมอ่อน', 'Watermelon, young'],
+    ['ข้าวโพด, อ่อน', 'Corn, whole kernel, baby'],
+    ['ข้าวต้มหมู', 'Rice soup with pork'],
+  ]) {
+    assert.equal(portion(nameTh, nameEn), null, nameTh);
+  }
+});
+
+test('nutrition is the per-100 g value times the per-piece grams', () => {
+  const orange = { kcal: 43, protein: 0.8, carbs: 9.4, fat: 0.2 };
+  const grams = foodPortions.inferServingUnit({ nameTh: 'ส้ม, เขียวหวาน' }).grams * 2;
+  assert.equal(grams, 260);
+  assert.deepEqual(foodPortions.nutritionForGrams(orange, grams), {
+    kcal: 112,
+    protein: 2.1,
+    carbs: 24.4,
+    fat: 0.5,
+  });
+
+  const egg = { kcal: 155, protein: 12.6, carbs: 1.1, fat: 10.6 };
+  const size0 = foodPortions.inferServingUnit({ nameTh: 'ไข่ไก่ เบอร์ 0' });
+  assert.deepEqual(foodPortions.nutritionForGrams(egg, size0.grams), {
+    kcal: 96,
+    protein: 7.8,
+    carbs: 0.7,
+    fat: 6.6,
+  });
+
+  assert.deepEqual(foodPortions.nutritionForGrams({ kcal: null }, 100), {
+    kcal: 0, protein: 0, carbs: 0, fat: 0,
+  });
+  assert.equal(foodPortions.formatServingUnit({ unit: 'ลูก', grams: 130 }), '1 ลูก (≈130 ก.)');
+  assert.equal(foodPortions.formatServingUnit({ unit: 'ฟอง', grams: 50 }, 2), '2 ฟอง (≈100 ก.)');
+  assert.equal(foodPortions.formatServingUnit(null), '');
 });

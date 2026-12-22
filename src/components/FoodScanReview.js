@@ -6,7 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../theme/colors';
 import { searchNutritionFoods } from '../services/foodService';
 import { calculateNutrition } from '../services/nutritionService';
-import { inferServingUnit } from '../utils/foodPortions';
+import { formatServingUnit, inferServingUnit } from '../utils/foodPortions';
 import { getFoodDisplayName } from '../utils/foodDisplayName';
 import PrimaryButton from './PrimaryButton';
 import Banner from './Banner';
@@ -487,7 +487,7 @@ export default function FoodScanReview({ analysis, onConfirm, onReset }) {
                                   100
                               )}{' '}
                           kcal {food.servingUnit
-                            ? `/ 1 ${food.servingUnit.unit} (${food.servingUnit.grams} กรัม)`
+                            ? `/ ${formatServingUnit(food.servingUnit)}`
                             : '/ 100 กรัม'}
                         </Text>
                       </Pressable>

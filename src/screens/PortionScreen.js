@@ -13,7 +13,12 @@ import SegmentedControl from '../components/SegmentedControl';
 import PortionStepper from '../components/PortionStepper';
 import Banner from '../components/Banner';
 import { defaultMealForNow } from '../components/MealChips';
-import { EGG_SIZE_PORTIONS } from '../utils/foodPortions';
+import {
+  EGG_SIZE_PORTIONS,
+  HOUSEHOLD_UNIT_GRAMS,
+  formatApproxGrams,
+  nutritionForGrams,
+} from '../utils/foodPortions';
 import styles from '../style/screens/PortionScreenStyles';
 
 // Short meal labels — same wording as the web prototype (meals.*Short).
@@ -25,13 +30,12 @@ const MEAL_OPTIONS = [
 ];
 
 // The food database is per 100 g with no per-dish weights, so household units
-// use standard approximations. The gram total is always shown to the user.
-const UNIT_GRAMS = { จาน: 250, ถ้วย: 240, ช้อนโต๊ะ: 15, กรัม: 1 };
+// use standard approximations and count units (ผล, ฟอง, ลูก, ชิ้น ...) use the
+// per-piece weights in utils/foodPortions. The gram total is always shown.
+const UNIT_GRAMS = HOUSEHOLD_UNIT_GRAMS;
 const UNIT_OPTIONS = Object.keys(UNIT_GRAMS).map((unit) => ({ value: unit, label: unit }));
 const UNIT_HINT = 'โดยประมาณ: 1 จาน ≈ 250 ก. · 1 ถ้วย ≈ 240 ก. · 1 ช้อนโต๊ะ ≈ 15 ก. เลือก “กรัม” หากชั่งได้';
 const roundToHalf = (value) => Math.round(value * 2) / 2;
-
-const round1 = (value) => Math.round(value * 10) / 10;
 
 /**
  * Portion screen (mirrors the web PortionScreen): pick the meal, adjust the
@@ -122,8 +126,12 @@ export default function PortionScreen({ navigation, route }) {
   const unitGrams = food?.servingUnit
     ? { ...UNIT_GRAMS, [food.servingUnit.unit]: servingGrams }
     : UNIT_GRAMS;
+  // Count units carry their weight in the label, e.g. "ลูก ≈130 ก.".
   const unitOptions = food?.servingUnit
-    ? [{ value: food.servingUnit.unit, label: food.servingUnit.unit }, ...UNIT_OPTIONS]
+    ? [
+      { value: food.servingUnit.unit, label: `${food.servingUnit.unit} ${formatApproxGrams(servingGrams)}` },
+      ...UNIT_OPTIONS,
+    ]
     : UNIT_OPTIONS;
   const base = {
     kcal: Number(per100.kcal) || 0,
@@ -134,13 +142,8 @@ export default function PortionScreen({ navigation, route }) {
 
   const isGrams = unit === 'กรัม';
   const grams = Math.round(amount * (unitGrams[unit] || 1));
-  const multiplier = grams / 100;
-  const scaled = {
-    kcal: Math.round(base.kcal * multiplier),
-    protein: round1(base.protein * multiplier),
-    carbs: round1(base.carbs * multiplier),
-    fat: round1(base.fat * multiplier),
-  };
+  const scaled = nutritionForGrams(base, grams);
+  const isCountUnit = !!food?.servingUnit && unit === food.servingUnit.unit;
   // Missing values are saved as 0 but shown as "—" with a notice, so nobody mistakes them for real zeros.
   const isMissing = (key) => per100[key] == null || !Number.isFinite(Number(per100[key]));
   const missingNutrients = ['kcal', 'protein', 'carbs', 'fat'].filter(isMissing);
@@ -212,11 +215,11 @@ export default function PortionScreen({ navigation, route }) {
   }
 
   const servingLine = food.servingUnit
-    ? `1 ${food.servingUnit.unit} ≈ ${servingGrams} กรัม${food.servingUnit.eggSize ? ' (ส่วนที่กินได้)' : ''}`
+    ? `1 ${food.servingUnit.unit} ≈ ${servingGrams} กรัม (ส่วนที่กินได้)`
     : 'เลือกปริมาณด้านล่างเพื่อดูค่าตามที่รับประทาน';
   const servingKcal = isMissing('kcal')
     ? '—'
-    : Math.round(base.kcal * (servingGrams || 100) / 100);
+    : nutritionForGrams(base, servingGrams || 100).kcal;
   const kcalLine = food.servingUnit
     ? `${estimatedFields.includes('kcal') ? '≈' : ''}${servingKcal} kcal / ${food.servingUnit.unit}`
     : '';
@@ -267,7 +270,7 @@ export default function PortionScreen({ navigation, route }) {
             min={isGrams ? 1 : 0.5}
             max={isGrams ? 2000 : 20}
             label="จำนวน"
-            unit={unit}
+            unit={isCountUnit ? `${unit} (${formatApproxGrams(grams)})` : unit}
           />
 
           {food.servingUnit?.eggSize ? (
@@ -308,7 +311,7 @@ export default function PortionScreen({ navigation, route }) {
           <SegmentedControl options={unitOptions} value={unit} onChange={changeUnit} label="หน่วย" size="sm" />
           <Text style={styles.hint}>
             {food.servingUnit
-              ? `น้ำหนักต่อ ${food.servingUnit.unit} เป็นค่าประมาณ ขนาดจริงอาจต่างกัน เลือก “กรัม” หากชั่งได้`
+              ? `1 ${food.servingUnit.unit} ${formatApproxGrams(servingGrams)} (ส่วนที่กินได้) เป็นค่าประมาณ ขนาดจริงอาจต่างกัน เลือก “กรัม” หากชั่งได้`
               : UNIT_HINT}
           </Text>
         </Card>

@@ -18,6 +18,7 @@ import { useFoodLogActions } from '../data/useUserData';
 import { searchNutritionFoods } from '../services/foodService';
 import { isOfflineError } from '../services/atlasService';
 import { analyzeFoodImage, prepareScanImage } from '../services/aiVisionService';
+import { formatServingUnit } from '../utils/foodPortions';
 import styles from '../style/screens/ScanScreenStyles';
 
 function FoodBoxOverlays({ items = [] }) {
@@ -311,7 +312,7 @@ export default function ScanScreen({ navigation }) {
                                   100
                               )}{' '}
                           kcal {food.servingUnit
-                            ? `/ 1 ${food.servingUnit.unit} (${food.servingUnit.grams} กรัม)`
+                            ? `/ ${formatServingUnit(food.servingUnit)}`
                             : '/ 100 กรัม'}
                         </Text>
                       </View>

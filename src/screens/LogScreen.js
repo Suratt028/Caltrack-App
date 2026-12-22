@@ -19,6 +19,7 @@ import OfflineState from '../components/OfflineState';
 import ScreenHeader from '../components/ScreenHeader';
 import SegmentedControl from '../components/SegmentedControl';
 import { POPULAR_FOODS, recentFoodNames } from '../utils/quickPicks';
+import { formatServingUnit } from '../utils/foodPortions';
 import styles from '../style/screens/LogScreenStyles';
 
 const SEARCH_DEBOUNCE_MS = 200;
@@ -142,7 +143,7 @@ export default function LogScreen({ navigation, route }) {
       subtitle={[
         food.nameEn,
         food.servingUnit
-          ? `1 ${food.servingUnit.unit} ≈ ${food.servingUnit.grams} กรัม`
+          ? formatServingUnit(food.servingUnit)
           : 'ต่อ 100 กรัม',
       ].filter(Boolean).join(' · ')}
       kcal={food.servingUnit && food.per100g?.kcal != null
