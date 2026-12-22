@@ -35,10 +35,15 @@ const THAI_MONTHS_SHORT = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.',
 const THAI_MONTHS_LONG = ['มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน', 'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'];
 
 const formatNumber = (value) => Math.round(Number(value) || 0).toLocaleString('th-TH');
-const isDateKey = (value) => /^\d{4}-\d{2}-\d{2}$/.test(String(value || ''));
 const parseKey = (key) => {
   const [y, m, d] = String(key).split('-').map(Number);
   return new Date(Date.UTC(y, (m || 1) - 1, d || 1));
+};
+// Real calendar dates only, so 2026-02-31 or 2026-13-01 is reported as invalid.
+const isDateKey = (value) => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(value || ''))) return false;
+  const date = parseKey(value);
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
 };
 const shiftKey = (key, delta) => {
   const date = parseKey(key);
@@ -68,6 +73,7 @@ export default function TrendsScreen({ navigation }) {
   const [customFrom, setCustomFrom] = useState(() => lastNDays(7)[0]);
   const [customTo, setCustomTo] = useState(() => lastNDays(7)[6]);
   const [weightInput, setWeightInput] = useState('');
+  const [savingWeight, setSavingWeight] = useState(false);
   const [weightNotice, setWeightNotice] = useState('');
   const [weightError, setWeightError] = useState('');
   const [selectedMacroDate, setSelectedMacroDate] = useState(null);
@@ -141,6 +147,12 @@ export default function TrendsScreen({ navigation }) {
     return `ข้อมูลจาก ${shortDateFull(firstDay)} – ${shortDateFull(lastDay)}`;
   }, [firstDay, lastDay]);
 
+  const customError = range !== 'custom' || days.length > 0
+    ? ''
+    : isDateKey(customFrom) && isDateKey(customTo)
+      ? 'วันเริ่มต้นต้องไม่เกินวันสิ้นสุด'
+      : 'กรอกวันที่ให้ครบ เช่น 2026-12-31';
+
   const canGoForward =
     range === 'custom'
       ? isDateKey(customFrom) && isDateKey(customTo) && customTo < today
@@ -206,7 +218,8 @@ export default function TrendsScreen({ navigation }) {
   );
 
   const saveWeight = async () => {
-    const val = Number(weightInput);
+    if (savingWeight) return;
+    const val = Number(weightInput.replace(',', '.'));
     if (!val || val < 20 || val > 400) {
       setWeightNotice('');
       setWeightError('กรอกน้ำหนักเป็นตัวเลขระหว่าง 20–400 กก.');
@@ -214,12 +227,15 @@ export default function TrendsScreen({ navigation }) {
     }
     setWeightError('');
     setWeightNotice('');
+    setSavingWeight(true);
     try {
       await logWeight(val);
       setWeightInput('');
       setWeightNotice(`บันทึกน้ำหนัก ${val} กก. แล้ว`);
     } catch (error) {
       setWeightError(error?.message || 'บันทึกน้ำหนักไม่สำเร็จ กรุณาลองใหม่อีกครั้ง');
+    } finally {
+      setSavingWeight(false);
     }
   };
 
@@ -315,6 +331,7 @@ export default function TrendsScreen({ navigation }) {
               </View>
             </View>
             <Text style={styles.customHint}>กรอกวันที่แบบ ปี-เดือน-วัน (ค.ศ.) แสดงได้สูงสุด 60 วันต่อครั้ง</Text>
+            {customError ? <Banner tone="error" message={customError} style={styles.bannerSpacing} /> : null}
           </Card>
         )}
 
@@ -338,14 +355,18 @@ export default function TrendsScreen({ navigation }) {
             </Card>
 
             <Card style={styles.tipCard}>
-              <Text style={styles.cardTitle}>ช่วงนี้ยังไม่มีวันที่บันทึก</Text>
+              <Text style={styles.cardTitle}>
+                {loggedDays.length
+                  ? `บันทึกแล้ว ${loggedDays.length} วัน อีก ${3 - loggedDays.length} วันจะเห็นแนวโน้ม`
+                  : 'ช่วงนี้ยังไม่มีวันที่บันทึก'}
+              </Text>
               <Text style={styles.cardBody}>
                 ไม่แสดงกราฟหรือค่าเฉลี่ยแทนข้อมูลที่หายไป คุณเริ่มใหม่ได้ทุกเมื่อ ไม่ต้องย้อนบันทึกให้ครบ
               </Text>
             </Card>
 
             <PrimaryButton
-              title="บันทึกอาหารมื้อแรก"
+              title={calorieEntries.length ? 'บันทึกอาหาร' : 'บันทึกอาหารมื้อแรก'}
               icon="restaurant-outline"
               onPress={() => navigation.navigate('Log')}
               style={styles.cta}
@@ -499,7 +520,7 @@ export default function TrendsScreen({ navigation }) {
               }}
               accessibilityLabel="น้ำหนักวันนี้ หน่วยกิโลกรัม"
             />
-            <PrimaryButton title="บันทึก" icon="checkmark" onPress={saveWeight} style={styles.weightButton} />
+            <PrimaryButton title="บันทึก" icon="checkmark" onPress={saveWeight} loading={savingWeight} style={styles.weightButton} />
           </View>
           {!!weightError && (
             <Banner tone="error" message={weightError} style={styles.bannerSpacing} />
