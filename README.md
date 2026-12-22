@@ -50,7 +50,6 @@ MONGODB_URI="mongodb+srv://<username>:<password>@<cluster>.mongodb.net/caltrack?
 MONGODB_DB_NAME="caltrack"
 AUTH_SECRET="เปลี่ยนเป็นค่าลับที่แข็งแรง"
 PORT=3001
-EXPO_PUBLIC_API_BASE_URL=http://10.0.2.2:3001/api
 GEMINI_API_KEY="your-gemini-api-key"
 GEMINI_SCAN_MODELS="gemini-3.6-flash,gemini-3.5-flash-lite"
 GUEST_TRIAL_SCANS_PER_DAY=3
@@ -66,7 +65,7 @@ REPORT_TIMEZONE="Asia/Bangkok"
 | `MONGODB_DB_NAME` | ชื่อฐานข้อมูล ค่าเริ่มต้นคือ `caltrack` |
 | `AUTH_SECRET` | secret สำหรับเซ็น token การล็อกอิน (ผู้ใช้และแอดมิน) ควรเป็นค่าสุ่มยาวอย่างน้อย 32 ตัวอักษร |
 | `PORT` | พอร์ต backend ค่าเริ่มต้นคือ `3001` |
-| `EXPO_PUBLIC_API_BASE_URL` | URL ที่ mobile และ Expo Web ใช้เรียก API |
+| `EXPO_PUBLIC_API_BASE_URL` | (ไม่บังคับ) URL ของ API; ค่าเริ่มต้นเลือกตามแพลตฟอร์ม สำหรับมือถือจริงให้ตั้งเป็น IP ของคอมพิวเตอร์ในวง LAN |
 | `EXPO_PUBLIC_GOOGLE_*_CLIENT_ID` | Google OAuth client ID สำหรับ web, Android และ iOS ตามลำดับ |
 | `GOOGLE_OAUTH_CLIENT_IDS` | รายการ Google client IDs ที่ backend อนุญาต คั่นด้วย comma |
 | `APPLE_SERVICE_ID` | Apple Services ID สำหรับ OAuth บน Android/เว็บ |
