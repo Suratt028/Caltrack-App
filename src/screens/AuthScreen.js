@@ -15,6 +15,12 @@ import styles from '../style/screens/AuthScreenStyles';
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const TOAST_DURATION_MS = 2500;
 
+// On web, /register opens the sign-up form straight away.
+const initialMode = () =>
+  Platform.OS === 'web' && typeof window !== 'undefined' && window.location?.pathname === '/register'
+    ? 'signup'
+    : 'login';
+
 function friendlyAuthError(error) {
   const msg = typeof error === 'string' ? error : error?.message || '';
   if (msg.toLowerCase().includes('invalid credentials')) {
@@ -47,7 +53,7 @@ function friendlyAuthError(error) {
 
 export default function AuthScreen() {
   const { login, register, sessionNotice, startDemo } = useApp();
-  const [mode, setMode] = useState('login');
+  const [mode, setMode] = useState(initialMode);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [displayName, setDisplayName] = useState('');
@@ -75,7 +81,7 @@ export default function AuthScreen() {
     : '';
   const cleanCode = resetCode.replace(/\D/g, '');
   const emailValid = EMAIL_PATTERN.test(trimmedEmail);
-  let canSubmit = trimmedEmail.length > 3 && password.length >= 6 && !submitting;
+  let canSubmit = emailValid && password.length >= 6 && !submitting;
   if (isForgot) {
     canSubmit = resetStep === 'email'
       ? emailValid && !submitting
@@ -217,11 +223,14 @@ export default function AuthScreen() {
                     placeholder="เช่น สุรัตน์"
                     placeholderTextColor={colors.inkFaint}
                     autoCapitalize="words"
+                    autoComplete="name"
+                    maxLength={40}
+                    accessibilityLabel="ชื่อที่แสดง"
                   />
                 </>
               )}
 
-              <Text style={styles.fieldLabel}>{isForgot ? 'อีเมล' : 'อีเมล / เบอร์โทรศัพท์'}</Text>
+              <Text style={styles.fieldLabel}>อีเมล</Text>
               <TextInput
                 style={[styles.input, !!emailError && styles.inputError]}
                 value={email}
@@ -234,6 +243,9 @@ export default function AuthScreen() {
                 keyboardType="email-address"
                 autoCapitalize="none"
                 autoCorrect={false}
+                autoComplete="email"
+                accessibilityLabel="อีเมล"
+                onSubmitEditing={submit}
                 editable={!(isForgot && resetStep === 'code')}
               />
               {!!emailError && <Text style={styles.fieldError}>{emailError}</Text>}
@@ -254,6 +266,7 @@ export default function AuthScreen() {
                     maxLength={6}
                     autoComplete="one-time-code"
                     textContentType="oneTimeCode"
+                    accessibilityLabel="รหัสยืนยัน 6 หลัก"
                   />
                 </>
               )}
