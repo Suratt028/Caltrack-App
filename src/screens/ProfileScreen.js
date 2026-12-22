@@ -8,6 +8,7 @@ import { colors, spacing } from '../theme/colors';
 import { useApp } from '../context/AppContext';
 import { useProfile, useWeights } from '../data/useUserData';
 import {
+  EXERCISE_ERROR,
   EXERCISE_INTENSITIES,
   GOALS,
   WORK_ACTIVITY_LEVELS,
@@ -17,6 +18,7 @@ import {
   calculateCalorieGoal,
   getBMIRecommendedGoal,
   getBMICategory,
+  isValidExercise,
 } from '../utils/calculations';
 import { confirmAction } from '../utils/confirm';
 import Card from '../components/Card';
@@ -47,13 +49,12 @@ export default function ProfileScreen() {
   const [exerciseDaysPerWeek, setExerciseDaysPerWeek] = useState(String(profile.exerciseDaysPerWeek ?? 0));
   const [exerciseMinutes, setExerciseMinutes] = useState(String(profile.exerciseMinutes ?? 30));
   const [exerciseIntensity, setExerciseIntensity] = useState(profile.exerciseIntensity || 'moderate');
-  const [selectedGoal, setSelectedGoal] = useState(
-    getBMIRecommendedGoal(profile.age, calculateBMI(profile.weightKg, profile.heightCm))
-  );
-  const [goalManuallySelected, setGoalManuallySelected] = useState(false);
+  // null until the user picks one here; until then the saved goal is shown.
+  const [pickedGoal, setPickedGoal] = useState(null);
   const [saved, setSaved] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
+  const [resetError, setResetError] = useState('');
   const [dark, toggleDark] = useDarkMode();
   const [showReport, setShowReport] = useState(false);
 
@@ -61,27 +62,28 @@ export default function ProfileScreen() {
     setDisplayName(profile.displayName || user?.displayName || '');
   }, [profile.displayName, user?.displayName]);
 
+  // A weigh-in saved on Trends changes the profile while this tab stays mounted;
+  // without this, saving here would put the old weight back.
+  useEffect(() => {
+    setWeightKg(String(profile.weightKg));
+  }, [profile.weightKg]);
+
   const weightValue = Number(weightKg);
   const weightValid = Number.isFinite(weightValue) && weightValue >= 20 && weightValue <= 400;
   const exerciseDays = Number(exerciseDaysPerWeek);
   const exerciseDuration = Number(exerciseMinutes);
-  const exerciseValid =
-    String(exerciseDaysPerWeek).trim() !== '' &&
-    String(exerciseMinutes).trim() !== '' &&
-    Number.isInteger(exerciseDays) &&
-    exerciseDays >= 0 &&
-    exerciseDays <= 7 &&
-    Number.isFinite(exerciseDuration) &&
-    exerciseDuration >= 0 &&
-    exerciseDuration <= 300 &&
-    (exerciseDays === 0 || exerciseDuration > 0);
+  const exerciseValid = isValidExercise(exerciseDaysPerWeek, exerciseMinutes);
   const bmi = calculateBMI(weightValid ? weightValue : profile.weightKg, profile.heightCm);
   const bmiCategory = Number(profile.age) >= 18 ? getBMICategory(bmi) : null;
   const recommendedGoal = getBMIRecommendedGoal(profile.age, bmi);
-
-  useEffect(() => {
-    if (!goalManuallySelected) setSelectedGoal(recommendedGoal);
-  }, [profile.goal, goalManuallySelected, recommendedGoal]);
+  const restrictLossGoal = bmiCategory?.key === 'low' || Number(profile.age) < 18;
+  const availableGoals = useMemo(
+    () => (restrictLossGoal ? GOALS.filter((item) => item.key !== 'lose') : GOALS),
+    [restrictLossGoal]
+  );
+  // BMI only suggests a goal; it must never replace the one the user saved.
+  const wantedGoal = pickedGoal || profile.goal;
+  const selectedGoal = availableGoals.some((item) => item.key === wantedGoal) ? wantedGoal : recommendedGoal;
 
   // Live preview computed with the same helpers the app uses when saving,
   // so people can see how their choices change the daily targets.
@@ -101,11 +103,6 @@ export default function ProfileScreen() {
       return null;
     }
   }, [profile, weightValue, weightValid, workActivityLevel, exerciseDays, exerciseDuration, exerciseValid, exerciseIntensity, selectedGoal]);
-
-  const restrictLossGoal = bmiCategory?.key === 'low' || Number(profile.age) < 18;
-  const availableGoals = restrictLossGoal
-    ? GOALS.filter((item) => item.key !== 'lose')
-    : GOALS;
 
   // One preset card per real GOALS option, each showing what that goal would
   // produce for the current body data + activity level.
@@ -128,13 +125,6 @@ export default function ProfileScreen() {
   const activeActivity = WORK_ACTIVITY_LEVELS.find((item) => item.key === workActivityLevel);
   const activeGoal = GOALS.find((item) => item.key === selectedGoal);
   const hasGoal = !!selectedGoal && !!preview;
-  useEffect(() => {
-    if (restrictLossGoal && selectedGoal === 'lose') {
-      setSelectedGoal(recommendedGoal);
-      setGoalManuallySelected(false);
-    }
-  }, [restrictLossGoal, recommendedGoal, selectedGoal]);
-
   const clearSaved = () => {
     if (saved) setSaved(false);
   };
@@ -144,7 +134,11 @@ export default function ProfileScreen() {
     setSaving(true);
     setSaveError('');
     try {
-      const weightChanged = Number(profile.weightKg) !== weightValue;
+      // Record a new weight as today's weigh-in so the weight trend matches. It goes
+      // first: if the profile save then fails, trying again repeats both safely.
+      if (Number(profile.weightKg) !== weightValue) {
+        await logWeight(weightValue, undefined, { syncProfile: false });
+      }
       await updateProfile({
         displayName: displayName.trim() || profile.displayName || user?.displayName || 'ผู้ใช้ CalTrack',
         weightKg: weightValue,
@@ -155,8 +149,6 @@ export default function ProfileScreen() {
         exerciseIntensity,
         goal: selectedGoal,
       });
-      // Record the new weight as today's weigh-in so the weight trend matches.
-      if (weightChanged) await logWeight(weightValue, undefined, { syncProfile: false });
       setSaved(true);
     } catch (error) {
       setSaveError(error?.message || 'บันทึกเป้าหมายไม่สำเร็จ กรุณาลองใหม่อีกครั้ง');
@@ -170,7 +162,14 @@ export default function ProfileScreen() {
       title: 'ล้างข้อมูลทั้งหมด?',
       message: 'ข้อมูลโปรไฟล์ บันทึกอาหาร และน้ำหนักทั้งหมดจะถูกลบ ไม่สามารถกู้คืนได้',
       confirmLabel: 'ล้างข้อมูล',
-      onConfirm: resetAllData,
+      onConfirm: async () => {
+        setResetError('');
+        try {
+          await resetAllData();
+        } catch (error) {
+          setResetError(error?.message || 'ล้างข้อมูลไม่สำเร็จ กรุณาลองใหม่อีกครั้ง');
+        }
+      },
     });
   };
 
@@ -184,16 +183,18 @@ export default function ProfileScreen() {
     });
   };
 
+  const shownName = profile.displayName || user?.displayName || 'ผู้ใช้ CalTrack';
+
   const nameCard = (
     <>
       {/* Name */}
       <Card>
         <View style={styles.identityRow}>
           <View style={styles.avatar}>
-            <Text style={styles.avatarText}>{(user?.displayName || 'ผ').slice(0, 1)}</Text>
+            <Text style={styles.avatarText}>{shownName.slice(0, 1)}</Text>
           </View>
           <View style={styles.identityInfo}>
-            <Text style={styles.identityName} numberOfLines={1}>{user?.displayName || 'ผู้ใช้ CalTrack'}</Text>
+            <Text style={styles.identityName} numberOfLines={1}>{shownName}</Text>
             <Text style={styles.identityMeta} numberOfLines={1}>{user?.email || 'ยังไม่ได้เข้าสู่ระบบ'}</Text>
           </View>
         </View>
@@ -324,7 +325,7 @@ export default function ProfileScreen() {
             />
           </View>
           <View style={styles.activityInputWrap}>
-            <Text style={styles.fieldLabel}>นาที</Text>
+            <Text style={styles.fieldLabel}>นาทีต่อครั้ง (0–300)</Text>
             <TextInput
               style={[styles.input, !exerciseValid && styles.inputError]}
               value={exerciseMinutes}
@@ -333,12 +334,12 @@ export default function ProfileScreen() {
                 clearSaved();
               }}
               keyboardType="number-pad"
-              accessibilityLabel="ระยะเวลาออกกำลังกายต่อนาทีต่อครั้ง"
+              accessibilityLabel="ระยะเวลาออกกำลังกายต่อครั้ง หน่วยนาที"
             />
           </View>
         </View>
         {!exerciseValid && (
-          <Text style={styles.inputHintError}>กรอกวันเป็นจำนวนเต็ม 0–7 และเวลา 0–60 นาที (ถ้าออกกำลัง ต้องมากกว่า 0 นาที)</Text>
+          <Text style={styles.inputHintError}>{EXERCISE_ERROR}</Text>
         )}
         <Text style={styles.fieldLabel}>ความชอบในการออกกำลังกาย</Text>
         {EXERCISE_INTENSITIES.map((intensity, index) => {
@@ -376,7 +377,7 @@ export default function ProfileScreen() {
       <Card style={styles.cardSpacing}>
         <Text style={styles.sectionTitle}>เป้าหมายน้ำหนัก</Text>
         <Text style={styles.sectionHint}>
-          ระบบเลือกเป้าหมายเริ่มต้นตาม BMI และคุณเปลี่ยนได้ตามความต้องการ · BMI เป็นเพียงเกณฑ์คัดกรอง
+          ระบบแนะนำเป้าหมายจาก BMI แต่ใช้ค่าที่คุณเลือกเสมอ · BMI เป็นเพียงเกณฑ์คัดกรอง
         </Text>
         {availableGoals.map((item, index) => {
           const active = selectedGoal === item.key;
@@ -384,8 +385,7 @@ export default function ProfileScreen() {
             <Pressable
               key={item.key}
               onPress={() => {
-                setSelectedGoal(item.key);
-                setGoalManuallySelected(true);
+                setPickedGoal(item.key);
                 clearSaved();
               }}
               accessibilityRole="radio"
@@ -441,7 +441,7 @@ export default function ProfileScreen() {
             <View style={styles.placeholderTextWrap}>
               <Text style={styles.placeholderTitle}>ยังไม่ได้ตั้งเป้าหมาย</Text>
               <Text style={styles.placeholderBody}>
-                เลือกเป้าหมายด้านล่างเพื่อดูว่าหน้าต่าง ๆ จะแสดงผลอย่างไร
+                เลือกเป้าหมายด้านล่างเพื่อดูพลังงานและสารอาหารต่อวัน
               </Text>
             </View>
           </View>
@@ -467,7 +467,7 @@ export default function ProfileScreen() {
                 fat={item.macroGoals.fat}
                 active={active}
                 onPress={() => {
-                  setSelectedGoal(item.key);
+                  setPickedGoal(item.key);
                   clearSaved();
                 }}
                 accessibilityLabel={`${item.label} ${item.kcal} kcal ต่อวัน`}
@@ -568,6 +568,7 @@ export default function ProfileScreen() {
       >
         <Text style={styles.resetText}>ล้างข้อมูลทั้งหมด</Text>
       </Pressable>
+      {!!resetError && <Banner tone="error" message={resetError} onDismiss={() => setResetError('')} />}
       <Text style={styles.footerHint}>
         การล้างข้อมูลจะลบโปรไฟล์ บันทึกอาหาร และน้ำหนักทั้งหมดอย่างถาวร
       </Text>
