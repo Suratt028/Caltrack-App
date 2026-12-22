@@ -65,7 +65,7 @@ export default function Support({ token }) {
       <Card style={{ marginTop: 16, flexBasis: 'auto' }}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
           <Text style={styles.sectionTitle}>User Support Tickets ({tickets.length})</Text>
-          <Pressable onPress={loadTickets} style={{ padding: 4 }}>
+          <Pressable onPress={loadTickets} style={styles.textButton}>
             <Text style={{ color: colors.primary, fontWeight: '600', fontSize: 13 }}>↻ โหลดใหม่</Text>
           </Pressable>
         </View>
@@ -95,12 +95,12 @@ export default function Support({ token }) {
                   <Text style={{ fontSize: 10, color: colors.inkFaint, marginTop: 2 }}>{formatDate(t.createdAt)}</Text>
                 </View>
                 <View style={styles.tableCell}>
-                  <Pressable onPress={() => handleCycleStatus(t)}>
+                  <Pressable onPress={() => handleCycleStatus(t)} style={styles.textButton}>
                     <Badge color={getStatusColor(t.status)}>{t.status}</Badge>
                   </Pressable>
                 </View>
                 <View style={styles.tableCell}>
-                  <Pressable onPress={() => handleDelete(t.ticketId || t._id)}>
+                  <Pressable onPress={() => handleDelete(t.ticketId || t._id)} style={styles.textButton}>
                     <Text style={styles.delete}>Delete</Text>
                   </Pressable>
                 </View>

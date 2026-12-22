@@ -120,7 +120,7 @@ export default function AiScan({ token }) {
 
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 16 }}>
               <Text style={styles.sectionTitle}>System Prompt Config</Text>
-              <Pressable onPress={() => { setPrompt(config.defaultPrompt); setSaveMessage(''); }}>
+              <Pressable onPress={() => { setPrompt(config.defaultPrompt); setSaveMessage(''); }} style={styles.textButton}>
                 <Text style={{ color: colors.primary, fontWeight: '700' }}>ใช้ค่าเริ่มต้น</Text>
               </Pressable>
             </View>
@@ -150,7 +150,7 @@ export default function AiScan({ token }) {
       <Card style={{ marginTop: 16, flexBasis: 'auto' }}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
           <Text style={styles.sectionTitle}>Recent Scan Audit Log</Text>
-          <Pressable onPress={loadLogs} disabled={loading}>
+          <Pressable onPress={loadLogs} disabled={loading} style={styles.textButton}>
             <Text style={{ color: colors.primary, fontWeight: '700' }}>รีเฟรช</Text>
           </Pressable>
         </View>
@@ -192,4 +192,4 @@ export default function AiScan({ token }) {
       </Card>
     </>
   );
-}
+}

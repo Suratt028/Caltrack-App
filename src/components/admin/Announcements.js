@@ -3,7 +3,7 @@ import { View, Pressable, ActivityIndicator } from 'react-native';
 import { Text } from '../AppText';
 import { TextInput } from '../AppTextInput';
 import styles from '../../style/screens/AdminScreenStyles';
-import { colors } from '../../theme/colors';
+import { colors, size } from '../../theme/colors';
 import { Title, Card, Badge, adminRequest } from './AdminCommon';
 import { confirmAsync } from '../../utils/confirm';
 import NoticeCard from '../NoticeCard';
@@ -66,7 +66,8 @@ function Chips({ options, value, onChange, getKey, getLabel }) {
             accessibilityState={{ selected: active }}
             style={{
               paddingHorizontal: 14,
-              paddingVertical: 8,
+              minHeight: size.touch,
+              justifyContent: 'center',
               borderRadius: 999,
               borderWidth: 1,
               borderColor: active ? colors.primary : colors.border,
@@ -228,7 +229,7 @@ export default function Announcements({ token }) {
           onPress={() => set({ active: !form.active })}
           accessibilityRole="checkbox"
           accessibilityState={{ checked: form.active }}
-          style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 12 }}
+          style={{ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: size.touch }}
         >
           <View style={{ width: 20, height: 20, borderRadius: 5, borderWidth: 2, borderColor: colors.primary, backgroundColor: form.active ? colors.primary : 'transparent' }} />
           <Text style={styles.detail}>แสดงให้ผู้ใช้เห็น (ยกเลิกเพื่อซ่อนชั่วคราว)</Text>
@@ -251,7 +252,7 @@ export default function Announcements({ token }) {
             <Text style={styles.primaryText}>{saving ? 'กำลังบันทึก…' : form.id ? 'บันทึกการแก้ไข' : 'ตั้งประกาศ'}</Text>
           </Pressable>
           {form.id ? (
-            <Pressable onPress={() => setForm(emptyForm())}>
+            <Pressable onPress={() => setForm(emptyForm())} style={styles.textButton}>
               <Text style={styles.link}>ยกเลิกการแก้ไข</Text>
             </Pressable>
           ) : null}
@@ -277,10 +278,10 @@ export default function Announcements({ token }) {
                 </View>
                 <Text style={styles.detail}>{`${fmt(item.startsAt)} – ${fmt(item.endsAt)} · แจ้งตั้งแต่ ${fmt(item.notifyFrom)}`}</Text>
               </View>
-              <Pressable onPress={() => edit(item)} style={{ paddingHorizontal: 8 }}>
+              <Pressable onPress={() => edit(item)} style={[styles.textButton, { paddingHorizontal: 8 }]}>
                 <Text style={styles.link}>แก้ไข</Text>
               </Pressable>
-              <Pressable onPress={() => remove(item)} style={{ paddingHorizontal: 8 }}>
+              <Pressable onPress={() => remove(item)} style={[styles.textButton, { paddingHorizontal: 8 }]}>
                 <Text style={styles.delete}>ลบ</Text>
               </Pressable>
             </View>

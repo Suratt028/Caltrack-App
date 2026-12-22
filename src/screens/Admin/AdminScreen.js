@@ -361,7 +361,7 @@ function AdminLogin({ notice, onLoggedIn, onExit }) {
         >
           <Text style={styles.primaryText}>{submitting ? 'กำลังเข้าสู่ระบบ…' : 'เข้าสู่ระบบ'}</Text>
         </Pressable>
-        <Pressable onPress={onExit} style={{ marginTop: 14, alignSelf: 'center' }}>
+        <Pressable onPress={onExit} style={[styles.textButton, { alignSelf: 'center' }]}>
           <Text style={styles.link}>กลับไปหน้าแอป</Text>
         </Pressable>
       </Card>
@@ -419,7 +419,7 @@ function Dashboard({ summary, onFoods }) {
           <Text style={styles.activity}>Users: {summary?.users ?? '-'}</Text>
           <Text style={styles.activity}>Food records: {summary?.foods ?? '-'}</Text>
           <Text style={styles.activity}>Food logs: {summary?.logs ?? '-'}</Text>
-          <Pressable onPress={onFoods}><Text style={styles.link}>Open food database -&gt;</Text></Pressable>
+          <Pressable onPress={onFoods} style={styles.textButton}><Text style={styles.link}>Open food database -&gt;</Text></Pressable>
         </Card>
       </View>
     </>
@@ -542,8 +542,8 @@ function Users({ initialQuery = '', users, userTotal, token, onRefresh }) {
     list.map((user) => (
       <View style={styles.tableRow} key={String(user._id)}>
         {!isAdmin ? (
-          <Pressable onPress={() => handleInspectLogs(user)} style={{ flex: 1 }}>
-            <Text style={[styles.tableCell, styles.strong, { color: colors.primary, textDecorationLine: 'underline' }]}>
+          <Pressable onPress={() => handleInspectLogs(user)} style={[styles.textButton, { flex: 1 }]}>
+            <Text style={[styles.tableCell, styles.strong, { flexGrow: 0, flexBasis: 'auto', color: colors.primary, textDecorationLine: 'underline' }]}>
               {user.displayName || 'Unnamed'} 🔍
             </Text>
           </Pressable>
@@ -558,15 +558,15 @@ function Users({ initialQuery = '', users, userTotal, token, onRefresh }) {
           <Badge color={user.role === 'admin' ? 'blue' : 'green'}>{user.role || 'user'}</Badge>
         </Text>
         <View style={[styles.tableCell, { flexDirection: 'row', gap: 8 }]}>
-          <Pressable onPress={() => handleOpenEdit(user)}>
+          <Pressable onPress={() => handleOpenEdit(user)} style={styles.textButton}>
             <Text style={{ color: colors.skyDark, fontWeight: '600', fontSize: 13 }}>แก้ไข</Text>
           </Pressable>
           {!isAdmin && (
-            <Pressable onPress={() => handleInspectLogs(user)}>
+            <Pressable onPress={() => handleInspectLogs(user)} style={styles.textButton}>
               <Text style={{ color: colors.primary, fontWeight: '600', fontSize: 13 }}>ดูรายการอาหาร</Text>
             </Pressable>
           )}
-          <Pressable onPress={() => handleDeleteUser(user._id)}>
+          <Pressable onPress={() => handleDeleteUser(user._id)} style={styles.textButton}>
             <Text style={styles.delete}>ลบ</Text>
           </Pressable>
         </View>
@@ -635,13 +635,13 @@ function Users({ initialQuery = '', users, userTotal, token, onRefresh }) {
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
               <Pressable
                 onPress={() => setNewUser((u) => ({ ...u, role: 'user' }))}
-                style={{ padding: 6, backgroundColor: newUser.role === 'user' ? colors.primary : colors.border, borderRadius: 4 }}
+                style={[styles.roleButton, { backgroundColor: newUser.role === 'user' ? colors.primary : colors.border }]}
               >
                 <Text style={{ color: newUser.role === 'user' ? colors.white : colors.ink }}>User</Text>
               </Pressable>
               <Pressable
                 onPress={() => setNewUser((u) => ({ ...u, role: 'admin' }))}
-                style={{ padding: 6, backgroundColor: newUser.role === 'admin' ? colors.sky : colors.border, borderRadius: 4 }}
+                style={[styles.roleButton, { backgroundColor: newUser.role === 'admin' ? colors.skyDark : colors.border }]}
               >
                 <Text style={{ color: newUser.role === 'admin' ? colors.white : colors.ink }}>Admin</Text>
               </Pressable>
@@ -673,13 +673,13 @@ function Users({ initialQuery = '', users, userTotal, token, onRefresh }) {
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
               <Pressable
                 onPress={() => setEditForm((f) => ({ ...f, role: 'user' }))}
-                style={{ padding: 6, backgroundColor: editForm.role === 'user' ? colors.primary : colors.border, borderRadius: 4 }}
+                style={[styles.roleButton, { backgroundColor: editForm.role === 'user' ? colors.primary : colors.border }]}
               >
                 <Text style={{ color: editForm.role === 'user' ? colors.white : colors.ink }}>User</Text>
               </Pressable>
               <Pressable
                 onPress={() => setEditForm((f) => ({ ...f, role: 'admin' }))}
-                style={{ padding: 6, backgroundColor: editForm.role === 'admin' ? colors.sky : colors.border, borderRadius: 4 }}
+                style={[styles.roleButton, { backgroundColor: editForm.role === 'admin' ? colors.skyDark : colors.border }]}
               >
                 <Text style={{ color: editForm.role === 'admin' ? colors.white : colors.ink }}>Admin</Text>
               </Pressable>
@@ -689,7 +689,7 @@ function Users({ initialQuery = '', users, userTotal, token, onRefresh }) {
             <Pressable style={styles.primarySmall} onPress={handleSaveEdit}>
               <Text style={styles.primaryText}>บันทึกการเปลี่ยนแปลง</Text>
             </Pressable>
-            <Pressable style={{ padding: 8 }} onPress={() => setEditingUser(null)}>
+            <Pressable style={styles.textButton} onPress={() => setEditingUser(null)}>
               <Text style={{ color: colors.inkMuted }}>ยกเลิก</Text>
             </Pressable>
           </View>
@@ -715,8 +715,8 @@ function Users({ initialQuery = '', users, userTotal, token, onRefresh }) {
                 <Text style={modalStyles.title}>
                   รายการอาหารของ: {inspectingUser.displayName || inspectingUser.email}
                 </Text>
-                <Pressable onPress={() => setInspectingUser(null)} accessibilityRole="button" accessibilityLabel="ปิด" hitSlop={12}>
-                  <Text style={{ fontSize: 18, fontWeight: 'bold' }}>✕</Text>
+                <Pressable onPress={() => setInspectingUser(null)} accessibilityRole="button" accessibilityLabel="ปิด" hitSlop={12} style={styles.textButton}>
+                  <Text style={{ color: colors.ink, fontSize: 18, fontWeight: 'bold' }}>✕</Text>
                 </Pressable>
               </View>
 
@@ -841,7 +841,7 @@ function Foods({ foods, query, setQuery, removeFood, foodForm, setFoodForm, food
               <Text style={styles.tableCell}>{food.protein_g ?? '-'}</Text>
               <Text style={styles.tableCell}>{food.carbAvailable_g ?? food.carbs ?? '-'}</Text>
               <Text style={styles.tableCell}>{food.fat_g ?? food.fat ?? '-'}</Text>
-              <Pressable onPress={() => removeFood(food.foodId)} style={{ flex: 1 }} accessibilityRole="button">
+              <Pressable onPress={() => removeFood(food.foodId)} style={[styles.textButton, { flex: 1 }]} accessibilityRole="button">
                 <Text style={styles.delete}>Delete</Text>
               </Pressable>
             </View>

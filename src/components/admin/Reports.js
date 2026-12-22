@@ -82,7 +82,7 @@ export default function Reports({ token }) {
         <View style={{ flex: 1 }}>
           <Title name="Reports & Analytics" detail="รายงานวิเคราะห์พฤติกรรมผู้ใช้และการบริโภคอาหาร" />
         </View>
-        <Pressable onPress={load} disabled={loading} style={{ padding: 4 }}>
+        <Pressable onPress={load} disabled={loading} style={styles.textButton}>
           <Text style={{ color: colors.primary, fontWeight: '700' }}>รีเฟรช</Text>
         </Pressable>
       </View>
