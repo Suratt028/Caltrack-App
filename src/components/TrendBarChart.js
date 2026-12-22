@@ -19,22 +19,11 @@ const niceMax = (values, step = 500) => {
   return Math.ceil(max / step) * step;
 };
 
-const LEGEND_ROW = { flexDirection: 'row', flexWrap: 'wrap', columnGap: 16, rowGap: 4, marginTop: 8, marginBottom: 4 };
-
 function LegendItem({ color, outlined = false, label }) {
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-      <View
-        style={{
-          width: 12,
-          height: 12,
-          borderRadius: 3,
-          ...(outlined
-            ? { borderWidth: 1.5, borderStyle: 'dashed', borderColor: colors.primary }
-            : { backgroundColor: color }),
-        }}
-      />
-      <Text style={{ fontSize: 12, color: colors.inkMuted }}>{label}</Text>
+    <View style={styles.legendItem}>
+      <View style={[styles.legendSwatch, outlined ? styles.legendOutlined : { backgroundColor: color }]} />
+      <Text style={styles.legendText}>{label}</Text>
     </View>
   );
 }
@@ -210,7 +199,7 @@ export default function TrendBarChart({
                 {!!goalLabel && !dense && (
                   <SvgText
                     x={width - PAD.right}
-                    y={Math.max(y(safeGoal) - 6, 12)}
+                    y={12}
                     fontSize={11}
                     fontWeight="600"
                     fill={colors.ink}
@@ -226,7 +215,7 @@ export default function TrendBarChart({
       </View>
 
       {safeGoal != null && (
-        <View style={LEGEND_ROW}>
+        <View style={styles.legend}>
           <LegendItem color={colors.barPast} label="ในเป้า" />
           {hasOver && <LegendItem color={colors.carbs} label="เกินเป้า" />}
           {data.some((datum) => datum.highlight && datum.value != null) && (

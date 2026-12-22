@@ -225,7 +225,7 @@ export default function AdminScreen() {
   );
 
   return (
-    <View style={[styles.shell, !isDesktop && { flexDirection: 'column' }]}>
+    <View style={[styles.shell, !isDesktop && styles.shellCompact]}>
       {isDesktop ? (
         <View style={styles.sidebar}>
           <Text style={styles.brand}>CalTrack <Text style={styles.brandSub}>Admin</Text></Text>
@@ -235,15 +235,15 @@ export default function AdminScreen() {
           <Text style={styles.version}>CalTrack Admin v1.0</Text>
         </View>
       ) : (
-        <View style={{ backgroundColor: colors.primaryDark }}>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ padding: 8 }}>
+        <View style={styles.sidebarCompact}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.navRow}>
             {NAV.map(navItem)}
           </ScrollView>
         </View>
       )}
 
       <View style={styles.main}>
-        <View style={[styles.topbar, !isDesktop && { paddingHorizontal: 16, gap: 12 }]}>
+        <View style={[styles.topbar, !isDesktop && styles.topbarCompact]}>
           <TextInput
             value={globalSearch}
             onChangeText={setGlobalSearch}
@@ -251,18 +251,18 @@ export default function AdminScreen() {
             returnKeyType="search"
             placeholder="ค้นหาผู้ใช้ (ชื่อ/อีเมล) หรือ food: ชื่ออาหาร แล้วกด Enter"
             accessibilityLabel="ค้นหาผู้ใช้หรืออาหาร"
-            style={[styles.search, !isDesktop && { width: 'auto', flex: 1, minWidth: 0 }]}
+            style={[styles.search, !isDesktop && styles.searchCompact]}
           />
           <View style={styles.admin}>
             {isDesktop && <Text style={styles.avatar}>A</Text>}
             {isDesktop && <Text style={styles.adminName}>{(user?.role === 'admin' && user.displayName) || 'Administrator'}</Text>}
-            <Pressable onPress={logout} accessibilityRole="button" hitSlop={8}>
+            <Pressable onPress={logout} accessibilityRole="button" hitSlop={8} style={styles.textButton}>
               <Text style={styles.logout}>Sign out</Text>
             </Pressable>
           </View>
         </View>
 
-        <ScrollView contentContainerStyle={[styles.content, !isDesktop && { padding: 16 }]}>
+        <ScrollView contentContainerStyle={[styles.content, !isDesktop && styles.contentCompact]}>
           {error ? <Text style={styles.error}>{error}</Text> : null}
           {busy ? <ActivityIndicator color={colors.primary} /> : null}
 
@@ -378,8 +378,8 @@ function Dashboard({ summary, onFoods }) {
     <>
       <Title name="System overview" detail={`CalTrack activity as of ${formatDate(new Date())}`} />
       <View style={styles.alert}>
-        <Text>!</Text>
-        <Text>Review Gemini API status and system data from the AI Scan section.</Text>
+        <Text style={styles.alertText}>!</Text>
+        <Text style={styles.alertText}>Review Gemini API status and system data from the AI Scan section.</Text>
       </View>
       <View style={styles.grid}>
         <Stat key="users" icon="U" value={summary?.users} label="Total users" tone="green" />
@@ -559,7 +559,7 @@ function Users({ initialQuery = '', users, userTotal, token, onRefresh }) {
         </Text>
         <View style={[styles.tableCell, { flexDirection: 'row', gap: 8 }]}>
           <Pressable onPress={() => handleOpenEdit(user)}>
-            <Text style={{ color: colors.sky, fontWeight: '600', fontSize: 13 }}>แก้ไข</Text>
+            <Text style={{ color: colors.skyDark, fontWeight: '600', fontSize: 13 }}>แก้ไข</Text>
           </Pressable>
           {!isAdmin && (
             <Pressable onPress={() => handleInspectLogs(user)}>
@@ -865,7 +865,7 @@ const modalStyles = StyleSheet.create({
   container: {
     width: '100%',
     maxWidth: 550,
-    backgroundColor: colors.white,
+    backgroundColor: colors.surface,
     borderRadius: 12,
     padding: 20,
     boxShadow: '0 4px 12px rgba(0,0,0,0.15)',

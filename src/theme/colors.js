@@ -10,8 +10,10 @@
 //   3:1 non-text contrast applies.
 // - `danger` is the only red and is used for real errors — never for
 //   over-goal or AI feedback (that stays supportive, in gold/green).
-// - src/global.css repeats bg / ink / primary as CSS variables; the test keeps
-//   the two in step.
+// - src/global.css holds the dark mode value of every colour; the test checks that
+//   none is missing and that dark text is readable too.
+
+import { Platform } from 'react-native';
 
 // Raw values that more than one name below points at.
 const palette = {
@@ -25,7 +27,7 @@ const palette = {
   terracotta: '#B26B5A',
 };
 
-export const colors = {
+const lightColors = {
   // Base
   bg: '#F7F5F0',
   surface: palette.white,
@@ -72,13 +74,45 @@ export const colors = {
   carbs: palette.gold,
   fat: palette.terracotta,
 
-  // On primaryDark (admin sidebar) and on tinted badges
+  // iOS-style parts
+  thumb: palette.white, // sliding part of a segmented control
+  handle: '#C9CFC8', // bar at the top of a sheet
+  chiliSoftStrong: '#EDD6CE',
+
+  // Admin sidebar: dark in both themes
+  sidebar: '#1B3D2F',
+  onDark: '#FFFFFF',
   onDarkMuted: 'rgba(230, 240, 231, 0.72)',
   onDarkActive: 'rgba(230, 240, 231, 0.16)',
   onDarkBorder: 'rgba(255, 255, 255, 0.12)',
   onTintTrack: 'rgba(255, 255, 255, 0.8)',
 
+  // Text and icons on primary, primaryDark or ink fills (turns dark in dark mode)
   white: palette.white,
+};
+
+// On web every colour is a CSS variable, so `<html data-theme="dark">` can swap
+// them (dark values: src/global.css). Native apps get the plain light value.
+const themed = (name, light) => (Platform.OS === 'web' ? `var(--ct-${name}, ${light})` : light);
+
+export const colors = Object.fromEntries(
+  Object.entries(lightColors).map(([name, light]) => [name, themed(name, light)])
+);
+
+// BMI zones, blue to red like the classic chart. `ink` is text on `soft` or on a
+// card; `bandText` is text on `fill`, which stays the same in both themes.
+const bmiZone = (name, fill, soft, ink, bandText) => ({
+  fill,
+  soft: themed(`bmi-${name}-soft`, soft),
+  ink: themed(`bmi-${name}-ink`, ink),
+  bandText,
+});
+export const bmiZones = {
+  low: bmiZone('low', '#8FB3DE', '#E3EDF8', '#2F5D8C', '#1F3F66'),
+  normal: bmiZone('normal', '#79C99E', '#E1F3E9', '#2A7350', '#174D33'),
+  at_risk: bmiZone('at_risk', '#F2C94C', '#FBF1D2', '#7A5B00', '#5B4300'),
+  obesity_1: bmiZone('obesity_1', '#F0A04B', '#FCE9D6', '#8A4B12', '#4A2604'),
+  obesity_2: bmiZone('obesity_2', '#E05A4F', '#F9DEDB', '#9B2C23', '#FFFFFF'),
 };
 
 export const radius = {
@@ -157,7 +191,7 @@ export const lineHeight = {
 };
 
 export const typography = {
-  display: { fontSize: fontSize.display, fontWeight: '800', letterSpacing: -0.4 },
+  display: { fontSize: fontSize.display, fontWeight: '700', letterSpacing: -0.4 },
   h1: { fontSize: fontSize.h1, fontWeight: '700', letterSpacing: -0.2 },
   h2: { fontSize: fontSize.h2, fontWeight: '700', letterSpacing: -0.1 },
   h3: { fontSize: fontSize.h3, fontWeight: '700', letterSpacing: -0.1 },
@@ -170,8 +204,9 @@ export const typography = {
 
 // Shared elevation/shadow presets so cards feel like one family.
 export const shadows = {
-  soft: { boxShadow: '0px 4px 16px rgba(31, 58, 47, 0.06)', elevation: 1 },
-  card: { boxShadow: '0px 4px 16px rgba(31, 58, 47, 0.06)', elevation: 2 },
+  soft: { boxShadow: '0px 1px 3px rgba(31, 58, 47, 0.05)', elevation: 1 },
+  card: { boxShadow: '0px 1px 3px rgba(31, 58, 47, 0.05)', elevation: 2 },
+  thumb: { boxShadow: '0px 2px 6px rgba(31, 58, 47, 0.12)', elevation: 2 },
   button: { boxShadow: '0px 6px 12px rgba(27, 61, 47, 0.18)', elevation: 3 },
   popover: { boxShadow: '0px 10px 24px rgba(27, 61, 47, 0.14)', elevation: 8 },
   raised: { boxShadow: '0px 10px 22px rgba(27, 61, 47, 0.22)', elevation: 6 },

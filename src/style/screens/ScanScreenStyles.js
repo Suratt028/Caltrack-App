@@ -1,5 +1,5 @@
 import { StyleSheet } from 'react-native';
-import { colors, radius, spacing, size, fontSize, lineHeight, typography } from '../../theme/colors';
+import { colors, radius, spacing, size, fontSize, lineHeight, typography, shadows } from '../../theme/colors';
 
 export default StyleSheet.create({
   safe: {
@@ -14,8 +14,7 @@ export default StyleSheet.create({
   databaseSearchCard: {
     backgroundColor: colors.surface,
     borderRadius: radius.lg,
-    borderWidth: 1,
-    borderColor: colors.border,
+    ...shadows.card,
     padding: spacing.md,
     marginBottom: spacing.md,
   },
@@ -48,8 +47,6 @@ export default StyleSheet.create({
     alignItems: 'center',
     backgroundColor: colors.surfaceMuted,
     borderRadius: radius.sm,
-    borderWidth: 1.5,
-    borderColor: colors.border,
     paddingHorizontal: spacing.sm,
     minHeight: size.control,
   },
@@ -106,9 +103,7 @@ export default StyleSheet.create({
   scanHero: {
     backgroundColor: colors.surface,
     borderRadius: radius.lg,
-    borderWidth: 1.5,
-    borderColor: colors.border,
-    borderStyle: 'dashed',
+    ...shadows.card,
     padding: spacing.ml,
     alignItems: 'center',
     marginBottom: spacing.md,

@@ -1,7 +1,8 @@
 import React from 'react';
-import { Pressable, View, ActivityIndicator } from 'react-native';
+import { View, ActivityIndicator } from 'react-native';
 import { Text } from './AppText';
 import { Ionicons } from '@expo/vector-icons';
+import PressableScale from './PressableScale';
 import { colors } from '../theme/colors';
 import styles from '../style/components/PrimaryButtonStyles';
 
@@ -21,7 +22,7 @@ export default function PrimaryButton({
   const iconColor = isSolid ? colors.white : colors.primary;
 
   return (
-    <Pressable
+    <PressableScale
       onPress={onPress}
       disabled={isDisabled}
       accessibilityRole="button"
@@ -36,7 +37,6 @@ export default function PrimaryButton({
         pressed && !isDisabled && styles.pressed,
         style,
       ]}
-      android_ripple={isSolid ? { color: 'rgba(255,255,255,0.18)' } : { color: 'rgba(33,99,76,0.10)' }}
     >
       {loading ? (
         <ActivityIndicator color={isSolid ? colors.white : colors.primary} />
@@ -48,6 +48,6 @@ export default function PrimaryButton({
           </Text>
         </View>
       )}
-    </Pressable>
+    </PressableScale>
   );
 }

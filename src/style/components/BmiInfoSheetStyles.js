@@ -2,34 +2,6 @@ import { StyleSheet } from 'react-native';
 import { colors, radius, spacing, size, fontSize, lineHeight, typography } from '../../theme/colors';
 
 export default StyleSheet.create({
-  backdrop: {
-    // absoluteFillObject is gone in RN 0.86+ (spreading it left the backdrop with no size on phones).
-    ...StyleSheet.absoluteFill,
-    backgroundColor: colors.overlay,
-  },
-  // Bottom sheet on phones; on wide screens it sits centred with a max width.
-  sheetWrap: {
-    flex: 1,
-    justifyContent: 'flex-end',
-    alignItems: 'center',
-  },
-  sheet: {
-    width: '100%',
-    maxWidth: 560,
-    maxHeight: '88%',
-    backgroundColor: colors.surface,
-    borderTopLeftRadius: radius.sheet,
-    borderTopRightRadius: radius.sheet,
-    paddingTop: spacing.sm,
-  },
-  handle: {
-    alignSelf: 'center',
-    width: size.touch,
-    height: 5,
-    borderRadius: radius.bar,
-    backgroundColor: colors.border,
-    marginBottom: spacing.sm,
-  },
   content: {
     paddingHorizontal: spacing.lg,
     paddingBottom: spacing.xl,

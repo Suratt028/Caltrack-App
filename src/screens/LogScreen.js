@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { View, Pressable, ActivityIndicator, ScrollView } from 'react-native';
 import { Text } from '../components/AppText';
+import PressableScale from '../components/PressableScale';
 import { TextInput } from '../components/AppTextInput';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -248,7 +249,7 @@ export default function LogScreen({ navigation, route }) {
             <Text style={styles.quickPickTitle}>{recentNames.length ? 'ทานล่าสุด' : 'เมนูยอดนิยม'}</Text>
             <View style={styles.chipRow}>
               {(recentNames.length ? recentNames : POPULAR_FOODS).map((name) => (
-                <Pressable
+                <PressableScale
                   key={name}
                   onPress={() => setQuery(name)}
                   accessibilityRole="button"
@@ -256,7 +257,7 @@ export default function LogScreen({ navigation, route }) {
                   style={({ pressed }) => [styles.chip, pressed && styles.chipPressed]}
                 >
                   <Text style={styles.chipText} numberOfLines={1}>{name}</Text>
-                </Pressable>
+                </PressableScale>
               ))}
             </View>
             <Text style={styles.quickPickHint}>
@@ -291,7 +292,7 @@ export default function LogScreen({ navigation, route }) {
 
         {/* Add manually */}
         <View style={styles.manualSection}>
-          <Pressable
+          <PressableScale
             onPress={() => {
               setSavedNotice('');
               setManualOpen((open) => !open);
@@ -311,7 +312,7 @@ export default function LogScreen({ navigation, route }) {
             <View style={[styles.chevron, manualOpen && styles.chevronOpen]}>
               <Ionicons name="chevron-forward" size={20} color={colors.inkMuted} />
             </View>
-          </Pressable>
+          </PressableScale>
 
           {!!savedNotice && (
             <Banner tone="success" message={savedNotice} onDismiss={() => setSavedNotice('')} style={{ marginTop: 8 }} />

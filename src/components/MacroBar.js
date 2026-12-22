@@ -1,6 +1,7 @@
 import React from 'react';
 import { View } from 'react-native';
 import { Text } from './AppText';
+import { useTween } from '../theme/motion';
 import styles from '../style/components/MacroBarStyles';
 
 export default function MacroBar({ label, consumed, goal, color, unit = 'g' }) {
@@ -8,6 +9,7 @@ export default function MacroBar({ label, consumed, goal, color, unit = 'g' }) {
   const safeGoal = Number(goal) || 0;
   const over = safeGoal > 0 && safeConsumed > safeGoal;
   const pct = safeGoal > 0 ? Math.min(safeConsumed / safeGoal, 1) : 0;
+  const shownPct = useTween(pct);
   const percentLabel = safeGoal > 0 ? Math.round((safeConsumed / safeGoal) * 100) : 0;
 
   return (
@@ -30,7 +32,7 @@ export default function MacroBar({ label, consumed, goal, color, unit = 'g' }) {
         <View
           style={[
             styles.fill,
-            { width: `${pct * 100}%`, backgroundColor: color },
+            { width: `${shownPct * 100}%`, backgroundColor: color },
           ]}
         />
       </View>

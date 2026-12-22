@@ -2,6 +2,7 @@ import React from 'react';
 import { View, Pressable } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Text } from './AppText';
+import PressableScale from './PressableScale';
 import { colors } from '../theme/colors';
 import styles from '../style/components/FoodFocusPickerStyles';
 
@@ -37,7 +38,7 @@ export const FOOD_FOCUS = [
     badge: 'ไขมัน',
     icon: 'water-outline',
     color: colors.fat,
-    ink: '#8E4A3B',
+    ink: colors.chiliDark,
     soft: colors.chiliSoft,
   },
 ];
@@ -68,7 +69,7 @@ export default function FoodFocusPicker({ value, onChange }) {
         {FOOD_FOCUS.map((item) => {
           const active = value === item.key;
           return (
-            <Pressable
+            <PressableScale
               key={item.key}
               onPress={() => onChange(active ? null : item.key)}
               accessibilityRole="radio"
@@ -93,7 +94,7 @@ export default function FoodFocusPicker({ value, onChange }) {
                 {item.tagline}
               </Text>
               <View style={[styles.accent, { backgroundColor: item.color }]} />
-            </Pressable>
+            </PressableScale>
           );
         })}
       </View>

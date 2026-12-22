@@ -1,5 +1,6 @@
 import React from 'react';
-import { View, Pressable } from 'react-native';
+import { View } from 'react-native';
+import PressableScale from './PressableScale';
 import { Text } from './AppText';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../theme/colors';
@@ -25,7 +26,7 @@ export default function GoalPresetButton({
   style,
 }) {
   return (
-    <Pressable
+    <PressableScale
       onPress={onPress}
       disabled={disabled}
       accessibilityRole="radio"
@@ -50,6 +51,6 @@ export default function GoalPresetButton({
         </Text>
       </View>
       {active && <Ionicons name="checkmark-circle" size={22} color={colors.primary} style={styles.check} />}
-    </Pressable>
+    </PressableScale>
   );
 }

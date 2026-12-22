@@ -8,8 +8,6 @@ export default StyleSheet.create({
     minHeight: 68,
     backgroundColor: colors.card,
     borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: colors.border,
     paddingVertical: spacing.ms,
     paddingHorizontal: spacing.md,
     marginBottom: spacing.sm,

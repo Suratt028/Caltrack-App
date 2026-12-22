@@ -23,8 +23,6 @@ export default StyleSheet.create({
     alignItems: 'center',
     minHeight: size.controlLg,
     backgroundColor: colors.card,
-    borderWidth: 2,
-    borderColor: colors.primary,
     borderRadius: radius.input,
     marginBottom: spacing.lg,
     ...shadows.soft,
@@ -37,7 +35,7 @@ export default StyleSheet.create({
   },
   searchInput: {
     flex: 1,
-    borderRadius: radius.inner, // so the web focus ring follows the box
+    borderRadius: radius.input, // so the web focus ring follows the box
     minHeight: size.control,
     paddingVertical: spacing.ms,
     paddingLeft: size.touch,
@@ -96,7 +94,7 @@ export default StyleSheet.create({
     gap: spacing.sm,
     backgroundColor: colors.card,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: 'transparent',
     borderRadius: radius.md,
     padding: spacing.ml,
     ...shadows.soft,
@@ -130,7 +128,7 @@ export default StyleSheet.create({
     paddingHorizontal: spacing.md,
     backgroundColor: colors.card,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: 'transparent',
     borderRadius: radius.pill,
   },
   chipPressed: {
@@ -160,7 +158,7 @@ export default StyleSheet.create({
     alignItems: 'center',
     backgroundColor: colors.card,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: 'transparent',
     borderRadius: radius.md,
     padding: spacing.md,
     ...shadows.soft,

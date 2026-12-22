@@ -326,6 +326,8 @@ export default function ScanScreen({ navigation }) {
                 <Switch
                   value={storeImageConsent}
                   onValueChange={setStoreImageConsent}
+                  trackColor={{ false: colors.handle, true: colors.primary }}
+                  thumbColor="#FFFFFF"
                   accessibilityLabel="ยินยอมให้เก็บรูปสแกนเพื่อทบทวนผล"
                 />
                 <Text style={styles.consentText}>

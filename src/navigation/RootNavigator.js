@@ -2,7 +2,6 @@ import React from 'react';
 import { DefaultTheme, NavigationContainer } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
-import { Ionicons } from '@expo/vector-icons';
 import { Platform, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors } from '../theme/colors';
@@ -16,11 +15,13 @@ import ProfileScreen from '../screens/ProfileScreen';
 
 // Flow screen pushed above the tabs (reached from Log search results).
 import PortionScreen from '../screens/PortionScreen';
+import PushTransition from '../components/PushTransition';
+import TabIcon from '../components/TabIcon';
 import NoLogReminderScheduler from '../components/NoLogReminderScheduler';
 import { DesktopSideBar, DesktopTopBar } from '../components/DesktopNav';
 import useDeviceLayout from '../utils/useDeviceLayout';
 
-const NAV_THEME = { ...DefaultTheme, colors: { ...DefaultTheme.colors, background: colors.bg } };
+const NAV_THEME = { ...DefaultTheme, colors: { ...DefaultTheme.colors, background: colors.bg, card: colors.surface, border: colors.border } };
 
 const Tab = createBottomTabNavigator();
 const Stack = createNativeStackNavigator();
@@ -60,6 +61,12 @@ const TAB_ICONS = {
   Profile: ['person-circle', 'person-circle-outline'],
 };
 
+const PushedPortion = (props) => (
+  <PushTransition>
+    <PortionScreen {...props} />
+  </PushTransition>
+);
+
 // The five primary tabs. Flow screens (Portion) sit above these in the stack.
 function Tabs({ navigation }) {
   const insets = useSafeAreaInsets();
@@ -79,62 +86,14 @@ function Tabs({ navigation }) {
         tabBarPosition: desktop ? 'left' : 'bottom',
         sceneStyle: WEB_APP_FRAME,
         tabBarHideOnKeyboard: true,
-        tabBarActiveTintColor: colors.primaryDark,
+        tabBarActiveTintColor: colors.primary,
         tabBarInactiveTintColor: colors.inkMuted,
-        tabBarStyle: {
-          borderTopColor: colors.border,
-          backgroundColor: colors.surface,
-          height: 62 + bottomPadding,
-          paddingBottom: bottomPadding,
-          paddingTop: 7,
-          boxShadow: '0px -2px 10px rgba(27, 61, 47, 0.08)',
-          elevation: 6,
-        },
+        tabBarStyle: [navStyles.tabBar, { height: 64 + bottomPadding, paddingBottom: bottomPadding }],
         tabBarLabelStyle: navStyles.tabLabel,
         tabBarIcon: ({ color, size, focused }) => {
-          if (route.name === 'Scan') {
-            return (
-              <View
-                style={{
-                  width: 54,
-                  height: 54,
-                  borderRadius: 27,
-                  backgroundColor: colors.primary,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  marginTop: -18,
-                  borderWidth: 4,
-                  borderColor: colors.surface,
-                  boxShadow: '0px 6px 12px rgba(27, 61, 47, 0.35)',
-                  elevation: 6,
-                }}
-              >
-                <Ionicons name="camera" size={26} color={colors.white} />
-              </View>
-            );
-          }
+          if (route.name === 'Scan') return <TabIcon name="camera" focused={focused} raised />;
           const [activeIcon, inactiveIcon] = TAB_ICONS[route.name] || ['ellipse', 'ellipse-outline'];
-          // Fixed-size pill: the tab bar's icon box is only ~31px wide, so
-          // horizontal padding would squeeze the icon itself to zero width.
-          return (
-            <View
-              style={
-                focused
-                  ? {
-                      width: 56,
-                      height: 30,
-                      flexShrink: 0,
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      backgroundColor: colors.mint,
-                      borderRadius: 999,
-                    }
-                  : null
-              }
-            >
-              <Ionicons name={focused ? activeIcon : inactiveIcon} size={focused ? size + 1 : size} color={color} />
-            </View>
-          );
+          return <TabIcon name={focused ? activeIcon : inactiveIcon} size={size} color={color} focused={focused} />;
         },
       })}
     >
@@ -176,7 +135,7 @@ export default function RootNavigator() {
         {/* The tab navigator lives under the "Tabs" route so flow screens can
             be pushed on top and still navigate back into a specific tab. */}
         <Stack.Screen name="Tabs" component={Tabs} />
-        <Stack.Screen name="Portion" component={PortionScreen} />
+        <Stack.Screen name="Portion" component={PushedPortion} />
       </Stack.Navigator>
     </NavigationContainer>
   );

@@ -31,7 +31,7 @@ export default StyleSheet.create({
     paddingBottom: spacing.md,
     borderRadius: radius.lg,
     borderWidth: 1.5,
-    borderColor: colors.border,
+    borderColor: 'transparent',
     backgroundColor: colors.card,
     overflow: 'hidden',
     ...shadows.soft,

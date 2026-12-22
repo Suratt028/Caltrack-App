@@ -55,8 +55,8 @@ export default function ReminderSettingsCard({ style }) {
           value={remindersSupported && enabled}
           onValueChange={toggle}
           disabled={!remindersSupported || busy}
-          trackColor={{ false: colors.border, true: colors.primary }}
-          thumbColor={colors.white}
+          trackColor={{ false: colors.handle, true: colors.primary }}
+          thumbColor="#FFFFFF"
           accessibilityLabel="แจ้งเตือนเมื่อยังไม่ได้บันทึกอาหาร"
         />
       </View>

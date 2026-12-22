@@ -20,9 +20,14 @@ export default StyleSheet.create({
   segmentSm: {
     minHeight: size.touch,
   },
-  segmentSelected: {
-    backgroundColor: colors.card,
-    ...shadows.soft,
+  thumb: {
+    position: 'absolute',
+    top: spacing.xs,
+    bottom: spacing.xs,
+    left: spacing.xs,
+    borderRadius: radius.inner,
+    backgroundColor: colors.thumb,
+    ...shadows.thumb,
   },
   segmentPressed: {
     opacity: 0.75,

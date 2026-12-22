@@ -1,8 +1,9 @@
-import React from 'react';
-import { View, Pressable } from 'react-native';
+import React, { useEffect, useRef } from 'react';
+import { Animated, Pressable } from 'react-native';
 import { Text } from './AppText';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../theme/colors';
+import { animateTo, springs } from '../theme/motion';
 import styles from '../style/components/BannerStyles';
 
 const TONES = {
@@ -17,12 +18,26 @@ const TONES = {
  * Always paired with text (never colour alone) and screen-reader friendly.
  */
 export default function Banner({ tone = 'info', message, icon, onDismiss, style }) {
+  const drop = useRef(new Animated.Value(0)).current;
+
+  // Drops in from above each time there is something new to say.
+  useEffect(() => {
+    if (!message) return;
+    drop.setValue(0);
+    animateTo(drop, 1, springs.snappy);
+  }, [message, drop]);
+
   if (!message) return null;
   const preset = TONES[tone] || TONES.info;
 
   return (
-    <View
-      style={[styles.wrap, { backgroundColor: preset.bg, borderColor: preset.border }, style]}
+    <Animated.View
+      style={[
+        styles.wrap,
+        { backgroundColor: preset.bg, borderColor: preset.border },
+        { opacity: drop, transform: [{ translateY: drop.interpolate({ inputRange: [0, 1], outputRange: [-12, 0] }) }] },
+        style,
+      ]}
       accessibilityRole="alert"
       accessibilityLiveRegion="polite"
     >
@@ -33,6 +48,6 @@ export default function Banner({ tone = 'info', message, icon, onDismiss, style 
           <Ionicons name="close" size={18} color={preset.color} />
         </Pressable>
       )}
-    </View>
+    </Animated.View>
   );
 }

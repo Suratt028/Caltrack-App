@@ -18,7 +18,7 @@ export default StyleSheet.create({
     marginLeft: spacing.sm,
   },
   title: {
-    ...typography.h1,
+    ...typography.display,
     color: colors.ink,
   },
   subtitle: {

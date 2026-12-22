@@ -1,5 +1,5 @@
 import { StyleSheet } from 'react-native';
-import { colors, radius, spacing, size, fontSize, lineHeight, typography, shadows, contentWidth } from '../../theme/colors';
+import { colors, radius, spacing, size, contentWidth, fontSize, lineHeight, typography, shadows } from '../../theme/colors';
 
 export default StyleSheet.create({
   safe: {

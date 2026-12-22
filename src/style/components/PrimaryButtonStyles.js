@@ -1,5 +1,5 @@
 import { StyleSheet } from 'react-native';
-import { colors, radius, spacing, size, fontSize, shadows } from '../../theme/colors';
+import { colors, radius, spacing, size, fontSize } from '../../theme/colors';
 
 export default StyleSheet.create({
   base: {
@@ -9,7 +9,6 @@ export default StyleSheet.create({
     paddingHorizontal: spacing.lg,
     alignItems: 'center',
     justifyContent: 'center',
-    ...shadows.soft,
   },
   compact: {
     minHeight: size.touch,
@@ -18,22 +17,19 @@ export default StyleSheet.create({
   },
   solid: {
     backgroundColor: colors.primary,
-    ...shadows.button,
   },
   outline: {
-    backgroundColor: colors.surface,
-    borderWidth: 1.5,
-    borderColor: colors.border,
+    backgroundColor: colors.mint,
   },
   disabled: { opacity: 0.5 },
-  pressed: { opacity: 0.92, transform: [{ scale: 0.985 }] },
+  pressed: { opacity: 0.85 },
   content: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
   },
   icon: { marginRight: spacing.sm },
-  text: { fontSize: fontSize.base, fontWeight: '700' },
+  text: { fontSize: fontSize.lg, fontWeight: '600' },
   textSolid: { color: colors.white },
-  textOutline: { color: colors.ink },
+  textOutline: { color: colors.primary },
 });

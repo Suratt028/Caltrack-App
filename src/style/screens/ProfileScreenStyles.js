@@ -1,5 +1,5 @@
 import { StyleSheet } from 'react-native';
-import { colors, radius, spacing, size, fontSize, lineHeight, typography, contentWidth } from '../../theme/colors';
+import { colors, radius, spacing, size, contentWidth, fontSize, lineHeight, typography } from '../../theme/colors';
 
 export default StyleSheet.create({
   safe: {
@@ -73,7 +73,7 @@ export default StyleSheet.create({
   nameInput: {
     backgroundColor: colors.surfaceMuted,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: 'transparent',
     borderRadius: radius.input,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.ms,
@@ -102,7 +102,7 @@ export default StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingVertical: spacing.ms,
-    borderBottomWidth: 1,
+    borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: colors.border,
   },
   rowLast: {
@@ -122,7 +122,7 @@ export default StyleSheet.create({
   input: {
     backgroundColor: colors.surfaceMuted,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: 'transparent',
     borderRadius: radius.input,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.ms,
@@ -159,7 +159,7 @@ export default StyleSheet.create({
     alignItems: 'center',
     paddingVertical: spacing.ms,
     minHeight: 56,
-    borderBottomWidth: 1,
+    borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: colors.border,
   },
   optionRowLast: {
@@ -180,18 +180,15 @@ export default StyleSheet.create({
     marginTop: spacing.xxs,
     lineHeight: lineHeight.xs,
   },
+  // iOS lists mark the chosen row with a plain checkmark.
   radio: {
     width: 24,
     height: 24,
-    borderRadius: radius.pill,
-    borderWidth: 2,
-    borderColor: colors.border,
     alignItems: 'center',
     justifyContent: 'center',
   },
   radioActive: {
-    borderColor: colors.primary,
-    backgroundColor: colors.primary,
+    opacity: 1,
   },
   // ----- Goal card -----
   goalSummary: {
@@ -313,8 +310,6 @@ export default StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: radius.md,
-    borderWidth: 1.5,
-    borderColor: colors.border,
     backgroundColor: colors.surface,
     marginBottom: spacing.sm,
   },

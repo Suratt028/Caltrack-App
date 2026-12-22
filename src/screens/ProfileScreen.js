@@ -293,7 +293,7 @@ export default function ProfileScreen() {
                 <Text style={styles.optionSub}>{activity.label}</Text>
               </View>
               <View style={[styles.radio, active && styles.radioActive]}>
-                {active && <Ionicons name="checkmark" size={15} color={colors.white} />}
+                {active && <Ionicons name="checkmark" size={22} color={colors.primary} />}
               </View>
             </Pressable>
           );
@@ -361,7 +361,7 @@ export default function ProfileScreen() {
                 <Text style={styles.optionSub}>{intensity.sublabel}</Text>
               </View>
               <View style={[styles.radio, active && styles.radioActive]}>
-                {active && <Ionicons name="checkmark" size={15} color={colors.white} />}
+                {active && <Ionicons name="checkmark" size={22} color={colors.primary} />}
               </View>
             </Pressable>
           );
@@ -402,7 +402,7 @@ export default function ProfileScreen() {
                 </Text>
               </View>
               <View style={[styles.radio, active && styles.radioActive]}>
-                {active && <Ionicons name="checkmark" size={15} color={colors.white} />}
+                {active && <Ionicons name="checkmark" size={22} color={colors.primary} />}
               </View>
             </Pressable>
           );
@@ -520,8 +520,13 @@ export default function ProfileScreen() {
       {darkModeAvailable && (
         <Card style={styles.cardSpacing}>
           <View style={[styles.row, styles.rowLast]}>
-            <Text style={styles.value}>โหมดมืด</Text>
-            <Switch value={dark} onValueChange={toggleDark} accessibilityLabel="โหมดมืด" />
+            <Text style={styles.label}>โหมดมืด</Text>
+            <Switch
+              value={dark}
+              onValueChange={toggleDark}
+              trackColor={{ false: colors.handle, true: colors.primary }}
+              thumbColor="#FFFFFF"
+              accessibilityLabel="โหมดมืด" />
           </View>
         </Card>
       )}

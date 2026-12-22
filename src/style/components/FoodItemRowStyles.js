@@ -10,8 +10,6 @@ export default StyleSheet.create({
     paddingHorizontal: spacing.md,
     backgroundColor: colors.surface,
     borderRadius: radius.sm,
-    borderWidth: 1,
-    borderColor: colors.border,
     marginBottom: spacing.sm,
     ...shadows.soft,
   },

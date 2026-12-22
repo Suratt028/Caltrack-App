@@ -276,7 +276,7 @@ export default function AuthScreen() {
                   <Text style={styles.fieldLabel}>{isForgot ? 'รหัสผ่านใหม่' : 'รหัสผ่าน'}</Text>
                   <View>
                   <TextInput
-                    style={[styles.input, { paddingRight: 52 }, !!passwordError && styles.inputError]}
+                    style={[styles.input, styles.inputWithButton, !!passwordError && styles.inputError]}
                     value={password}
                     onChangeText={(text) => {
                       setPassword(text);
@@ -296,15 +296,7 @@ export default function AuthScreen() {
                     onPress={() => setShowPassword((shown) => !shown)}
                     accessibilityRole="button"
                     accessibilityLabel={showPassword ? 'ซ่อนรหัสผ่าน' : 'แสดงรหัสผ่าน'}
-                    style={{
-                      position: 'absolute',
-                      top: 0,
-                      bottom: 0,
-                      right: 4,
-                      width: 44,
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                    }}
+                    style={styles.showPassword}
                   >
                     <Ionicons name={showPassword ? 'eye-off-outline' : 'eye-outline'} size={20} color={colors.inkMuted} />
                   </Pressable>
@@ -458,29 +450,13 @@ export default function AuthScreen() {
       {!!toast && (
         <View
           pointerEvents="none"
-          style={{
-            position: 'absolute',
-            left: 20,
-            right: 20,
-            bottom: 48,
-            alignItems: 'center',
-            zIndex: 10,
-          }}
+          style={styles.toastWrap}
         >
           <View
-            style={{
-              flexDirection: 'row',
-              alignItems: 'center',
-              backgroundColor: colors.ink,
-              borderRadius: 999,
-              paddingHorizontal: 18,
-              paddingVertical: 12,
-              elevation: 6,
-              boxShadow: '0px 6px 14px rgba(0, 0, 0, 0.2)',
-            }}
+            style={styles.toast}
           >
             <Ionicons name="construct-outline" size={16} color={colors.white} />
-            <Text style={{ color: colors.white, fontSize: 14, fontWeight: '600', marginLeft: 8 }}>
+            <Text style={styles.toastText}>
               {toast}
             </Text>
           </View>

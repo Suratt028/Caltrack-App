@@ -1,5 +1,5 @@
 import { StyleSheet } from 'react-native';
-import { colors, radius, spacing, size, fontSize, lineHeight, typography, contentWidth } from '../../theme/colors';
+import { colors, radius, spacing, size, contentWidth, fontSize, lineHeight, typography } from '../../theme/colors';
 
 export default StyleSheet.create({
   safe: {
@@ -117,7 +117,7 @@ export default StyleSheet.create({
     alignItems: 'center',
     backgroundColor: colors.surface,
     borderWidth: 1.5,
-    borderColor: colors.border,
+    borderColor: 'transparent',
     borderRadius: radius.md,
     padding: spacing.md,
     marginBottom: spacing.ms,
@@ -147,16 +147,12 @@ export default StyleSheet.create({
   radio: {
     width: 24,
     height: 24,
-    borderRadius: radius.pill,
-    borderWidth: 2,
-    borderColor: colors.border,
     marginLeft: spacing.ms,
     alignItems: 'center',
     justifyContent: 'center',
   },
   radioSelected: {
-    borderColor: colors.primary,
-    backgroundColor: colors.primary,
+    opacity: 1,
   },
   footer: {
     width: '100%',

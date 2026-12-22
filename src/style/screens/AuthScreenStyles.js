@@ -154,6 +154,11 @@ export default StyleSheet.create({
     marginLeft: spacing.xs,
   },
   // Pressable around a text link, so the tap area is full height.
+  inputWithButton: { paddingRight: spacing.xxl },
+  showPassword: { position: 'absolute', top: 0, bottom: 0, right: spacing.xs, width: size.touch, alignItems: 'center', justifyContent: 'center' },
+  toastWrap: { position: 'absolute', left: spacing.ml, right: spacing.ml, bottom: 48, alignItems: 'center', zIndex: 10 },
+  toast: { flexDirection: 'row', alignItems: 'center', backgroundColor: colors.ink, borderRadius: radius.pill, paddingHorizontal: spacing.md, paddingVertical: spacing.ms, ...shadows.popover },
+  toastText: { color: colors.white, fontSize: fontSize.md, fontWeight: '600', marginLeft: spacing.sm },
   inlineLink: {
     minHeight: size.touch,
     justifyContent: 'center',

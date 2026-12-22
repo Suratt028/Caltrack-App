@@ -67,7 +67,7 @@ function OptionRow({ label, sublabel, selected, onPress }) {
         {!!sublabel && <Text style={styles.optionSub}>{sublabel}</Text>}
       </View>
       <View style={[styles.radio, selected && styles.radioSelected]}>
-        {selected && <Ionicons name="checkmark" size={15} color={colors.white} />}
+        {selected && <Ionicons name="checkmark" size={22} color={colors.primary} />}
       </View>
     </Pressable>
   );

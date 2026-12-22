@@ -1,7 +1,29 @@
 import { StyleSheet } from 'react-native';
-import { spacing, fontSize, lineHeight } from '../theme/colors';
+import { colors, radius, spacing, fontSize, lineHeight, shadows } from '../theme/colors';
 
 export default StyleSheet.create({
+  tabBar: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.border,
+    backgroundColor: colors.surface,
+    paddingTop: spacing.sm,
+    boxShadow: 'none',
+    elevation: 0,
+  },
   // The default label box cuts off Thai tone marks under the icon.
-  tabLabel: { fontSize: fontSize.micro, lineHeight: lineHeight.micro, fontWeight: '700', marginTop: spacing.xxs },
+  tabLabel: { fontSize: fontSize.micro, lineHeight: lineHeight.micro, fontWeight: '600', marginTop: spacing.xxs },
+  tabIcon: { width: 56, height: 28, flexShrink: 0, alignItems: 'center', justifyContent: 'center' },
+  scanButton: {
+    width: 54,
+    height: 54,
+    flexShrink: 0,
+    borderRadius: radius.pill,
+    backgroundColor: colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: -spacing.ml,
+    borderWidth: 4,
+    borderColor: colors.surface,
+    ...shadows.button,
+  },
 });

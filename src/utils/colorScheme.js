@@ -3,8 +3,8 @@
 import { useCallback, useState } from 'react';
 import { Platform } from 'react-native';
 
-// Off until src/theme/colors.js and src/global.css have dark values.
-export const DARK_MODE_READY = false;
+// Dark values live in src/global.css; set to false to hide the switch.
+export const DARK_MODE_READY = true;
 
 export const darkModeAvailable = DARK_MODE_READY && Platform.OS === 'web' && typeof document !== 'undefined';
 

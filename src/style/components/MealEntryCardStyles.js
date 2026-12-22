@@ -7,8 +7,6 @@ export default StyleSheet.create({
     alignItems: 'center',
     backgroundColor: colors.surface,
     borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: colors.border,
     padding: spacing.ms,
     marginBottom: spacing.sm,
     ...shadows.soft,

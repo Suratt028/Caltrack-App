@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { View, ScrollView, Pressable, Platform } from 'react-native';
 import { Text } from '../components/AppText';
+import PressableScale from '../components/PressableScale';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../theme/colors';
@@ -329,14 +330,14 @@ export default function HomeScreen({ navigation }) {
                     <Text style={styles.mealGroupKcal}>{formatNumber(groupKcal)} kcal</Text>
                   ) : null}
                   {isToday && group.key !== 'other' ? (
-                    <Pressable
+                    <PressableScale
                       onPress={() => navigation.navigate('Log', { meal: group.key, requestedAt: Date.now() })}
                       accessibilityRole="button"
                       accessibilityLabel={`เพิ่มอาหาร${group.label}`}
                       style={({ pressed }) => [styles.mealAddBtn, pressed && styles.leafBtnPressed]}
                     >
                       <Ionicons name="add" size={20} color={colors.primary} />
-                    </Pressable>
+                    </PressableScale>
                   ) : null}
                 </View>
                 {group.entries.map((entry) => (

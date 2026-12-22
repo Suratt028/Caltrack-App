@@ -19,7 +19,11 @@ function loadModule(file, modules = {}) {
   return mod.exports;
 }
 
-const theme = loadModule('src/theme/colors.js');
+const native = { Platform: { OS: 'ios' } };
+const theme = loadModule('src/theme/colors.js', { 'react-native': native });
+const webTheme = loadModule('src/theme/colors.js', { 'react-native': { Platform: { OS: 'web' } } });
+const darkBlock = read('src/global.css').match(/\[data-theme='dark'\] \{([^}]*)\}/)[1];
+const dark = Object.fromEntries([...darkBlock.matchAll(/--ct-([\w-]+): ([^;]+);/g)].map((m) => [m[1], m[2]]));
 const { colors, fontSize, lineHeight, size } = theme;
 
 const styleFiles = fs
@@ -51,10 +55,16 @@ test('text colours reach WCAG AA (4.5:1) on the backgrounds they sit on', () => 
     ['chiliDark', 'surface'],
     ['danger', 'dangerSoft'],
     ['white', 'primary'],
+    ['white', 'primaryDark'],
+    ['white', 'ink'],
+    ['ink', 'thumb'],
+    ['onDark', 'sidebar'],
   ];
-  for (const [fg, bg] of pairs) {
-    const ratio = contrast(colors[fg], colors[bg]);
-    assert.ok(ratio >= 4.5, `${fg} on ${bg} is ${ratio.toFixed(2)}:1`);
+  for (const [mode, palette] of [['light', colors], ['dark', dark]]) {
+    for (const [fg, bg] of pairs) {
+      const ratio = contrast(palette[fg], palette[bg]);
+      assert.ok(ratio >= 4.5, `${mode}: ${fg} on ${bg} is ${ratio.toFixed(2)}:1`);
+    }
   }
 });
 
@@ -77,7 +87,7 @@ test('control sizes stay at 44px or more', () => {
 });
 
 test('style files take colours, font sizes, line heights and shadows from the theme', () => {
-  const rawValue = /#[0-9a-f]{3,8}\b|rgba?\(|\b(?:fontSize|lineHeight|borderRadius): \d|\b(?:padding|margin)\w*: -?[1-9]|\bgap: \d|boxShadow:|absoluteFillObject,/i;
+  const rawValue = /#[0-9a-f]{3,8}\b|rgba?\(|\b(?:fontSize|lineHeight|borderRadius): \d|\b(?:padding|margin)\w*: -?[1-9]|\bgap: \d|boxShadow: '\d|absoluteFillObject,/i;
   for (const file of styleFiles) {
     read(file)
       .split('\n')
@@ -87,7 +97,7 @@ test('style files take colours, font sizes, line heights and shadows from the th
 
 test('every style file loads and every token it names exists', () => {
   const absoluteFill = { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 };
-  const reactNative = { StyleSheet: { create: (styles) => styles, absoluteFill } };
+  const reactNative = { StyleSheet: { create: (styles) => styles, absoluteFill, hairlineWidth: 1 } };
   for (const file of styleFiles) {
     const styles = loadModule(file, { 'react-native': reactNative, colors: theme }).default;
     for (const [name, style] of Object.entries(styles)) {
@@ -98,11 +108,15 @@ test('every style file loads and every token it names exists', () => {
   }
 });
 
-test('global.css repeats the theme colours exactly', () => {
-  const css = read('src/global.css');
-  const rootBlock = css.match(/:root \{([^}]*)\}/)[1];
-  const variable = (name) => rootBlock.match(new RegExp(`--${name}: (#[0-9a-f]{6});`, 'i'))[1].toUpperCase();
-  assert.equal(variable('brand'), colors.primary);
-  assert.equal(variable('surface'), colors.bg);
-  assert.equal(variable('text'), colors.ink);
+test('web colours are CSS variables and every one has a dark value', () => {
+  const variables = [...Object.values(webTheme.colors), ...Object.values(webTheme.bmiZones).flatMap((zone) => [zone.soft, zone.ink])];
+  const names = variables.map((value) => value.match(/^var\(--ct-([\w-]+), .+\)$/)[1]);
+  assert.deepEqual(names.sort(), Object.keys(dark).sort());
+});
+
+test('BMI zone text is readable on cards and on its own tint in both themes', () => {
+  for (const [key, zone] of Object.entries(theme.bmiZones)) {
+    for (const bg of [zone.soft, colors.surface]) assert.ok(contrast(zone.ink, bg) >= 4.5, `light ${key}`);
+    for (const bg of [dark[`bmi-${key}-soft`], dark.surface]) assert.ok(contrast(dark[`bmi-${key}-ink`], bg) >= 4.5, `dark ${key}`);
+  }
 });
