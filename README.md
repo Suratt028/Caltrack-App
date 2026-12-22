@@ -12,20 +12,25 @@
 - ถ่ายรูปหรือเลือกรูปอาหารจากคลังภาพ แล้วให้ Gemini Vision ประเมินโภชนาการ
 - จับคู่ผลจาก AI กับฐานข้อมูลอาหารเพื่อใช้ค่าต่อ 100 กรัมที่ละเอียดขึ้น
 - ดูสรุปแคลอรี่ 7 วัน แนวโน้มน้ำหนัก และ BMI
-- เก็บข้อมูลในเครื่องด้วย AsyncStorage และ sync profile/logs ไปยัง backend สำหรับบัญชี remote
+- เลือกอาหารตามสารอาหารเด่น (โปรตีน คาร์โบไฮเดรต หรือไขมัน)
+- ทดลองสแกนก่อนสมัคร และรีเซ็ตรหัสผ่านด้วยรหัส 6 หลักทางอีเมล
+- แจ้งเตือนบนมือถือเมื่อยังไม่ได้บันทึกอาหาร และก่อนประกาศจากแอดมินเริ่ม
+- หน้า Admin สำหรับผู้ใช้ อาหาร รายงาน ประกาศ ตั๋วแจ้งปัญหา และการตั้งค่าสแกน
+- โหลดและ sync โปรไฟล์ บันทึกอาหาร และน้ำหนักกับ backend ผ่าน TanStack Query โดยเก็บข้อมูลล่าสุดไว้ใน AsyncStorage เพื่อเปิดดูตอนออฟไลน์
 
 ## เทคโนโลยี
 
-- **Mobile:** React Native 0.86, Expo 57, React Navigation
+- **Mobile:** React Native 0.88, Expo 58, React 19, React Navigation, TanStack Query
 - **Backend:** Node.js, Express, Mongoose
 - **Database:** MongoDB / MongoDB Atlas
 - **AI:** Gemini Vision ผ่าน backend
-- **Storage ฝั่ง mobile:** AsyncStorage
+- **Storage ฝั่ง mobile:** AsyncStorage (ข้อมูลและ cache) และ SecureStore (token)
+- **Rate limit:** Redis (ไม่บังคับ) หรือหน่วยความจำของ process
 - **Charts:** วาดด้วย `react-native-svg` โดยไม่ใช้ chart library เพิ่มเติม
 
 ## ความต้องการของระบบ
 
-- Node.js 18 ขึ้นไป
+- Node.js 22.13 ขึ้นไป หรือ 24.3 ขึ้นไป (CI ใช้ Node 24)
 - npm
 - MongoDB หรือ MongoDB Atlas หากต้องการใช้ backend และข้อมูล remote
 - Expo Go สำหรับทดสอบบนมือถือ หรือ Android Studio สำหรับ emulator/native build
@@ -75,6 +80,8 @@ REPORT_TIMEZONE="Asia/Bangkok"
 | `GEMINI_API_KEY` | API key ของ Google Gemini ที่ควรเก็บไว้ฝั่ง server เท่านั้น |
 | `GEMINI_SCAN_MODELS` | ลำดับโมเดล Gemini สำหรับสแกนภาพ คั่นด้วย comma; ค่าเริ่มต้นคือ `gemini-3.6-flash,gemini-3.5-flash-lite` ระบบ retry แบบ backoff ก่อนสลับไปโมเดลถัดไป |
 | `GUEST_TRIAL_SCANS_PER_DAY` | จำนวนครั้งที่ผู้ที่ยังไม่สมัครทดลองสแกนได้ต่อ IP ต่อวัน (นับทุกครั้งรวมที่ล้มเหลว) ค่าเริ่มต้น `3`; ตั้ง `0` เพื่อปิด |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM` | ส่งอีเมลรหัสรีเซ็ตรหัสผ่าน ถ้าไม่ตั้ง `SMTP_HOST` ตอนพัฒนา รหัสจะแสดงใน console ส่วน production จะส่งไม่ได้ |
+| `USDA_API_KEY` | ใช้เฉพาะสคริปต์ `scripts/fetch-usda.js` ตอนดึงข้อมูลอาหาร |
 | `ADMIN_EMAIL` | อีเมลสำหรับเข้าสู่ระบบ Admin Web |
 | `ADMIN_PASSWORD` | รหัสผ่านสำหรับเข้าสู่ระบบ Admin Web ควรเก็บใน backend เท่านั้น |
 | `ADMIN_DISPLAY_NAME` | ชื่อแสดงของ Admin ค่าเริ่มต้นคือ `CalTrack Administrator` |
@@ -150,34 +157,41 @@ CalTrackApp/
 ├── app.json                       # Expo metadata, icon และ permissions
 ├── package.json                   # dependencies และ scripts
 ├── server.js                      # Express server, models และ API routes
-├── server/                        # pure helpers: nutritionMath, Gemini fallback/error mapping
+├── server/                        # helper: โภชนาการ จับคู่อาหาร Gemini โควตา rate limit อีเมล และประกาศ
 ├── seed-foods.js                  # นำเข้า thaiFoods_full.json ลง collection foods
-├── thaiFoods_full.json            # dataset อาหารไทยฉบับเต็ม
+├── thaiFoods_full.json            # dataset ต้นทาง (ค่าเริ่มต้นของ seed-foods.js)
+├── thaiFoods_*.json               # ผลจากแต่ละขั้น: clean, proposed, merged, final
+├── data/                          # ข้อมูล INMU, USDA และคำแปลชื่ออาหาร
+├── scripts/                       # ดึง clean รวม และเทียบข้อมูลอาหาร, วัดความแม่นยำการสแกน
+├── reports/                       # รายงานจากสคริปต์ข้อมูลอาหาร
+├── web/                           # แดชบอร์ด Vite แยก (กำลังจะรวมเข้า Expo Web)
 ├── src/
 │   ├── config.js                  # API URL ที่แอปใช้เรียก backend
 │   ├── global.css                 # CSS ระดับหน้าเว็บ (Expo Web เท่านั้น)
 │   ├── context/AppContext.js      # state กลาง, token ผู้ใช้ และ AsyncStorage persistence
 │   ├── components/                # UI components รวมถึงหน้าทบทวนผลสแกนอาหาร
 │   ├── components/admin/          # หน้าย่อยของ Admin (AI Scan, Reports, Settings, Support)
-│   ├── navigation/RootNavigator.js# bottom tab navigation
+│   ├── data/                      # TanStack Query: cache และ sync ข้อมูลผู้ใช้
+│   ├── navigation/RootNavigator.js # bottom tab navigation
 │   ├── screens/                   # Auth, onboarding, dashboard, log, scan, trends, profile
 │   ├── screens/Admin/AdminScreen.js # Admin dashboard สำหรับผู้ดูแลระบบ
 │   ├── services/                  # API, AI vision, food และ nutrition services
 │   ├── style/                     # styles ของ app, screens และ components
 │   ├── theme/colors.js            # design tokens ด้านสี
 │   └── utils/                     # สูตร BMR/TDEE และ helper ยืนยันการกระทำ
-├── tests/                         # unit tests สำหรับ nutrition math และ Gemini helpers
-└── docs/CalTrack_Chapter1-4.md    # เอกสารประกอบโครงงาน
+├── tests/                         # unit tests และ API tests (MongoDB ในหน่วยความจำ)
+└── docs/                          # เอกสารโครงงาน และ PIPELINE.md แผนรวมแอปกับเว็บ
 ```
 
 ## Flow ของแอป
 
-1. `App.js` โหลด `AppProvider` และ state จาก AsyncStorage
+1. `App.js` โหลดฟอนต์ session และ cache ล่าสุดจาก AsyncStorage
 2. หากยังไม่มี user จะแสดง `AuthScreen`
 3. หาก login แล้วแต่ยังไม่มี profile จะแสดง `OnboardingScreen`
 4. เมื่อ onboarding เสร็จ จะเข้าสู่ `RootNavigator`
 5. Bottom tabs ประกอบด้วย `Home`, `Log`, `Scan`, `Trends` และ `Profile`
-6. ผู้ใช้ remote จะ sync profile และ food logs ไปยัง backend แต่ข้อมูล local ยังถูกเก็บไว้ในเครื่องเสมอ
+6. โปรไฟล์ บันทึกอาหาร และน้ำหนัก sync กับ backend และเก็บสำเนาล่าสุดไว้ในเครื่อง
+7. บัญชีที่เป็น admin หรือ path `/admin` บนเว็บ จะเปิด `AdminScreen`
 
 สูตร BMR ใช้ Mifflin-St Jeor สำหรับผู้ใหญ่ ส่วน TDEE ของโปรไฟล์ใหม่ประเมินจากกิจกรรมจากงาน (`1.2`, `1.3`, `1.45`, `1.6`, `1.75`) บวกพลังงานกิจกรรมออกกำลังกายโดยประมาณตามวัน เวลา และความหนัก(ความชอบในการออกกำลังกาย) (MET 4 สำหรับปานกลาง, MET 7 สำหรับหนัก) โปรไฟล์เก่าที่ไม่มีข้อมูลแยกยังใช้ activity factor เดิมจนกว่าจะตั้งค่ากิจกรรมจากงานในหน้าโปรไฟล์
 
@@ -196,10 +210,19 @@ GET    /api/health
 GET    /api/diagnostics
 POST   /api/auth/register
 POST   /api/auth/login
+POST   /api/auth/forgot-password
+POST   /api/auth/reset-password
+POST   /api/auth/oauth/:provider
+GET    /api/auth/apple/start
+POST   /api/auth/apple/callback
+POST   /api/auth/apple/exchange
 POST   /api/admin/login
 GET    /api/foods/search?q=<query>&limit=<number>
+GET    /api/foods/focus
 GET    /api/foods/:foodId
 POST   /api/nutrition/calculate
+POST   /api/ai/scan/trial          # จำกัดครั้งต่อ IP ต่อวัน
+GET    /api/announcements
 
 # ต้องใช้ user token (และ :userId ต้องเป็นของเจ้าของ token, แอดมินเข้าถึงได้ทุกคน)
 GET    /api/profiles/:userId
@@ -236,6 +259,10 @@ GET    /api/admin/ai-scan-config
 PUT    /api/admin/ai-scan-config
 GET    /api/admin/system-settings
 PUT    /api/admin/system-settings
+GET    /api/admin/announcements
+POST   /api/admin/announcements
+PUT    /api/admin/announcements/:id
+DELETE /api/admin/announcements/:id
 PATCH  /api/tickets/:id
 DELETE /api/tickets/:id
 GET/POST /api/seed-demo
@@ -272,6 +299,8 @@ node seed-foods.js
 node seed-foods.js --replace --yes
 ```
 
+ใช้ไฟล์อื่นได้ด้วย `--file` เช่น `node seed-foods.js --file thaiFoods_final.json` และเขียนลง collection อื่นด้วย `--collection`
+
 ## การทดสอบและตรวจสอบ
 
 ```bash
@@ -289,14 +318,18 @@ npx expo export --platform android
 - ตั้ง `AUTH_SECRET` เป็นค่าสุ่มยาวอย่างน้อย 32 ตัวอักษรก่อนเปิดใช้งานจริง ค่านี้ใช้เซ็น token การล็อกอิน ถ้าเปลี่ยนค่า ผู้ใช้ทุกคนต้องล็อกอินใหม่ (รหัสผ่านเก็บด้วย scrypt แบบมี salt จึงไม่ขึ้นกับค่านี้ ยกเว้นบัญชีเก่าที่ยังไม่เคยล็อกอินหลังอัปเกรด)
 - การสมัคร/เข้าสู่ระบบต้องใช้ MongoDB ที่เชื่อมต่อได้ หาก backend หรือฐานข้อมูลไม่พร้อม ระบบจะแจ้งข้อผิดพลาดและจะไม่สร้างบัญชี local แทน
 - route ข้อมูลผู้ใช้ตรวจ user token และอนุญาตเฉพาะเจ้าของ `userId` (หรือแอดมิน); seed demo ใช้ได้เฉพาะแอดมิน
-- rate limit ของการล็อกอิน/สมัครเก็บในหน่วยความจำของ server process เดียว ถ้ารันหลาย instance ต้องย้ายไปเก็บร่วมกัน (เช่น Redis)
+- ถ้ารันหลาย instance ให้ตั้ง `REDIS_URL` เพื่อนับ rate limit ร่วมกัน หากไม่ตั้งหรือ Redis ล่ม แต่ละ process จะนับแยกในหน่วยความจำ
 - CORS เปิดกว้างด้วยค่าเริ่มต้นของ `cors()` ควรจำกัด origin ก่อน deploy จริง
-- `/api/diagnostics` เปิดสาธารณะ บอกเพียงว่าตั้ง Gemini key แล้วหรือยัง
+- `/api/diagnostics` เปิดสาธารณะ บอกว่าตั้ง Gemini key แล้วหรือยัง และสถานะที่เก็บ rate limit
 - Admin Web ต้องตั้งค่า `ADMIN_EMAIL` และ `ADMIN_PASSWORD` ใน backend และควรใช้ HTTPS เมื่อ deploy จริง
 - Admin token มีอายุ 8 ชั่วโมง และห้ามนำค่า credential ไปใส่ใน `EXPO_PUBLIC_*`
 - ผลวิเคราะห์จากภาพเป็นค่าประมาณ ไม่ใช่ผลตรวจทางห้องปฏิบัติการ
 - หาก Gemini ใช้งานไม่ได้ หน้าสแกนจะแจ้ง error และให้ผู้ใช้ค้นหาอาหารจากฐานข้อมูลแทน ไม่มีการแสดงค่าตัวอย่าง
-- backend รับ JSON body สูงสุด 10 MB (รูปสแกนส่งเป็น base64 ใน JSON)
+- backend รับ JSON body สูงสุด 1 MB ยกเว้นสแกน 10 MB และทดลองสแกน 2 MB (รูปส่งเป็น base64 ใน JSON)
+
+## แผนรวมโปรเจกต์
+
+ลำดับงาน ขอบเขตไฟล์ของแต่ละส่วน และเงื่อนไขก่อนรวม ดูที่ [docs/PIPELINE.md](docs/PIPELINE.md)
 
 ## License
 
