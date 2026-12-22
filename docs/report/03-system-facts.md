@@ -1,0 +1,351 @@
+# ข้อเท็จจริงของระบบจากโค้ด
+
+ตรวจที่ commit `7fa4b56` แผนภาพเป็น Mermaid ส่งออกเป็นภาพได้ก่อนใส่ในเล่ม
+
+## 1. สถาปัตยกรรม
+
+```mermaid
+flowchart LR
+  subgraph Client["แอป Expo (Android / iOS / เว็บ)"]
+    UI["หน้าจอและ components"] --> Q["TanStack Query + AppContext"]
+    Q --> S["services"]
+    Q --- L[("AsyncStorage / SecureStore")]
+  end
+  S -->|"HTTP + Bearer token"| API["Node.js + Express"]
+  API -->|Mongoose| DB[("MongoDB")]
+  API --> G["Gemini API"]
+  API -.->|"ไม่บังคับ"| R[("Redis: rate limit")]
+  API -.-> M["SMTP: รหัสรีเซ็ต"]
+```
+
+| ชั้น | หน้าที่ | ไฟล์ |
+| --- | --- | --- |
+| หน้าจอ | แสดงผลและรับข้อมูล | `src/screens/`, `src/components/` |
+| สถานะ | session และข้อมูลผู้ใช้ | `src/context/AppContext.js`, `src/data/` |
+| บริการในแอป | เรียก API ย่อรูป และตั้งแจ้งเตือน | `src/services/` |
+| เซิร์ฟเวอร์ | สิทธิ์ ตรวจข้อมูล จับคู่อาหาร และเรียก AI | `server.js`, `server/` |
+| ฐานข้อมูล | เก็บข้อมูลถาวร | MongoDB |
+
+- เวอร์ชันหลัก: Expo 58, React Native 0.88.1, React 19.3, Express 4.22, Mongoose 9.8 (`package.json`)
+- โฟลเดอร์ `web/` เป็นแดชบอร์ด Vite แยก กำลังรวมเข้า Expo `[รอ: pages]`
+- API key ของ Gemini อยู่ฝั่งเซิร์ฟเวอร์เท่านั้น
+
+## 2. ฐานข้อมูล
+
+มี 14 คอลเลกชัน MongoDB ไม่ได้บังคับ foreign key เส้นในแผนภาพคือความสัมพันธ์ที่โค้ดใช้ผ่าน `userId`, `logId` และ `scanId`
+
+```mermaid
+erDiagram
+  users ||--o| profiles : "userId"
+  users ||--o{ logs : "userId"
+  users ||--o{ weightLogs : "userId"
+  users ||--o{ scanLogs : "userId"
+  users ||--o{ scanImages : "userId"
+  users ||--o{ tickets : "userId"
+  users ||--o| passwordResets : "userId"
+  users ||--o{ oauthTickets : "userId"
+  users ||--o{ scanQuotas : "_id = userId:วันที่"
+  logs ||--o| user_foods : "logId"
+  scanImages |o--o| scanLogs : "scanId"
+  foods }o..o{ logs : "foodId ใน entry"
+
+  users {
+    ObjectId _id PK
+    String email UK
+    String password "scrypt"
+    String googleId UK
+    String appleId UK
+    String displayName
+    String role "user / admin"
+    Date createdAt
+  }
+  profiles {
+    String userId UK
+    String name
+    String gender
+    Number age
+    Number heightCm
+    Number weightKg
+    String activityLevel
+    String workActivityLevel
+    Number exerciseDaysPerWeek
+    Number exerciseMinutes
+    String exerciseIntensity
+    String goal
+    Number targetWeightKg
+    Number kcalGoal
+    Number proteinGoal
+    Number carbsGoal
+    Number fatGoal
+    Date updatedAt
+  }
+  logs {
+    ObjectId _id PK
+    String userId
+    String clientId "กันบันทึกซ้ำ"
+    String dateKey "YYYY-MM-DD"
+    Object entry
+    Date createdAt
+  }
+  user_foods {
+    String userId
+    ObjectId logId
+    String dateKey
+    String foodName
+    Number kcal
+    Number protein
+    Number carbs
+    Number fat
+    Number fiber
+    Number sugar
+    Number sodium
+    String source
+    Object entry
+  }
+  weightLogs {
+    String userId
+    String dateKey "ไม่ซ้ำต่อผู้ใช้ต่อวัน"
+    Number weightKg
+    Date updatedAt
+  }
+  foods {
+    String foodId UK
+    String nameTh
+    String nameEn
+    Number kcal "ต่อ 100 กรัม"
+    Number protein_g
+    Number fat_g
+    Number carbAvailable_g
+  }
+  scanLogs {
+    String userId
+    Boolean guest
+    String scanId
+    String model
+    String status
+    Array items
+    Number topConfidence
+    Number latencyMs
+    Number tokens
+    Date createdAt
+  }
+  scanImages {
+    ObjectId _id PK
+    String userId
+    String imageBase64
+    String mimeType
+    Date createdAt
+  }
+  tickets {
+    String ticketId UK
+    String userId
+    String userEmail
+    String topic
+    String detail
+    String status
+  }
+  passwordResets {
+    String userId UK
+    String codeHash
+    Number attempts
+    Date expiresAt "ลบอัตโนมัติ"
+  }
+  oauthTickets {
+    String tokenHash UK
+    String userId
+    Date expiresAt "ลบอัตโนมัติ"
+  }
+  scanQuotas {
+    String _id PK
+    Number count
+    Date expiresAt "ลบอัตโนมัติ"
+  }
+  appSettings {
+    String key UK
+    Object value
+    String updatedBy
+  }
+  announcements {
+    String kind
+    String title
+    String message
+    Date startsAt
+    Date endsAt
+    Date notifyFrom
+    Boolean active
+  }
+```
+
+- ชื่อจริงของ `user_foods` คือ `user.foods` เป็นสำเนาของ `logs` สำหรับรายงานแอดมิน
+- `foods` ใช้ schema แบบยืดหยุ่น แผนภาพแสดงเฉพาะฟิลด์หลัก รายการเต็มอยู่ที่ `server.js:413`
+- `appSettings` และ `announcements` ไม่ผูกกับผู้ใช้
+- นิยาม: `server.js:209-410` และ `server/scanQuota.js:15`
+
+## 3. Use case
+
+```mermaid
+flowchart LR
+  G(["ผู้เยี่ยมชม"])
+  U(["ผู้ใช้"])
+  A(["แอดมิน"])
+  AI(["Gemini API"])
+  G --> UC1("สมัคร / เข้าสู่ระบบ / ลืมรหัสผ่าน")
+  G --> UC2("ทดลองสแกน")
+  U --> UC3("ตั้งข้อมูลร่างกายและเป้าหมาย")
+  U --> UC4("ค้นหาและบันทึกอาหาร")
+  U --> UC5("สแกน ตรวจแก้ และบันทึก")
+  U --> UC6("ดูสรุปและแนวโน้ม")
+  U --> UC7("บันทึกน้ำหนัก / ดู BMI")
+  U --> UC8("แจ้งปัญหา")
+  U --> UC9("ล้างข้อมูลของตนเอง")
+  A --> UC10("จัดการผู้ใช้และอาหาร")
+  A --> UC11("ตั้งค่า AI โควตา และโหมดปิดปรับปรุง")
+  A --> UC12("ดูรายงาน / ส่งออกข้อมูล")
+  A --> UC13("จัดการประกาศและตั๋วปัญหา")
+  UC2 --- AI
+  UC5 --- AI
+```
+
+| ผู้ใช้งาน | เงื่อนไขสำคัญ |
+| --- | --- |
+| ผู้เยี่ยมชม | ทดลองสแกนได้ 3 ครั้งต่อ IP ต่อวันตามค่าเริ่มต้น ไม่เก็บรูป |
+| ผู้ใช้ | เข้าถึงได้เฉพาะข้อมูลของตน (`requireSelf`) |
+| แอดมิน | ใช้ token แยก อายุ 8 ชั่วโมง ลบหรือลดสิทธิ์ตัวเองและแอดมินคนสุดท้ายไม่ได้ |
+
+การเข้าสู่ระบบด้วย Google/Apple ยังไม่ใช่ use case ที่ใช้ได้ ปุ่มในแอปแจ้งว่ากำลังพัฒนา (`src/screens/AuthScreen.js:107`)
+
+## 4. ลำดับการทำงานหลัก
+
+### 4.1 เปิดแอป
+
+```mermaid
+flowchart TD
+  S["เปิดแอป"] --> T{"มี session?"}
+  T -->|ไม่มี| A["หน้าเข้าสู่ระบบ"]
+  T -->|มี| R{"เป็นแอดมิน?"}
+  A --> R
+  R -->|ใช่| AD["หน้าแอดมิน"]
+  R -->|ไม่| P{"โปรไฟล์ครบ?"}
+  P -->|ไม่| O["กรอกข้อมูล 4 ขั้น"] --> H["หน้าหลัก"]
+  P -->|ครบ| H
+```
+
+### 4.2 สแกนอาหาร
+
+```mermaid
+sequenceDiagram
+  actor U as ผู้ใช้
+  participant App as แอป
+  participant API as Express
+  participant AI as Gemini
+  participant DB as MongoDB
+  U->>App: ถ่ายหรือเลือกรูป
+  App->>App: ย่อเหลือด้านยาว 1024 px, JPEG 0.7
+  App->>API: POST /api/ai/scan + token
+  API->>DB: จองโควตารายวัน (ถ้าตั้งไว้)
+  opt ผู้ใช้ยินยอม
+    API->>DB: เก็บรูปใน scanImages
+  end
+  API->>AI: รูป + prompt + JSON schema
+  alt เรียกไม่สำเร็จแบบลองใหม่ได้
+    API->>AI: ลองซ้ำ 1 ครั้ง แล้วสลับโมเดลสำรอง
+  end
+  AI-->>API: ชื่ออาหาร น้ำหนัก สารอาหาร confidence
+  API->>DB: หาอาหารที่ตรงกัน สูงสุด 5 รายการต่อชนิด
+  API->>DB: บันทึก scanLogs
+  API-->>App: ผลพร้อมรายการที่จับคู่
+  U->>App: ตรวจ แก้ไข และยืนยัน
+  App->>API: POST /api/logs/:userId
+  API->>DB: บันทึก logs และ user.foods
+```
+
+- แต่ละครั้งที่เรียก Gemini รอไม่เกิน 25 วินาที (`server.js:142`)
+- ระบบเลือกค่าจากฐานข้อมูลให้อัตโนมัติเมื่อชื่อตรงหรือเป็นชนิดย่อย ข้อมูลครบ และไม่ใช่วัตถุดิบดิบ (`isConfidentMatch`)
+- การสแกนที่ล้มเหลวจะคืนโควตา ส่วนผล "ไม่พบอาหาร" ยังนับโควตา
+
+### 4.3 ค้นหาและบันทึก
+
+1. ผู้ใช้พิมพ์ชื่อ แอปเรียก `GET /api/foods/search`
+2. เซิร์ฟเวอร์รองรับคำสะกดต่างกันและชื่อเรียกทั่วไป แล้วจัดอันดับผล
+3. ผู้ใช้เลือกหน่วยหรือกรัมใน `PortionScreen` ระบบคำนวณ `ค่าต่อ 100 กรัม × กรัม ÷ 100`
+4. แอปส่ง `POST /api/logs/:userId` พร้อม `clientId` ถ้าส่งซ้ำ เซิร์ฟเวอร์คืนรายการเดิม
+5. แอปปรับหน้าจอหลังเซิร์ฟเวอร์ยืนยันแล้วเท่านั้น
+
+### 4.4 ลืมรหัสผ่าน
+
+รหัส 6 หลักส่งทางอีเมล ใช้ได้ 15 นาที กรอกผิดครบ 5 ครั้งรหัสถูกยกเลิก ระบบตอบเหมือนกันไม่ว่าอีเมลนั้นมีบัญชีหรือไม่
+
+## 5. รายการ API
+
+มี 62 route ใน `server.js` สิทธิ์: **เปิด** = ไม่ต้องเข้าสู่ระบบ, **ผู้ใช้** = มี token, **เจ้าของ** = เจ้าของข้อมูลหรือแอดมิน, **แอดมิน** = token แอดมิน
+
+| Method | Path | สิทธิ์ | หน้าที่ |
+| --- | --- | --- | --- |
+| GET | `/health` | เปิด | สถานะเซิร์ฟเวอร์ |
+| GET | `/api/health` | เปิด | สถานะเซิร์ฟเวอร์ |
+| GET | `/api/diagnostics` | เปิด | สถานะการเชื่อมต่อ |
+| GET | `/api/seed-demo` | แอดมิน | สร้างข้อมูลตัวอย่าง |
+| POST | `/api/seed-demo` | แอดมิน | สร้างข้อมูลตัวอย่าง |
+| POST | `/api/auth/register` | เปิด | สมัคร |
+| POST | `/api/auth/login` | เปิด | เข้าสู่ระบบ |
+| POST | `/api/auth/forgot-password` | เปิด | ขอรหัสรีเซ็ต |
+| POST | `/api/auth/reset-password` | เปิด | ตั้งรหัสผ่านใหม่ |
+| POST | `/api/auth/oauth/:provider` | เปิด | ตรวจ token จาก Google/Apple |
+| GET | `/api/auth/apple/start` | เปิด | เริ่มเข้าสู่ระบบ Apple |
+| POST | `/api/auth/apple/callback` | เปิด | รับผลจาก Apple |
+| POST | `/api/auth/apple/exchange` | เปิด | แลกตั๋วเป็น token |
+| GET | `/api/profiles/:userId` | เจ้าของ | อ่านโปรไฟล์ |
+| PUT | `/api/profiles/:userId` | เจ้าของ | บันทึกโปรไฟล์ |
+| DELETE | `/api/profiles/:userId` | เจ้าของ | ลบโปรไฟล์ |
+| GET | `/api/weights/:userId` | เจ้าของ | อ่านน้ำหนัก |
+| PUT | `/api/weights/:userId/:dateKey` | เจ้าของ | บันทึกน้ำหนักรายวัน |
+| DELETE | `/api/users/:userId/data` | เจ้าของ | ล้างข้อมูล |
+| GET | `/api/logs/:userId` | เจ้าของ | อ่านบันทึกอาหาร |
+| POST | `/api/logs/:userId` | เจ้าของ | เพิ่มรายการ |
+| PATCH | `/api/logs/:userId/:logId` | เจ้าของ | แก้รายการ |
+| DELETE | `/api/logs/:userId/:logId` | เจ้าของ | ลบรายการ |
+| GET | `/api/foods/search` | เปิด | ค้นหาอาหาร |
+| GET | `/api/foods/focus` | เปิด | อาหารตามสารอาหารเด่น |
+| GET | `/api/foods/:foodId` | เปิด | รายละเอียดอาหาร |
+| POST | `/api/nutrition/calculate` | เปิด | คำนวณโภชนาการ ไม่เกิน 50 รายการ |
+| POST | `/api/ai/scan` | ผู้ใช้ | สแกนอาหาร (ประกาศผ่าน `SCAN_PATH`) |
+| POST | `/api/ai/scan/trial` | เปิด | ทดลองสแกน (ประกาศผ่าน `TRIAL_SCAN_PATH`) |
+| GET | `/api/scan-images/:scanId` | ผู้ใช้ | ดูรูปของตนเอง |
+| GET | `/api/announcements` | เปิด | ประกาศที่แสดงอยู่ |
+| POST | `/api/tickets` และ `/tickets` | ผู้ใช้ | แจ้งปัญหา |
+| GET | `/api/tickets` และ `/tickets` | ผู้ใช้ | ดูตั๋ว แอดมินเห็นทั้งหมด |
+| PATCH | `/api/tickets/:id` และ `/tickets/:id` | แอดมิน | เปลี่ยนสถานะ |
+| DELETE | `/api/tickets/:id` และ `/tickets/:id` | แอดมิน | ลบตั๋ว |
+| POST | `/api/admin/login` | เปิด | เข้าสู่ระบบแอดมิน |
+| GET | `/api/admin/overview` | แอดมิน | ภาพรวม |
+| GET | `/api/admin/reports` | แอดมิน | รายงาน |
+| GET | `/api/admin/export/user-foods.csv` | แอดมิน | ส่งออกบันทึกอาหาร |
+| GET | `/api/admin/export/foods.json` | แอดมิน | ส่งออกฐานข้อมูลอาหาร |
+| GET | `/api/admin/scan-logs` | แอดมิน | ประวัติสแกน |
+| GET | `/api/admin/users` | แอดมิน | รายชื่อผู้ใช้ |
+| POST | `/api/admin/users` | แอดมิน | เพิ่มผู้ใช้ |
+| PATCH | `/api/admin/users/:userId` | แอดมิน | แก้ผู้ใช้ |
+| DELETE | `/api/admin/users/:userId` | แอดมิน | ลบผู้ใช้ |
+| GET | `/api/admin/users/:userId/logs` | แอดมิน | บันทึกอาหารของผู้ใช้ |
+| GET | `/api/admin/foods` | แอดมิน | รายการอาหาร |
+| POST | `/api/admin/foods` | แอดมิน | เพิ่มอาหาร |
+| PATCH | `/api/admin/foods/:foodId` | แอดมิน | แก้อาหาร |
+| DELETE | `/api/admin/foods/:foodId` | แอดมิน | ลบอาหาร |
+| GET | `/api/admin/announcements` | แอดมิน | ประกาศทั้งหมด |
+| POST | `/api/admin/announcements` | แอดมิน | เพิ่มประกาศ |
+| PUT | `/api/admin/announcements/:id` | แอดมิน | แก้ประกาศ |
+| DELETE | `/api/admin/announcements/:id` | แอดมิน | ลบประกาศ |
+| GET | `/api/admin/system-settings` | แอดมิน | อ่านโควตาและโหมดปิดปรับปรุง |
+| PUT | `/api/admin/system-settings` | แอดมิน | แก้ค่าข้างต้น |
+| GET | `/api/admin/ai-scan-config` | แอดมิน | อ่านโมเดลและ prompt |
+| PUT | `/api/admin/ai-scan-config` | แอดมิน | แก้โมเดลและ prompt |
+
+## 6. ความปลอดภัย
+
+| เรื่อง | สิ่งที่โค้ดทำ |
+| --- | --- |
+| รหัสผ่าน | scrypt, salt 16 ไบต์, ผลลัพธ์ 64 ไบต์ |
+| token | payload + ลายมือชื่อ HMAC-SHA256 ไม่ใช่ JWT มาตรฐาน |
+| จำกัดความถี่ | เข้าสู่ระบบ 30 ครั้ง/15 นาทีต่อ IP และ 10 ครั้งต่อ IP+อีเมล สมัคร 5 ครั้ง/ชม. แอดมิน 5 ครั้ง/15 นาที |
+| ขนาดคำขอ | ทั่วไป 1 MB, สแกน 10 MB, ทดลองสแกน 2 MB |
+| รูปภาพ | ไม่เก็บ เว้นแต่ผู้ใช้เปิดสวิตช์ยินยอม |
