@@ -1,5 +1,5 @@
 import { StyleSheet } from 'react-native';
-import { colors, radius, spacing, size, fontSize, lineHeight, typography } from '../../theme/colors';
+import { colors, radius, spacing, size, fontSize, lineHeight, typography, contentWidth } from '../../theme/colors';
 
 export default StyleSheet.create({
   safe: {
@@ -7,6 +7,9 @@ export default StyleSheet.create({
     backgroundColor: colors.bg,
   },
   progressWrap: {
+    width: '100%',
+    maxWidth: contentWidth.form,
+    alignSelf: 'center',
     paddingHorizontal: spacing.ml,
     paddingTop: spacing.md,
   },
@@ -30,6 +33,9 @@ export default StyleSheet.create({
     letterSpacing: 0.2,
   },
   content: {
+    width: '100%',
+    maxWidth: contentWidth.form,
+    alignSelf: 'center',
     padding: spacing.ml,
     paddingTop: spacing.md,
     paddingBottom: spacing.lg,
@@ -153,6 +159,9 @@ export default StyleSheet.create({
     backgroundColor: colors.primary,
   },
   footer: {
+    width: '100%',
+    maxWidth: contentWidth.form,
+    alignSelf: 'center',
     paddingHorizontal: spacing.ml,
     paddingBottom: spacing.md,
     paddingTop: spacing.sm,

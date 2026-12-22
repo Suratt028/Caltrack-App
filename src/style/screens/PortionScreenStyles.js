@@ -1,5 +1,5 @@
 import { StyleSheet } from 'react-native';
-import { colors, radius, spacing, size, fontSize, lineHeight, typography, shadows } from '../../theme/colors';
+import { colors, radius, spacing, size, fontSize, lineHeight, typography, shadows, contentWidth } from '../../theme/colors';
 
 export default StyleSheet.create({
   safe: {
@@ -7,8 +7,11 @@ export default StyleSheet.create({
     backgroundColor: colors.bg,
   },
   content: {
+    width: '100%',
+    maxWidth: contentWidth.form,
+    alignSelf: 'center',
     paddingHorizontal: spacing.ml,
-    paddingTop: spacing.sm,
+    paddingTop: spacing.ml,
     paddingBottom: spacing.xxl,
   },
   backBtn: {

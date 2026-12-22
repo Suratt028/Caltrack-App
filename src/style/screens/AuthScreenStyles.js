@@ -157,6 +157,7 @@ export default StyleSheet.create({
   inlineLink: {
     minHeight: size.touch,
     justifyContent: 'center',
+    marginVertical: -spacing.sm,
   },
   buttonGroup: {
     marginTop: spacing.md,

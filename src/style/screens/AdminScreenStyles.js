@@ -1,5 +1,5 @@
 import { StyleSheet } from 'react-native';
-import { colors, radius, spacing, size, fontSize } from '../../theme/colors';
+import { colors, radius, spacing, size, fontSize, contentWidth } from '../../theme/colors';
 
 // Admin surface, aligned to the CalTrack "leaf" design tokens
 // (deep-green sidebar, warm off-white canvas, mint accents).
@@ -7,6 +7,14 @@ const styles = StyleSheet.create({
   shell: { flex: 1, flexDirection: 'row', minHeight: '100vh', backgroundColor: colors.bg },
   sidebar: { width: 236, flexShrink: 0, minHeight: '100vh', padding: spacing.md, backgroundColor: colors.primaryDark },
   main: { flex: 1, minWidth: 0 },
+  // Narrow screens: the sidebar becomes a wrapping bar above the page.
+  shellCompact: { flexDirection: 'column' },
+  sidebarCompact: { width: '100%', minHeight: 0, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.xs, padding: spacing.sm },
+  brandCompact: { width: '100%', marginBottom: 0 },
+  topbarCompact: { height: 'auto', flexWrap: 'wrap', gap: spacing.sm, paddingHorizontal: spacing.md, paddingVertical: spacing.sm },
+  searchCompact: { width: '100%' },
+  contentCompact: { padding: spacing.md, paddingBottom: spacing.xxl },
+  textButton: { minHeight: size.touch, justifyContent: 'center' },
   brand: { color: colors.white, fontSize: fontSize.h2, fontWeight: '800', padding: spacing.sm, marginBottom: spacing.md },
   brandSub: { color: colors.onDarkMuted, fontSize: fontSize.micro },
   nav: { minHeight: size.touch, justifyContent: 'center', paddingHorizontal: spacing.ms, paddingVertical: spacing.sm, borderRadius: radius.sm, marginBottom: spacing.xs },
@@ -21,7 +29,7 @@ const styles = StyleSheet.create({
   avatar: { width: 34, height: 34, borderRadius: radius.pill, backgroundColor: colors.primary, color: colors.white, textAlign: 'center', paddingTop: spacing.sm, fontWeight: '800' },
   adminName: { fontWeight: '700', color: colors.ink },
   logout: { color: colors.chiliDark, fontSize: fontSize.xs, fontWeight: '700' },
-  content: { width: '100%', maxWidth: 1240, alignSelf: 'center', padding: spacing.lg, paddingBottom: spacing.xxl },
+  content: { width: '100%', maxWidth: contentWidth.page, alignSelf: 'center', padding: spacing.lg, paddingBottom: spacing.xxl },
   title: { fontSize: fontSize.h1, fontWeight: '800', color: colors.ink, marginBottom: spacing.xs },
   detail: { color: colors.inkMuted, fontSize: fontSize.md, marginBottom: spacing.lg },
   alert: { flexDirection: 'row', gap: spacing.sm, alignItems: 'center', padding: spacing.md, marginBottom: spacing.ml, borderRadius: radius.md, backgroundColor: colors.warnBg, borderWidth: 1, borderColor: colors.border },

@@ -114,6 +114,12 @@ export const size = {
   controlLg: 52,
 };
 
+// Widest a column may grow on desktop.
+export const contentWidth = {
+  form: 640,
+  page: 1240,
+};
+
 export const fontSize = {
   micro: 11, // smallest allowed
   xs: 12,
@@ -171,4 +177,4 @@ export const shadows = {
   raised: { boxShadow: '0px 10px 22px rgba(27, 61, 47, 0.22)', elevation: 6 },
 };
 
-export default { colors, radius, spacing, size, fontSize, lineHeight, typography, shadows };
+export default { colors, radius, spacing, size, contentWidth, fontSize, lineHeight, typography, shadows };

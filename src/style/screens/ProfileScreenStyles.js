@@ -1,5 +1,5 @@
 import { StyleSheet } from 'react-native';
-import { colors, radius, spacing, size, fontSize, lineHeight, typography } from '../../theme/colors';
+import { colors, radius, spacing, size, fontSize, lineHeight, typography, contentWidth } from '../../theme/colors';
 
 export default StyleSheet.create({
   safe: {
@@ -10,13 +10,13 @@ export default StyleSheet.create({
     padding: spacing.ml,
     paddingTop: spacing.ml,
     paddingBottom: spacing.xxl,
-    maxWidth: 640,
+    maxWidth: contentWidth.form,
     width: '100%',
     alignSelf: 'center',
   },
   // Desktop: use the screen width, two columns side by side.
   contentDesktop: {
-    maxWidth: 1240,
+    maxWidth: contentWidth.page,
     paddingHorizontal: spacing.xl,
     paddingTop: spacing.lg,
   },

@@ -8,7 +8,7 @@ export default StyleSheet.create({
   },
   content: {
     paddingHorizontal: spacing.ml,
-    paddingTop: spacing.sm,
+    paddingTop: spacing.ml,
     paddingBottom: spacing.xxl,
   },
   mealWrap: {
