@@ -138,7 +138,7 @@ export default function TrialScanScreen({ onClose, onSignup }) {
             {summary.rows.map((row, index) => (
               <View key={`${row.name}-${index}`} style={styles.itemRow}>
                 <Text style={styles.itemName} numberOfLines={2}>{row.name}</Text>
-                <Text style={styles.itemMeta}>≈ {row.grams} ก. · {row.kcal} kcal</Text>
+                <Text style={styles.itemMeta}>≈ {row.grams} ก. · {row.kcal.toLocaleString('th-TH')} kcal</Text>
               </View>
             ))}
             <Text style={styles.disclaimer}>
