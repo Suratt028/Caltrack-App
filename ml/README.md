@@ -71,6 +71,8 @@ py -3.14 -m venv .venv
 
 ผลอยู่ใน `runs\baseline\`: `metrics.json`, `per-class.csv`, `confusion-matrix.csv/.png`, `confused-pairs.csv` และ `history.csv` ใช้ `evaluate.py` เมื่อเลือกค่าต่างๆ เสร็จแล้วเท่านั้น ถ้าปรับค่าตามผลชุดทดสอบซ้ำๆ คะแนนจะสูงเกินจริง
 
+ใน `confusion-matrix.png` ช่องยิ่งเข้มยิ่งมีรูปมาก แนวทแยงที่เข้มคือดี ลำดับแถวและคอลัมน์เหมือนใน `confusion-matrix.csv`
+
 ## ขนาดที่ตั้งไว้ให้เครื่องนี้
 
 RTX 2050 (VRAM 4 GB), RAM 8 GB: batch 32, รูป 224 พิกเซล, mixed precision, CPU 4 threads และ `--workers 0` เพราะ RAM เหลือน้อย ถ้าหน่วยความจำการ์ดจอไม่พอ ใช้ `--batch 16`

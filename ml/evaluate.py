@@ -110,7 +110,7 @@ def main():
     write_csv(out / "confused-pairs.csv", ["true", "predicted", "count"], sorted(pairs, key=lambda t: -t[2]))
     write_csv(out / "test-predictions.csv", ["file", "true", "predicted", "confidence"],
               [[f, classes[t], classes[g], round(float(c), 4)] for f, t, g, c in zip(files, y, guess, p.max(1))])
-    # Row-normalised picture: a bright diagonal is good. Rows are true classes, in classes order.
+    # Row-normalised picture: a dark diagonal is good. Rows are true classes, in classes order.
     shade = 255 - np.round(matrix / np.maximum(support, 1)[:, None] * 255).astype(np.uint8)
     cell = max(8, 800 // n)
     Image.fromarray(shade).resize((n * cell, n * cell), Image.Resampling.NEAREST).save(out / "confusion-matrix.png")
