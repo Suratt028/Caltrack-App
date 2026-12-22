@@ -1,5 +1,5 @@
 {
-  "about": "THFOOD-50 label -> CalTrack foodId, best first. exact = the same dish; close = same kind of dish but other meat, or with/without rice, so the user must confirm. Thai names were translated from the labels without seeing the photos. Check with: python labels.py",
+  "about": "THFOOD-50 label -> CalTrack foodId, best first. exact = the same dish; close = same kind of dish but other meat, or with/without rice, so the user must confirm. Checked against six sample photos per label. Check with: python labels.py",
   "labels": {
     "BitterMelonSoup": {
       "nameTh": "ต้มจืดมะระยัดไส้",
@@ -17,11 +17,10 @@
       ]
     },
     "Dumpling": {
-      "nameTh": "ขนมจีบ/เกี๊ยว",
+      "nameTh": "ขนมจีบ",
       "foods": [
-        {"foodId": "INMU-T243", "nameTh": "ขนมจีบ, หมูสับ", "match": "close"}
-      ],
-      "note": "ต้องดูภาพว่าเป็นขนมจีบหรือเกี๊ยว"
+        {"foodId": "INMU-T243", "nameTh": "ขนมจีบ, หมูสับ", "match": "exact"}
+      ]
     },
     "EggsStewed": {
       "nameTh": "ไข่พะโล้",
@@ -221,8 +220,7 @@
     },
     "PadYordMala": {
       "nameTh": "ผัดยอดมะระ (ยอดฟักแม้ว)",
-      "foods": [],
-      "note": "แปลจากชื่อ label ต้องดูภาพยืนยัน"
+      "foods": []
     },
     "PhatKaphrao": {
       "nameTh": "ผัดกะเพรา",
@@ -232,9 +230,11 @@
       ]
     },
     "PorkStickyNoodles": {
-      "nameTh": null,
-      "foods": [],
-      "note": "ยังไม่แน่ใจว่าเป็นเมนูใด ต้องดูภาพก่อน"
+      "nameTh": "ราดหน้าหมู",
+      "foods": [
+        {"foodId": "11031", "nameTh": "ก๋วยเตี๋ยวเส้นใหญ่, ราดหน้า, หมู", "match": "exact"}
+      ],
+      "note": "ยืนยันจากรูปตัวอย่าง เส้นมีทั้งเส้นใหญ่และหมี่กรอบ"
     },
     "Roast_duck": {
       "nameTh": "เป็ดย่าง",
