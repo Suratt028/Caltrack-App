@@ -1,23 +1,25 @@
 import { StyleSheet } from 'react-native';
-import { colors } from '../../theme/colors';
+import { colors, radius, spacing, fontSize } from '../../theme/colors';
 
 export default StyleSheet.create({
-  row: { marginBottom: 14 },
-  labelRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 6 },
-  label: { fontSize: 13, fontWeight: '700', color: colors.ink },
-  value: { fontSize: 12, fontWeight: '600', color: colors.inkMuted },
-  valueStrong: { color: colors.ink, fontWeight: '800', fontSize: 13 },
+  // Spacing between bars comes from the parent's gap.
+  row: {},
+  // Wraps the numbers under the name when three bars share a phone-width row.
+  labelRow: { flexDirection: 'row', flexWrap: 'wrap', columnGap: spacing.xs, justifyContent: 'space-between', alignItems: 'baseline', marginBottom: spacing.sm },
+  label: { fontSize: fontSize.sm, fontWeight: '700', color: colors.ink },
+  value: { fontSize: fontSize.xs, fontWeight: '600', color: colors.inkMuted },
+  valueStrong: { color: colors.ink, fontWeight: '800', fontSize: fontSize.sm },
   valueOver: { color: colors.carbStrong },
   track: {
     height: 8,
-    borderRadius: 4,
+    borderRadius: radius.bar,
     backgroundColor: colors.mint,
     overflow: 'hidden',
   },
-  fill: { height: '100%', borderRadius: 4 },
+  fill: { height: '100%', borderRadius: radius.bar },
   overHint: {
-    marginTop: 4,
-    fontSize: 11,
+    marginTop: spacing.xs,
+    fontSize: fontSize.micro,
     fontWeight: '600',
     color: colors.carbStrong,
   },

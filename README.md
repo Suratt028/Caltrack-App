@@ -158,13 +158,10 @@ CalTrackApp/
 ├── package.json                   # dependencies และ scripts
 ├── server.js                      # Express server, models และ API routes
 ├── server/                        # helper: โภชนาการ จับคู่อาหาร Gemini โควตา rate limit อีเมล และประกาศ
-├── seed-foods.js                  # นำเข้า thaiFoods_full.json ลง collection foods
-├── thaiFoods_full.json            # dataset ต้นทาง (ค่าเริ่มต้นของ seed-foods.js)
-├── thaiFoods_*.json               # ผลจากแต่ละขั้น: clean, proposed, merged, final
-├── data/                          # ข้อมูล INMU, USDA และคำแปลชื่ออาหาร
-├── scripts/                       # ดึง clean รวม และเทียบข้อมูลอาหาร, วัดความแม่นยำการสแกน
+├── seed-foods.js                  # นำเข้า data/foods.json ลง collection foods
+├── data/                          # foods.json (ไฟล์อาหารหลัก) และข้อมูลต้นทาง
+├── scripts/                       # ดึงข้อมูลอาหาร สร้าง data/foods.json และวัดความแม่นยำการสแกน
 ├── reports/                       # รายงานจากสคริปต์ข้อมูลอาหาร
-├── web/                           # แดชบอร์ด Vite แยก (กำลังจะรวมเข้า Expo Web)
 ├── src/
 │   ├── config.js                  # API URL ที่แอปใช้เรียก backend
 │   ├── global.css                 # CSS ระดับหน้าเว็บ (Expo Web เท่านั้น)
@@ -293,13 +290,13 @@ GET/POST /api/seed-demo
 node seed-foods.js
 ```
 
-สคริปต์จะอ่าน `thaiFoods_full.json` แล้ว upsert ตาม `foodId` คืออัปเดตรายการที่มีอยู่และเพิ่มรายการใหม่ โดยไม่ลบอาหารที่แอดมินเพิ่มเอง หากต้องการลบทั้ง collection แล้วนำเข้าใหม่ทั้งหมด (อาหารที่แอดมินเพิ่มจะหายด้วย) ใช้:
+สคริปต์จะอ่าน `data/foods.json` (ที่มาและ schema ดู [docs/food-data.md](docs/food-data.md)) แล้ว upsert ตาม `foodId` คืออัปเดตรายการที่มีอยู่และเพิ่มรายการใหม่ โดยไม่ลบอาหารที่แอดมินเพิ่มเอง หากต้องการลบทั้ง collection แล้วนำเข้าใหม่ทั้งหมด (อาหารที่แอดมินเพิ่มจะหายด้วย) ใช้:
 
 ```bash
 node seed-foods.js --replace --yes
 ```
 
-ใช้ไฟล์อื่นได้ด้วย `--file` เช่น `node seed-foods.js --file thaiFoods_final.json` และเขียนลง collection อื่นด้วย `--collection`
+ใช้ไฟล์อื่นได้ด้วย `--file` เช่น `node seed-foods.js --file other.json` และเขียนลง collection อื่นด้วย `--collection`
 
 ## การทดสอบและตรวจสอบ
 
@@ -330,6 +327,7 @@ npx expo export --platform android
 ## แผนรวมโปรเจกต์
 
 ลำดับงาน ขอบเขตไฟล์ของแต่ละส่วน และเงื่อนไขก่อนรวม ดูที่ [docs/PIPELINE.md](docs/PIPELINE.md)
+ความคืบหน้าล่าสุดของแต่ละส่วนดูที่ [docs/STATUS.md](docs/STATUS.md)
 
 ## License
 

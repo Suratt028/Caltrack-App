@@ -19,10 +19,21 @@ const niceMax = (values, step = 500) => {
   return Math.ceil(max / step) * step;
 };
 
+function LegendItem({ color, outlined = false, line = false, label }) {
+  const swatch = line ? styles.legendLine : [styles.legendSwatch, outlined ? styles.legendOutlined : { backgroundColor: color }];
+  return (
+    <View style={styles.legendItem}>
+      <View style={swatch} />
+      <Text style={styles.legendText}>{label}</Text>
+    </View>
+  );
+}
+
 /**
  * Vertical bar chart of energy per day with a dashed gold goal reference line,
  * per-bar value labels, y-axis ticks in the given unit and a visually hidden
- * text alternative (data list) for screen readers. Mirrors the web TrendBarChart.
+ * text alternative (data list) for screen readers.
+ * data: [{ date, value (null = nothing logged), highlight (today), over (above goal) }]
  */
 export default function TrendBarChart({
   data = [],
@@ -48,7 +59,8 @@ export default function TrendBarChart({
   const y = (value) => PAD.top + plotH - (Math.min(value, maxY) / maxY) * plotH;
   const ticks = [0, maxY / 2, maxY];
   const stepEvery = data.length > 14 ? Math.ceil(data.length / 7) : 1;
-  const valueEvery = data.length > 14 ? Math.ceil(data.length / 7) : 1;
+  // Past two weeks the bars are too thin for their own numbers; only today's is printed.
+  const dense = data.length > 14;
 
   const onLayout = (event) => {
     const next = Math.round(event?.nativeEvent?.layout?.width || 0);
@@ -57,9 +69,13 @@ export default function TrendBarChart({
     }
   };
 
+  const hasOver = data.some((datum) => datum.over);
+
   const altText = data.length
     ? data
-        .map((datum) => `วันที่ ${dayNumber(datum.date)}: ${formatNumber(datum.value)} ${axisUnit}`)
+        .map((datum) => (datum.value == null
+          ? `วันที่ ${dayNumber(datum.date)}: ไม่มีบันทึก`
+          : `วันที่ ${dayNumber(datum.date)}: ${formatNumber(datum.value)} ${axisUnit}${datum.over ? ' เกินเป้าหมาย' : ''}`))
         .join(' · ')
     : 'ไม่มีข้อมูลในช่วงนี้';
 
@@ -105,17 +121,19 @@ export default function TrendBarChart({
 
             {/* bars */}
             {data.map((datum, i) => {
+              // A day with nothing logged keeps its slot but gets no bar.
+              const empty = datum.value == null;
               const value = Number(datum.value) || 0;
               const cx = PAD.left + slot * i + slot / 2;
               const barH = Math.max(2, PAD.top + plotH - y(value));
               const isLast = i === data.length - 1;
-              const showValue = i % valueEvery === 0 || datum.highlight || isLast;
+              const showValue = !empty && (!dense || datum.highlight || isLast);
               const showDay = i % stepEvery === 0 || datum.highlight || isLast;
               return (
                 <React.Fragment key={datum.date}>
                   {/* Today is still in progress: outline it instead of the
                       strongest fill, so it doesn't read as the key result. */}
-                  {datum.highlight ? (
+                  {empty ? null : datum.highlight ? (
                     <Rect
                       x={cx - barW / 2 + 1}
                       y={y(value) + 1}
@@ -134,7 +152,7 @@ export default function TrendBarChart({
                       width={barW}
                       height={barH}
                       rx={6}
-                      fill={colors.barPast}
+                      fill={datum.over ? colors.carbs : colors.barPast}
                     />
                   )}
                   {showValue && (
@@ -179,23 +197,23 @@ export default function TrendBarChart({
                   strokeWidth={1.5}
                   strokeDasharray="6,5"
                 />
-                {!!goalLabel && (
-                  <SvgText
-                    x={width - PAD.right}
-                    y={Math.max(y(safeGoal) - 6, 12)}
-                    fontSize={11}
-                    fontWeight="600"
-                    fill={colors.ink}
-                    textAnchor="end"
-                  >
-                    {goalLabel}
-                  </SvgText>
-                )}
               </React.Fragment>
             )}
           </Svg>
         )}
       </View>
+
+      {safeGoal != null && (
+        <View style={styles.legend}>
+          <LegendItem color={colors.barPast} label="ในเป้า" />
+          {hasOver && <LegendItem color={colors.carbs} label="เกินเป้า" />}
+          {data.some((datum) => datum.highlight && datum.value != null) && (
+            <LegendItem outlined label="วันนี้ (ยังไม่ครบ)" />
+          )}
+          {/* Named here, not on the line, where it covered the bars' own numbers. */}
+          {!!goalLabel && <LegendItem line label={goalLabel} />}
+        </View>
+      )}
 
       {!!caption && <Text style={styles.caption}>{caption}</Text>}
 

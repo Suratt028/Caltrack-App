@@ -6,18 +6,12 @@ import { Text } from './AppText';
 import Card from './Card';
 import BmiBodyFigure from './BmiBodyFigure';
 import BmiInfoSheet from './BmiInfoSheet';
-import { colors } from '../theme/colors';
+import { bmiZones, colors } from '../theme/colors';
 import styles from '../style/components/BmiReferenceCardStyles';
 
 // Zone colours in the style of the classic BMI chart (blue → green → yellow →
 // orange → red). `ink` is a darker shade of the same hue for readable text.
-export const BMI_ZONE_STYLE = {
-  low: { fill: '#8FB3DE', soft: '#E3EDF8', ink: '#2F5D8C', bandText: '#1F3F66' },
-  normal: { fill: '#79C99E', soft: '#E1F3E9', ink: '#2E7D57', bandText: '#174D33' },
-  at_risk: { fill: '#F2C94C', soft: '#FBF1D2', ink: '#7A5B00', bandText: '#5B4300' },
-  obesity_1: { fill: '#F0A04B', soft: '#FCE9D6', ink: '#8A4B12', bandText: '#4A2604' },
-  obesity_2: { fill: '#E05A4F', soft: '#F9DEDB', ink: '#9B2C23', bandText: '#FFFFFF' },
-};
+export const BMI_ZONE_STYLE = bmiZones;
 
 // Asian adult cut-offs (the app's own), with the outer zones capped for drawing.
 const BAND = [

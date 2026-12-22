@@ -1,18 +1,16 @@
 import { StyleSheet } from 'react-native';
-import { colors, radius, spacing, shadows, typography } from '../../theme/colors';
+import { colors, radius, spacing, size, fontSize, lineHeight, typography, shadows } from '../../theme/colors';
 
 export default StyleSheet.create({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
     minHeight: 56,
-    paddingVertical: 12,
+    paddingVertical: spacing.ms,
     paddingHorizontal: spacing.md,
     backgroundColor: colors.surface,
     borderRadius: radius.sm,
-    borderWidth: 1,
-    borderColor: colors.border,
-    marginBottom: 8,
+    marginBottom: spacing.sm,
     ...shadows.soft,
   },
   rowPressed: {
@@ -24,25 +22,24 @@ export default StyleSheet.create({
   name: {
     ...typography.bodyBold,
     color: colors.ink,
-    lineHeight: 20,
+    lineHeight: lineHeight.base,
   },
   subtitle: {
-    ...typography.body,
-    fontSize: 12,
+    fontSize: fontSize.xs,
     color: colors.inkMuted,
-    marginTop: 2,
+    marginTop: spacing.xxs,
   },
   kcal: {
-    fontSize: 13,
+    fontSize: fontSize.sm,
     fontWeight: '700',
     color: colors.primaryDark,
     marginLeft: spacing.sm,
   },
   removeBtn: {
     marginLeft: spacing.sm,
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: size.touch,
+    height: size.touch,
+    borderRadius: radius.pill,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: colors.dangerSoft,

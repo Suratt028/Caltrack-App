@@ -1,5 +1,5 @@
 {
-  "note": "Names added where no source has one. Written by the CalTrack team, not taken from a food table: check before relying on them. Applied by scripts/merge-foods.js, which tags each with valueSources.nameEn/nameTh = 'translated'.",
+  "note": "Names added where no source has one. Written by the CalTrack team, not taken from a food table: check before relying on them. Applied by scripts/build-foods.js, which tags each with valueSources.nameEn/nameTh = 'translated'.",
   "names": {
     "10021": { "nameEn": "Five-spice (palo) powder" },
     "7095": { "nameEn": "Hoi joon shellfish, fresh" },

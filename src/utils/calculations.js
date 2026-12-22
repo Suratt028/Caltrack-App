@@ -109,6 +109,20 @@ export function calculateTDEE({
   return workTdee + exerciseKcalPerWeek / 7;
 }
 
+/** Exercise fields as typed: whole days 0–7, minutes 0–300, and some minutes if there are any days. */
+export function isValidExercise(daysPerWeek, minutes) {
+  if (String(daysPerWeek).trim() === '' || String(minutes).trim() === '') return false;
+  const days = Number(daysPerWeek);
+  const duration = Number(minutes);
+  return (
+    Number.isInteger(days) && days >= 0 && days <= 7 &&
+    Number.isFinite(duration) && duration >= 0 && duration <= 300 &&
+    (days === 0 || duration > 0)
+  );
+}
+
+export const EXERCISE_ERROR = 'กรอกวันเป็นจำนวนเต็ม 0–7 และเวลา 0–300 นาที (ถ้าออกกำลัง ต้องมากกว่า 0 นาที)';
+
 export function calculateCalorieGoal({ tdee, goalKey }) {
   const goalCalories = tdee + getGoalAdjustment(goalKey);
   // Keep a safe floor so the app never recommends an unsafe deficit.

@@ -77,7 +77,12 @@ export async function completeOnboarding(queryClient, user, rawProfile) {
 
 export async function updateProfile(queryClient, user, patch) {
   const current = queryClient.getQueryData(userDataKeys.profile(user?.id));
-  const merged = { ...current, ...patch };
+  const merged = {
+    ...current,
+    ...patch,
+    // The server stores the name as `name`; without this the old one wins over a new displayName.
+    ...(patch.displayName !== undefined && { name: patch.displayName }),
+  };
   const hasBodyMetrics = ['age', 'heightCm', 'weightKg'].every(
     (field) => Number.isFinite(Number(merged[field])) && Number(merged[field]) > 0,
   );

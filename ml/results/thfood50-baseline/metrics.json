@@ -1,0 +1,27 @@
+{
+  "synthetic": false,
+  "note": "Measured on the held-out test split of the training dataset.",
+  "test_images": 2105,
+  "classes": 50,
+  "top1": 0.8936,
+  "top1_95ci": [
+    0.8797,
+    0.9061
+  ],
+  "top5": 0.9857,
+  "top5_95ci": [
+    0.9797,
+    0.99
+  ],
+  "balanced_accuracy": 0.8874,
+  "macro_f1": 0.8869,
+  "random_guess_top1": 0.02,
+  "fallback": {
+    "target_precision": 0.95,
+    "threshold_from_val": 0.388528048992157,
+    "test_share_answered_by_our_model": 0.8774,
+    "test_precision_when_answered": 0.9475
+  },
+  "device": "cuda",
+  "ms_per_image_including_loading": 12.0
+}

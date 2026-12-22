@@ -3,5 +3,8 @@
 import './src/global.css';
 import { registerRootComponent } from 'expo';
 import App from './App';
+import { initColorScheme } from './src/utils/colorScheme';
+
+initColorScheme();
 
 registerRootComponent(App);

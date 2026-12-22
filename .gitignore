@@ -53,3 +53,7 @@ __pycache__/
 *.pt
 *.pth
 *.onnx
+
+# downloads kept by scripts/fetch-*.js
+/.cache/
+/data/**/*.partial

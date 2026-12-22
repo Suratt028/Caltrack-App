@@ -87,7 +87,10 @@ export default function MacroGroupedChart({ data = [], selectedDate, onSelectDay
   const baseY = PAD.top + plotHeight;
   const slot = plotWidth / Math.max(data.length, 1);
   const barWidth = Math.min((slot * 0.8) / SERIES.length, 12);
-  const groupWidth = barWidth * SERIES.length + 2 * (SERIES.length - 1);
+  // 30-day ranges leave ~10px per day on phones: tighten the gaps and skip day labels.
+  const barGap = slot >= 18 ? 2 : 0;
+  const groupWidth = barWidth * SERIES.length + barGap * (SERIES.length - 1);
+  const labelEvery = data.length > 14 ? Math.ceil(data.length / 7) : 1;
   const y = (value) => baseY - (Math.min(value, maxY) / maxY) * plotHeight;
 
   // Mouse: popup follows hover. Touch (no hover): popup shows for the tapped day.
@@ -213,7 +216,7 @@ export default function MacroGroupedChart({ data = [], selectedDate, onSelectDay
                       return (
                         <Rect
                           key={series.key}
-                          x={groupX + seriesIndex * (barWidth + 2)}
+                          x={groupX + seriesIndex * (barWidth + barGap)}
                           y={y(value)}
                           width={barWidth}
                           height={Math.max(baseY - y(value), value > 0 ? 2 : 0)}
@@ -223,7 +226,7 @@ export default function MacroGroupedChart({ data = [], selectedDate, onSelectDay
                         />
                       );
                     })}
-                    <SvgText
+                    {(index % labelEvery === 0 || highlighted) && <SvgText
                       x={PAD.left + slot * index + slot / 2}
                       y={CHART_HEIGHT - 6}
                       fontSize={11}
@@ -232,7 +235,7 @@ export default function MacroGroupedChart({ data = [], selectedDate, onSelectDay
                       textAnchor="middle"
                     >
                       {dayNumber(day.date)}
-                    </SvgText>
+                    </SvgText>}
                   </React.Fragment>
                 );
               })}

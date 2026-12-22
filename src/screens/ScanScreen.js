@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { View, Image, ActivityIndicator, Pressable, ScrollView, Switch } from 'react-native';
 import { Text } from '../components/AppText';
 import { TextInput } from '../components/AppTextInput';
@@ -15,11 +15,19 @@ import OfflineState from '../components/OfflineState';
 import ScreenHeader from '../components/ScreenHeader';
 import { useApp } from '../context/AppContext';
 import { useFoodLogActions } from '../data/useUserData';
-import { searchNutritionFoods } from '../services/foodService';
 import { isOfflineError } from '../services/atlasService';
-import { analyzeFoodImage, prepareScanImage } from '../services/aiVisionService';
+import { isDemoUser } from '../data/demoData';
+import { analyzeFoodImage, analyzeFoodImageTrial, prepareScanImage } from '../services/aiVisionService';
+import useFoodSearch from '../utils/useFoodSearch';
 import { formatServingUnit } from '../utils/foodPortions';
 import styles from '../style/screens/ScanScreenStyles';
+
+const SEARCH_LIMIT = 8;
+
+function photoRatio(asset) {
+  const ratio = Number(asset?.width) / Number(asset?.height);
+  return Number.isFinite(ratio) && ratio > 0 ? ratio : 1;
+}
 
 function FoodBoxOverlays({ items = [] }) {
   if (!Array.isArray(items) || items.length === 0) return null;
@@ -69,7 +77,7 @@ export default function ScanScreen({ navigation }) {
   const { user } = useApp();
   const { addFoodLog } = useFoodLogActions();
   const [imageUri, setImageUri] = useState(null);
-  const [lastAsset, setLastAsset] = useState(null);
+  const [lastScan, setLastScan] = useState(null);
   const [analyzing, setAnalyzing] = useState(false);
   const [result, setResult] = useState(null);
   const [analysisError, setAnalysisError] = useState('');
@@ -77,49 +85,15 @@ export default function ScanScreen({ navigation }) {
   const [meal, setMeal] = useState(defaultMealForNow);
   const [saved, setSaved] = useState(false);
   const [foodQuery, setFoodQuery] = useState('');
-  const [foodResults, setFoodResults] = useState([]);
-  const [searchingFoods, setSearchingFoods] = useState(false);
-  const [foodSearchError, setFoodSearchError] = useState('');
-  // Set (to { timedOut }) when a request failed because the server couldn't be reached.
-  const [foodSearchOffline, setFoodSearchOffline] = useState(null);
-  const [foodSearchAttempt, setFoodSearchAttempt] = useState(0);
+  const {
+    results: foodResults,
+    searching: searchingFoods,
+    error: foodSearchError,
+    offline: foodSearchOffline,
+    retry: retryFoodSearch,
+  } = useFoodSearch(foodQuery, SEARCH_LIMIT);
   const [analysisOffline, setAnalysisOffline] = useState(null);
   const [storeImageConsent, setStoreImageConsent] = useState(false);
-
-  useEffect(() => {
-    const query = foodQuery.trim();
-    if (!query) {
-      setFoodResults([]);
-      setSearchingFoods(false);
-      setFoodSearchError('');
-      setFoodSearchOffline(null);
-      return undefined;
-    }
-
-    let active = true;
-    const timer = setTimeout(async () => {
-      setSearchingFoods(true);
-      setFoodSearchError('');
-      setFoodSearchOffline(null);
-      try {
-        const results = await searchNutritionFoods(query, 8);
-        if (active) setFoodResults(results.slice(0, 8));
-      } catch (error) {
-        if (active) {
-          setFoodResults([]);
-          if (isOfflineError(error)) setFoodSearchOffline({ timedOut: !!error.timedOut });
-          setFoodSearchError(error.message || 'ค้นหาฐานข้อมูลอาหารไม่สำเร็จ');
-        }
-      } finally {
-        if (active) setSearchingFoods(false);
-      }
-    }, 250);
-
-    return () => {
-      active = false;
-      clearTimeout(timer);
-    };
-  }, [foodQuery, foodSearchAttempt]);
 
   const runAiAnalysis = async (asset, storeImage) => {
     setAnalyzing(true);
@@ -128,16 +102,15 @@ export default function ScanScreen({ navigation }) {
     setAnalysisError('');
     setAnalysisOffline(null);
     setNotice('');
-    setLastAsset(asset);
+    // Keep the consent given for this photo, so a retry doesn't drop it.
+    setLastScan({ asset, storeImage });
 
     try {
       const upload = await prepareScanImage(asset);
-      const aiResult = await analyzeFoodImage(
-        upload.base64,
-        upload.mimeType,
-        user?.id,
-        storeImage
-      );
+      // The demo has no account, so it uses the guest trial scan (nothing stored).
+      const aiResult = isDemoUser(user)
+        ? await analyzeFoodImageTrial(upload.base64, upload.mimeType)
+        : await analyzeFoodImage(upload.base64, upload.mimeType, user?.id, storeImage);
       setResult({ ...aiResult, reviewKey: aiResult.scanId || `scan_${Date.now()}` });
     } catch (err) {
       console.error('Analysis error:', err);
@@ -174,9 +147,8 @@ export default function ScanScreen({ navigation }) {
 
   const selectFoodFromDatabase = (food) => {
     setImageUri(null);
-    setLastAsset(null);
-    setFoodQuery(food.name);
-    setFoodResults([]);
+    setLastScan(null);
+    setFoodQuery('');
     setSaved(false);
     setAnalysisError('');
     setAnalysisOffline(null);
@@ -228,7 +200,7 @@ export default function ScanScreen({ navigation }) {
 
   const reset = () => {
     setImageUri(null);
-    setLastAsset(null);
+    setLastScan(null);
     setResult(null);
     setSaved(false);
     setAnalysisError('');
@@ -249,7 +221,8 @@ export default function ScanScreen({ navigation }) {
 
         {!!notice && <Banner tone="warning" message={notice} onDismiss={() => setNotice('')} style={{ marginBottom: spacing.md }} />}
 
-        {!imageUri && (
+        {/* Hidden during a review, which would otherwise open below the fold. */}
+        {!imageUri && !result && (
           <View>
             <View style={styles.databaseSearchCard}>
               <View style={styles.databaseSearchHeader}>
@@ -278,7 +251,7 @@ export default function ScanScreen({ navigation }) {
                 <View style={styles.searchOffline}>
                   <OfflineState
                     timedOut={foodSearchOffline.timedOut}
-                    onRetry={() => setFoodSearchAttempt((attempt) => attempt + 1)}
+                    onRetry={retryFoodSearch}
                   />
                 </View>
               )}
@@ -353,11 +326,21 @@ export default function ScanScreen({ navigation }) {
                 <Switch
                   value={storeImageConsent}
                   onValueChange={setStoreImageConsent}
+                  trackColor={{ false: colors.handle, true: colors.primary }}
+                  thumbColor="#FFFFFF"
                   accessibilityLabel="ยินยอมให้เก็บรูปสแกนเพื่อทบทวนผล"
                 />
-                <Text style={styles.consentText}>
-                  เก็บรูปนี้ไว้ทบทวนผลภายหลัง (ไม่บังคับ)
-                </Text>
+                {/* The text toggles too: the switch alone is a small target. */}
+                <Pressable
+                  onPress={() => setStoreImageConsent((stored) => !stored)}
+                  accessible={false}
+                  focusable={false}
+                  style={{ flex: 1, minHeight: 44, justifyContent: 'center' }}
+                >
+                  <Text style={[styles.consentText, { flex: 0 }]}>
+                    เก็บรูปนี้ไว้ทบทวนผลภายหลัง (ไม่บังคับ)
+                  </Text>
+                </Pressable>
               </View>
             </View>
 
@@ -377,7 +360,9 @@ export default function ScanScreen({ navigation }) {
 
         {Boolean(imageUri) && (
           <Card style={styles.imageCard}>
-            <View style={{ position: 'relative', width: '100%', aspectRatio: 1 }}>
+            {/* The photo's own shape: browsers don't crop to a square, and stretching
+                distorted the food. The boxes are percentages of the full image. */}
+            <View style={{ position: 'relative', width: '100%', aspectRatio: photoRatio(lastScan?.asset) }}>
               <Image source={{ uri: imageUri }} style={{ width: '100%', height: '100%' }} resizeMode="stretch" />
               <FoodBoxOverlays items={result?.items} />
             </View>
@@ -399,11 +384,11 @@ export default function ScanScreen({ navigation }) {
               <Banner tone="error" message={analysisError} />
             )}
             <View style={[styles.actionsRow, { marginTop: spacing.md }]}>
-              {lastAsset && (
+              {lastScan && (
                 <PrimaryButton
                   title="ลองวิเคราะห์อีกครั้ง"
                   icon="refresh"
-                  onPress={() => runAiAnalysis(lastAsset, storeImageConsent)}
+                  onPress={() => runAiAnalysis(lastScan.asset, lastScan.storeImage)}
                   style={[styles.actionGap, { flex: 1 }]}
                 />
               )}

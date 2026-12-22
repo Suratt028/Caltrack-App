@@ -1,6 +1,8 @@
 import { useEffect, useRef } from 'react';
 import * as Notifications from 'expo-notifications';
 import { useNavigation } from '@react-navigation/native';
+import { useApp } from '../context/AppContext';
+import { isDemoUser } from '../data/demoData';
 import { useFoodLogs } from '../data/useUserData';
 import { remindersSupported, rescheduleNoLogReminders, rescheduleNoticeReminders } from '../services/reminderService';
 import { fetchActiveAnnouncements } from './AnnouncementsBanner';
@@ -13,6 +15,7 @@ const NOTICE_SYNC_MS = 30 * 60 * 1000;
  * reminders in step with the food log, and opens the Log tab when one is tapped.
  */
 export default function NoLogReminderScheduler() {
+  const { user } = useApp();
   const { logsByDay } = useFoodLogs();
   const navigation = useNavigation();
   const asked = useRef(false);
@@ -24,7 +27,8 @@ export default function NoLogReminderScheduler() {
     .join(',');
 
   useEffect(() => {
-    if (!remindersSupported) return;
+    // Sample data shouldn't ask for notification permission or schedule anything.
+    if (!remindersSupported || isDemoUser(user)) return;
     const ask = !asked.current;
     asked.current = true;
     rescheduleNoLogReminders(logsByDay, { ask }).catch((error) =>

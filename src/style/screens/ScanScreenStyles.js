@@ -1,5 +1,5 @@
 import { StyleSheet } from 'react-native';
-import { colors, spacing, typography, radius } from '../../theme/colors';
+import { colors, radius, spacing, size, fontSize, lineHeight, typography, shadows } from '../../theme/colors';
 
 export default StyleSheet.create({
   safe: {
@@ -7,15 +7,14 @@ export default StyleSheet.create({
     backgroundColor: colors.bg,
   },
   content: {
-    padding: 20,
-    paddingTop: 20,
-    paddingBottom: 40,
+    padding: spacing.ml,
+    paddingTop: spacing.ml,
+    paddingBottom: spacing.xxl,
   },
   databaseSearchCard: {
     backgroundColor: colors.surface,
     borderRadius: radius.lg,
-    borderWidth: 1,
-    borderColor: colors.border,
+    ...shadows.card,
     padding: spacing.md,
     marginBottom: spacing.md,
   },
@@ -27,7 +26,7 @@ export default StyleSheet.create({
   databaseSearchIcon: {
     width: 34,
     height: 34,
-    borderRadius: 17,
+    borderRadius: radius.pill,
     backgroundColor: colors.primarySoft,
     alignItems: 'center',
     justifyContent: 'center',
@@ -35,39 +34,39 @@ export default StyleSheet.create({
   },
   databaseSearchTitle: {
     color: colors.ink,
-    fontSize: 15,
+    fontSize: fontSize.base,
     fontWeight: '800',
   },
   databaseSearchSubtitle: {
     color: colors.inkMuted,
-    fontSize: 12,
-    marginTop: 2,
+    fontSize: fontSize.xs,
+    marginTop: spacing.xxs,
   },
   databaseSearchInputWrap: {
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: colors.surfaceMuted,
     borderRadius: radius.sm,
-    borderWidth: 1.5,
-    borderColor: colors.border,
     paddingHorizontal: spacing.sm,
-    minHeight: 48,
+    minHeight: size.control,
   },
   databaseSearchInput: {
     flex: 1,
+    minHeight: size.touch,
+    borderRadius: radius.inner,
     color: colors.ink,
-    fontSize: 14,
+    fontSize: fontSize.md,
     paddingHorizontal: spacing.sm,
-    paddingVertical: 10,
+    paddingVertical: spacing.sm,
   },
   searchOffline: {
     marginTop: spacing.sm,
   },
   noSearchResults: {
     color: colors.inkMuted,
-    fontSize: 12,
+    fontSize: fontSize.xs,
     paddingTop: spacing.sm,
-    lineHeight: 17,
+    lineHeight: lineHeight.xs,
   },
   searchResults: {
     marginTop: spacing.sm,
@@ -77,15 +76,15 @@ export default StyleSheet.create({
   searchResultItem: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 10,
-    minHeight: 52,
+    paddingVertical: spacing.sm,
+    minHeight: size.controlLg,
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
   },
   searchResultIcon: {
     width: 30,
     height: 30,
-    borderRadius: 15,
+    borderRadius: radius.pill,
     backgroundColor: colors.primarySoft,
     alignItems: 'center',
     justifyContent: 'center',
@@ -93,28 +92,26 @@ export default StyleSheet.create({
   },
   searchResultName: {
     color: colors.ink,
-    fontSize: 13,
+    fontSize: fontSize.sm,
     fontWeight: '700',
   },
   searchResultMeta: {
     color: colors.inkMuted,
-    fontSize: 11,
-    marginTop: 2,
+    fontSize: fontSize.micro,
+    marginTop: spacing.xxs,
   },
   scanHero: {
     backgroundColor: colors.surface,
     borderRadius: radius.lg,
-    borderWidth: 1.5,
-    borderColor: colors.border,
-    borderStyle: 'dashed',
-    padding: 20,
+    ...shadows.card,
+    padding: spacing.ml,
     alignItems: 'center',
     marginBottom: spacing.md,
   },
   scanHeroIcon: {
     width: 64,
     height: 64,
-    borderRadius: 32,
+    borderRadius: radius.pill,
     backgroundColor: colors.primarySoft,
     alignItems: 'center',
     justifyContent: 'center',
@@ -123,14 +120,14 @@ export default StyleSheet.create({
   scanHeroTitle: {
     color: colors.ink,
     fontWeight: '800',
-    fontSize: 18,
+    fontSize: fontSize.h3,
   },
   scanHeroText: {
     color: colors.inkMuted,
     textAlign: 'center',
     marginTop: spacing.xs,
-    lineHeight: 20,
-    fontSize: 13,
+    lineHeight: lineHeight.sm,
+    fontSize: fontSize.sm,
   },
   stepsRow: {
     width: '100%',
@@ -145,7 +142,7 @@ export default StyleSheet.create({
   stepIcon: {
     width: 28,
     height: 28,
-    borderRadius: 14,
+    borderRadius: radius.pill,
     backgroundColor: colors.surfaceMuted,
     alignItems: 'center',
     justifyContent: 'center',
@@ -154,8 +151,8 @@ export default StyleSheet.create({
   stepText: {
     flex: 1,
     color: colors.inkMuted,
-    fontSize: 12.5,
-    lineHeight: 18,
+    fontSize: fontSize.sm,
+    lineHeight: lineHeight.sm,
   },
   consentRow: {
     flexDirection: 'row',
@@ -166,8 +163,8 @@ export default StyleSheet.create({
   consentText: {
     color: colors.inkMuted,
     flex: 1,
-    fontSize: 12,
-    lineHeight: 17,
+    fontSize: fontSize.xs,
+    lineHeight: lineHeight.xs,
     marginLeft: spacing.xs,
   },
   sectionTitle: {
@@ -182,7 +179,7 @@ export default StyleSheet.create({
   successIcon: {
     width: 76,
     height: 76,
-    borderRadius: 38,
+    borderRadius: radius.pill,
     backgroundColor: colors.primarySoft,
     alignItems: 'center',
     justifyContent: 'center',
@@ -195,8 +192,9 @@ export default StyleSheet.create({
   },
   successText: {
     color: colors.inkMuted,
+    fontSize: fontSize.base,
     textAlign: 'center',
-    lineHeight: 21,
+    lineHeight: lineHeight.base,
     marginBottom: spacing.lg,
   },
   successActions: {
@@ -212,11 +210,6 @@ export default StyleSheet.create({
     overflow: 'hidden',
     marginTop: spacing.md,
   },
-  image: {
-    width: '100%',
-    height: 220,
-    borderRadius: radius.md,
-  },
   analyzingBox: {
     alignItems: 'center',
     paddingVertical: spacing.xl,
@@ -225,12 +218,12 @@ export default StyleSheet.create({
     marginTop: spacing.md,
     color: colors.ink,
     fontWeight: '700',
-    fontSize: 15,
+    fontSize: fontSize.base,
   },
   analyzingHint: {
     marginTop: spacing.xs,
     color: colors.inkMuted,
-    fontSize: 12,
+    fontSize: fontSize.xs,
     textAlign: 'center',
   },
   demoTag: {
@@ -238,19 +231,13 @@ export default StyleSheet.create({
     backgroundColor: colors.turmericSoft,
     borderRadius: radius.pill,
     paddingHorizontal: spacing.md,
-    paddingVertical: 5,
+    paddingVertical: spacing.xs,
     marginBottom: spacing.sm,
   },
   demoTagText: {
-    fontSize: 11,
+    fontSize: fontSize.micro,
     fontWeight: '700',
     color: colors.turmericDark,
-  },
-  resultConfidence: {
-    fontSize: 12,
-    color: colors.inkMuted,
-    marginBottom: spacing.md,
-    lineHeight: 17,
   },
   mealSection: {
     marginBottom: spacing.md,

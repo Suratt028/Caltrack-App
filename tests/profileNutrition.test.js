@@ -108,6 +108,28 @@ test('infers standard single-item portions only for matching foods', () => {
   assert.equal(foodPortions.inferServingUnit({ nameTh: 'กล้วยทอด' }), null);
 });
 
+test('snacks, leaves, desserts and sour meat named after a fruit are not counted by the piece', () => {
+  for (const nameTh of [
+    'ส้มเนื้อวัว',
+    'ส้มเนื้อหมู',
+    'ส้มแป้น (ส้มเขียวหวาน), ใบ, ดิบ',
+    'มันฝรั่ง, อบกรอบ, รสต่างๆ',
+    'ข้าวโพดทอดกรอบ, ปรุงรส, กลิ่นต่างๆ',
+    'กล้วยพันธุ์ต่างๆ, อบกรอบ, รสธรรมชาติ',
+    'กล้วย, อบ',
+    'กล้วยบวชชี',
+    'ขนุน, อบกรอบ',
+    'ทุเรียน, อบกรอบ',
+    'พายกรอบ',
+    'ไข่ไก่, ตุ๋น (เติมน้ำและน้ำปลา)',
+  ]) {
+    assert.equal(foodPortions.inferServingUnit({ nameTh }), null, nameTh);
+  }
+  assert.equal(foodPortions.inferServingUnit({ nameTh: 'ลิ้นจี่, กะโหลกใบอ้อ' }).unit, 'ผล');
+  assert.equal(foodPortions.inferServingUnit({ nameTh: 'มันฝรั่ง, อบ' }).unit, 'หัว');
+  assert.equal(foodPortions.inferServingUnit({ nameTh: 'พุทราแอบเปิ้ล' }).grams, 60);
+});
+
 test('count-unit weight table has one valid, sourced weight per row', () => {
   const rows = foodPortions.COUNT_UNIT_PORTIONS;
   const ids = rows.map((row) => row.id);

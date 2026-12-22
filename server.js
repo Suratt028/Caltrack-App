@@ -13,6 +13,8 @@ const {
   candidateSearchTerms,
   englishWords,
   spellingRegexSource,
+  looseNameRegexSource,
+  queryWords,
   thaiNameVariants,
   rankFoodCandidates,
   rankSearchResults,
@@ -409,7 +411,7 @@ const foodSchema = new mongoose.Schema({}, { strict: false });
 foodSchema.index({ foodId: 1 }, { unique: true });
 const Food = mongoose.model('Food', foodSchema, 'foods');
 
-// Nutrient fields stored per 100g edible portion (see thaiFoods_full.json / seed-foods.js)
+// Nutrient fields stored per 100g edible portion (see data/foods.json / seed-foods.js)
 const NUTRIENT_FIELDS = [
   'kcal', 'water_g', 'protein_g', 'fat_g', 'carbAvailable_g', 'carbTotal_g', 'fiber_g', 'ash_g',
   'calcium_mg', 'phosphorus_mg', 'magnesium_mg', 'sodium_mg', 'potassium_mg', 'iron_mg', 'copper_mg',
@@ -419,6 +421,12 @@ const NUTRIENT_FIELDS = [
 
 function escapeRegex(str) {
   return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+// ?limit= as a whole number from 1 to max; the fallback when missing or not a number.
+function parseLimit(value, fallback, max) {
+  const limit = parseInt(value, 10);
+  return Math.min(Math.max(Number.isFinite(limit) ? limit : fallback, 1), max);
 }
 
 function normalizeFoodLog(log) {
@@ -1588,10 +1596,25 @@ app.get('/api/admin/users/:userId/logs', requireAdmin, async (req, res) => {
   }
 });
 
+// Every nutrient must be a number (or null = unknown): text such as "12 g" would
+// turn portion totals into NaN. Returns an error message, or null when valid.
+function findInvalidFoodField(fields) {
+  for (const [key, value] of Object.entries(fields)) {
+    if (key.startsWith('$') || key.includes('.')) return `invalid field name: ${key}`;
+    if (value == null && key !== 'nameTh') continue;
+    if (NUTRIENT_FIELDS.includes(key) && !(typeof value === 'number' && Number.isFinite(value) && value >= 0)) {
+      return `${key} must be a number of 0 or more`;
+    }
+    if ((key === 'nameTh' || key === 'nameEn') && typeof value !== 'string') return `${key} must be text`;
+    if (key === 'nameTh' && !value.trim()) return 'nameTh is required';
+  }
+  return null;
+}
+
 app.get('/api/admin/foods', requireAdmin, async (req, res) => {
   try {
     const q = String(req.query.q || '').trim();
-    const limit = Math.min(parseInt(req.query.limit, 10) || 50, 100);
+    const limit = parseLimit(req.query.limit, 50, 100);
     const filter = q ? { $or: [{ nameTh: new RegExp(escapeRegex(q), 'i') }, { nameEn: new RegExp(escapeRegex(q), 'i') }] } : {};
     const foods = await Food.find(filter).sort({ nameTh: 1 }).limit(limit).lean();
     return res.json({ foods });
@@ -1605,10 +1628,13 @@ app.post('/api/admin/foods', requireAdmin, async (req, res) => {
     const { nameTh, nameEn, kcal, protein_g, carbAvailable_g, fat_g } = req.body;
     const foodId = String(req.body.foodId ?? '').trim();
     if (!foodId || !nameTh) return res.status(400).json({ error: 'foodId and nameTh are required' });
+    const invalid = findInvalidFoodField({ nameTh, nameEn, kcal, protein_g, carbAvailable_g, fat_g });
+    if (invalid) return res.status(400).json({ error: invalid });
     const food = await Food.create({ foodId, nameTh, nameEn, kcal, protein_g, carbAvailable_g, fat_g });
+    clearFocusFoodsCache();
     return res.status(201).json({ food });
   } catch (error) {
-    if (error.code === 11000) return res.status(500).json({ error: 'foodId already exists' });
+    if (error.code === 11000) return res.status(409).json({ error: 'foodId already exists' });
     return sendServerError(req, res, error);
   }
 });
@@ -1618,8 +1644,11 @@ app.patch('/api/admin/foods/:foodId', requireAdmin, async (req, res) => {
     const updates = { ...req.body };
     delete updates._id;
     delete updates.foodId;
-    const food = await Food.findOneAndUpdate({ foodId: req.params.foodId }, updates, { returnDocument: 'after' }).lean();
+    const invalid = findInvalidFoodField(updates);
+    if (invalid) return res.status(400).json({ error: invalid });
+    const food = await Food.findOneAndUpdate({ foodId: req.params.foodId }, { $set: updates }, { returnDocument: 'after' }).lean();
     if (!food) return res.status(404).json({ error: 'food not found' });
+    clearFocusFoodsCache();
     return res.json({ food });
   } catch (error) {
     return sendServerError(req, res, error);
@@ -1630,6 +1659,7 @@ app.delete('/api/admin/foods/:foodId', requireAdmin, async (req, res) => {
   try {
     const food = await Food.findOneAndDelete({ foodId: req.params.foodId }).lean();
     if (!food) return res.status(404).json({ error: 'food not found' });
+    clearFocusFoodsCache();
     return res.json({ food });
   } catch (error) {
     return sendServerError(req, res, error);
@@ -1852,6 +1882,10 @@ app.delete('/api/logs/:userId/:logId', requireSelf, async (req, res) => {
 // FOOD DATABASE — SEARCH, LOOKUP, NUTRITION CALCULATION
 // ---------------------------------------------------------------------------
 
+// Rows marked duplicateOf repeat another row. They are left out of search, the focus
+// picker and scan matches, but GET /api/foods/:foodId still returns them for old logs.
+const NOT_DUPLICATE = { duplicateOf: null };
+
 // GET /api/foods/search?q=ข้าว&limit=20
 // Searches nameTh, nameEn and scientificName with a case-insensitive partial match,
 // under any listed spelling ("กระเพรา" = "กะเพรา") and everyday-name alias
@@ -1862,15 +1896,17 @@ const SEARCH_CONTAINS_POOL = 600;
 
 app.get('/api/foods/search', async (req, res) => {
   try {
-    const q = (req.query.q || '').trim().slice(0, 100);
-    const limit = Math.min(parseInt(req.query.limit, 10) || 20, 100);
+    // A repeated or nested ?q= arrives as an array/object; treat it as no query.
+    const q = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 100) : '';
+    const limit = parseLimit(req.query.limit, 20, 100);
+    const rawSource = looseNameRegexSource(q);
 
-    if (!q) {
+    // Empty, or only spaces/punctuation: nothing to look up.
+    if (!rawSource) {
       return res.json({ results: [], count: 0 });
     }
 
-    const thaiSources = thaiNameVariants(q).map((variant) => spellingRegexSource(variant.name));
-    const rawSource = escapeRegex(q);
+    const thaiSources = thaiNameVariants(q).map((variant) => looseNameRegexSource(variant.name));
     const anyName = (prefix) => [
       ...thaiSources.map((source) => ({ nameTh: new RegExp(prefix + source, 'i') })),
       { nameEn: new RegExp(prefix + rawSource, 'i') },
@@ -1878,13 +1914,23 @@ app.get('/api/foods/search', async (req, res) => {
     // Names starting with the query hold the exact/variant matches; fetch them
     // separately so a long list of "contains" hits can't crowd them out.
     const [prefixHits, containsHits] = await Promise.all([
-      Food.find({ $or: anyName('^') }).limit(SEARCH_PREFIX_POOL).lean(),
-      Food.find({ $or: [...anyName(''), { scientificName: new RegExp(rawSource, 'i') }] })
+      Food.find({ ...NOT_DUPLICATE, $or: anyName('^') }).limit(SEARCH_PREFIX_POOL).lean(),
+      Food.find({ ...NOT_DUPLICATE, $or: [...anyName(''), { scientificName: new RegExp(rawSource, 'i') }] })
         .limit(SEARCH_CONTAINS_POOL)
         .lean(),
     ]);
-    const pool = [...new Map([...prefixHits, ...containsHits].map((food) => [String(food._id), food])).values()];
-    const results = rankSearchResults(pool, q, limit);
+    const pool = new Map([...prefixHits, ...containsHits].map((food) => [String(food._id), food]));
+    // Room left after the whole-name hits: add rows that hold every word of it in any
+    // order ("ปลาทูทอด" → "ปลาทู, สด, ทอด"; "rice fried" → "Fried rice …"). They rank last.
+    const words = pool.size < limit ? queryWords(q) : [];
+    if (words.length > 1) {
+      const everyWord = (field) => ({ $and: words.map((word) => ({ [field]: new RegExp(spellingRegexSource(word), 'i') })) });
+      const wordHits = await Food.find({ ...NOT_DUPLICATE, $or: [everyWord('nameTh'), everyWord('nameEn')] })
+        .limit(SEARCH_CONTAINS_POOL)
+        .lean();
+      wordHits.forEach((food) => pool.set(String(food._id), food));
+    }
+    const results = rankSearchResults([...pool.values()], q, limit);
 
     res.json({ results, count: results.length });
   } catch (error) {
@@ -1897,17 +1943,21 @@ app.get('/api/foods/search', async (req, res) => {
 // /api/foods/:foodId so "focus" isn't read as a food id.
 const FOCUS_CACHE_MS = 10 * MINUTE_MS;
 let focusFoodsCache = { foods: null, loadedAt: 0 };
+// Admin food edits call this so changed or deleted foods don't linger in the picker.
+function clearFocusFoodsCache() {
+  focusFoodsCache = { foods: null, loadedAt: 0 };
+}
 app.get('/api/foods/focus', async (req, res) => {
   try {
     const macro = String(req.query.macro || '');
     if (!FOCUS_MACROS[macro]) {
       return res.status(400).json({ error: 'macro must be protein, carbs or fat' });
     }
-    const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 20, 1), 50);
+    const limit = parseLimit(req.query.limit, 20, 50);
     // The food table changes rarely (admin edits); a short cache avoids a full scan per tap.
     if (!focusFoodsCache.foods || Date.now() - focusFoodsCache.loadedAt > FOCUS_CACHE_MS) {
       const foods = await Food.find(
-        {},
+        NOT_DUPLICATE,
         { foodId: 1, nameTh: 1, nameEn: 1, kcal: 1, protein_g: 1, fat_g: 1, carbAvailable_g: 1, fiber_g: 1, sugar_g: 1, sodium_mg: 1, calcium_mg: 1, iron_mg: 1, vitaminC_mg: 1, foodGroupTh: 1, servingSize: 1, estimated: 1 }
       ).lean();
       focusFoodsCache = { foods, loadedAt: Date.now() };
@@ -2011,9 +2061,9 @@ async function findFoodCandidates(nameTh, nameEn, limit = 5, aliases = []) {
   if (!conditions.length) return [];
   const [nameHits, termHits] = await Promise.all([
     names.length
-      ? Food.find({ $or: names.map((name) => ({ nameTh: new RegExp(spellingRegexSource(name)) })) }).limit(300).lean()
+      ? Food.find({ ...NOT_DUPLICATE, $or: names.map((name) => ({ nameTh: new RegExp(looseNameRegexSource(name)) })) }).limit(300).lean()
       : [],
-    Food.find({ $or: conditions }).limit(1500).lean(),
+    Food.find({ ...NOT_DUPLICATE, $or: conditions }).limit(1500).lean(),
   ]);
   const pool = [...new Map([...nameHits, ...termHits].map((food) => [String(food._id), food])).values()];
   return rankFoodCandidates(pool, nameTh, nameEn, limit, { aliases });

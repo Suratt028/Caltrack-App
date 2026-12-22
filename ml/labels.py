@@ -2,7 +2,7 @@
 
 Needs only plain Python. Run it again whenever the food file changes:
     python labels.py [--foods path/to/foods.json]
-Exits 1 if a label with mapped foods finds none of them in data/foods.json.
+Exits 1 if a label with mapped foods finds none of them.
 """
 import argparse
 import json
@@ -11,8 +11,7 @@ from collections import Counter
 from pathlib import Path
 
 ML_DIR = Path(__file__).resolve().parent
-FINAL_FOODS = ML_DIR.parent / "data" / "foods.json"
-OLD_FOODS = ML_DIR.parent / "thaiFoods_final.json"  # smaller; used until FINAL_FOODS is merged
+FOODS_FILE = ML_DIR.parent / "data" / "foods.json"
 
 
 def read_json(path):
@@ -22,13 +21,9 @@ def read_json(path):
 LABEL_MAP = read_json(ML_DIR / "label-map.json")["labels"]
 
 
-def default_foods_file():
-    return FINAL_FOODS if FINAL_FOODS.exists() else OLD_FOODS
-
-
-def load_foods(path=None):
+def load_foods(path=FOODS_FILE):
     """Foods by id, without the rows docs/food-data.md says not to use as a match."""
-    return {str(f["foodId"]): f for f in read_json(path or default_foods_file())
+    return {str(f["foodId"]): f for f in read_json(path)
             if not f.get("duplicateOf") and "incomplete" not in (f.get("flags") or [])}
 
 
@@ -55,7 +50,7 @@ def resolve(label, foods):
 def main():
     sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--foods", type=Path, default=default_foods_file())
+    parser.add_argument("--foods", type=Path, default=FOODS_FILE)
     args = parser.parse_args()
 
     foods = load_foods(args.foods)
@@ -67,8 +62,7 @@ def main():
     lost = [label for label, r in results.items() if LABEL_MAP[label]["foods"] and not r["foodId"]]
     if lost:
         print("Mapped, but not in this food file:", ", ".join(lost))
-    # The old file never had the INMU rows, so losses there are expected.
-    sys.exit(1 if lost and args.foods.name != OLD_FOODS.name else 0)
+    sys.exit(1 if lost else 0)
 
 
 if __name__ == "__main__":

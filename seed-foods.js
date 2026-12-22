@@ -3,14 +3,13 @@ const fs = require('fs');
 const path = require('path');
 const mongoose = require('mongoose');
 
-// Imports a food dataset (default thaiFoods_full.json) into the "foods" collection.
+// Imports a food dataset (default data/foods.json, built by scripts/build-foods.js) into the "foods" collection.
 //
 //   node seed-foods.js                              upsert by foodId: updates dataset rows,
 //                                                   keeps foods added from the admin console
-//   node seed-foods.js --file thaiFoods_clean.json  same, from another file
-//                                                   (e.g. the output of scripts/clean-foods.js)
+//   node seed-foods.js --file other.json            same, from another file
 //   node seed-foods.js --replace --yes              delete EVERY food first, then insert
-//   node seed-foods.js --file thaiFoods_merged.json --collection foods_v2
+//   node seed-foods.js --collection foods_v2
 //                                                   write to another collection, leaving
 //                                                   "foods" untouched (switch over later)
 //
@@ -26,8 +25,8 @@ const flagValue = (flag, example) => {
   }
   return argv[i + 1];
 };
-const fileArg = flagValue('--file', 'thaiFoods_clean.json');
-const SOURCE_FILE = fileArg ? path.resolve(process.cwd(), fileArg) : path.join(__dirname, 'thaiFoods_full.json');
+const fileArg = flagValue('--file', 'data/foods.json');
+const SOURCE_FILE = fileArg ? path.resolve(process.cwd(), fileArg) : path.join(__dirname, 'data', 'foods.json');
 const COLLECTION_NAME = flagValue('--collection', 'foods_v2') || 'foods';
 if (!/^[A-Za-z][\w-]{0,63}$/.test(COLLECTION_NAME)) {
   console.error(`❌ invalid collection name: ${COLLECTION_NAME}`);
@@ -53,6 +52,9 @@ const Food = mongoose.model('Food', foodSchema, COLLECTION_NAME);
     }
     const missingId = data.filter((food) => food.foodId == null || String(food.foodId).trim() === '');
     if (missingId.length) throw new Error(`${missingId.length} records have no foodId`);
+    const ids = data.map((food) => String(food.foodId));
+    const repeated = [...new Set(ids.filter((id, i) => ids.indexOf(id) !== i))];
+    if (repeated.length) throw new Error(`foodId used more than once: ${repeated.slice(0, 10).join(', ')}`);
     console.log(`Found ${data.length} records to import`);
 
     console.log('--- Connecting to MongoDB ---');

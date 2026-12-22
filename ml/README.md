@@ -1,10 +1,11 @@
 # CalTrack food classifier
 
-โมเดลเริ่มต้นสำหรับจำชื่ออาหารไทยจากรูป **ยังไม่ได้เชื่อมกับแอป** อ่านความรู้พื้นฐานและแผนได้ที่ [docs/scan-model.md](../docs/scan-model.md)
+โมเดลเริ่มต้นสำหรับจำชื่ออาหารไทยจากรูป ได้ top-1 89.4% กับชุดทดสอบ THFOOD-50 **ยังไม่ได้เชื่อมกับแอป** อ่านความรู้พื้นฐานและแผนได้ที่ [docs/scan-model.md](../docs/scan-model.md)
 
 | ไฟล์ | หน้าที่ |
 | --- | --- |
 | `make_synthetic.py` | วาดรูปปลอมสำหรับทดสอบว่าโค้ดทำงาน |
+| `extract_parquet.py` | แยกรูปออกจากไฟล์ Parquet ของ Hugging Face |
 | `prepare.py` | ตรวจรูป ลบรูปซ้ำ ย่อ และแบ่ง train/val/test |
 | `train.py` | transfer learning บน MobileNetV3-Large |
 | `evaluate.py` | top-1, top-5, confusion matrix และเกณฑ์ความมั่นใจ |
@@ -53,6 +54,12 @@ py -3.14 -m venv .venv
 
 วางรูปเป็น `data\raw\<ชื่อประเภท>\*.jpg` หรือ `data\raw\{train,val,test}\<ชื่อประเภท>\*.jpg` ถ้าชุดข้อมูลแบ่งมาแล้ว ชื่อประเภทต้องตรงกับ `label-map.json` ตรวจสัญญาอนุญาตก่อนดาวน์โหลดทุกครั้ง
 
+ถ้าเป็นไฟล์ Parquet จาก Hugging Face (ผลของเราใช้ `thean/THFOOD-50` revision `f9663dc24a70b15fb8997991288b11694618bfa5`) ให้แยกรูปก่อน:
+
+```powershell
+.venv\Scripts\python extract_parquet.py data\thfood50-parquet
+```
+
 ```powershell
 .venv\Scripts\python prepare.py data\raw
 ```
@@ -79,4 +86,4 @@ RTX 2050 (VRAM 4 GB), RAM 8 GB: batch 32, รูป 224 พิกเซล, mixe
 
 ใช้ seed 42 เหมือนกันทุกครั้ง ผลควรใกล้เคียงกัน แต่อาจต่างเล็กน้อยเมื่อเปลี่ยนการ์ดจอหรือรุ่นไลบรารี
 
-รูป น้ำหนักโมเดล และผลรันไม่ถูก commit (ดู `.gitignore`)
+รูป น้ำหนักโมเดล และ `runs/` ไม่ถูก commit (ดู `.gitignore`) ตารางผลของรอบที่อ้างในคู่มือเก็บไว้ใน `results/`

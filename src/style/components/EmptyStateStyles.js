@@ -1,5 +1,5 @@
 import { StyleSheet } from 'react-native';
-import { colors, spacing, radius, typography } from '../../theme/colors';
+import { colors, radius, spacing, size, fontSize, lineHeight, typography } from '../../theme/colors';
 
 export default StyleSheet.create({
   wrap: {
@@ -13,8 +13,8 @@ export default StyleSheet.create({
     backgroundColor: colors.surface,
   },
   iconCircle: {
-    width: 52,
-    height: 52,
+    width: size.controlLg,
+    height: size.controlLg,
     borderRadius: radius.icon,
     backgroundColor: colors.mint,
     alignItems: 'center',
@@ -30,14 +30,14 @@ export default StyleSheet.create({
     ...typography.body,
     color: colors.inkMuted,
     textAlign: 'center',
-    lineHeight: 21,
+    lineHeight: lineHeight.base,
     marginTop: spacing.xs,
   },
   action: {
     marginTop: spacing.md,
-    minHeight: 44,
+    minHeight: size.touch,
     paddingHorizontal: spacing.lg,
-    paddingVertical: 10,
+    paddingVertical: spacing.sm,
     borderRadius: radius.button,
     backgroundColor: colors.primary,
     alignItems: 'center',
@@ -49,6 +49,6 @@ export default StyleSheet.create({
   actionText: {
     color: colors.white,
     fontWeight: '700',
-    fontSize: 14,
+    fontSize: fontSize.md,
   },
 });

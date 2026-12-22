@@ -1,5 +1,5 @@
 import { StyleSheet } from 'react-native';
-import { colors, spacing, radius, typography, shadows } from '../../theme/colors';
+import { colors, radius, spacing, size, fontSize, lineHeight, typography, shadows } from '../../theme/colors';
 
 export default StyleSheet.create({
   safe: {
@@ -7,9 +7,9 @@ export default StyleSheet.create({
     backgroundColor: colors.bg,
   },
   content: {
-    paddingHorizontal: 20,
-    paddingTop: spacing.sm,
-    paddingBottom: 40,
+    paddingHorizontal: spacing.ml,
+    paddingTop: spacing.ml,
+    paddingBottom: spacing.xxl,
   },
   mealWrap: {
     maxWidth: 340,
@@ -21,10 +21,8 @@ export default StyleSheet.create({
     position: 'relative',
     flexDirection: 'row',
     alignItems: 'center',
-    minHeight: 52,
+    minHeight: size.controlLg,
     backgroundColor: colors.card,
-    borderWidth: 2,
-    borderColor: colors.primary,
     borderRadius: radius.input,
     marginBottom: spacing.lg,
     ...shadows.soft,
@@ -37,11 +35,12 @@ export default StyleSheet.create({
   },
   searchInput: {
     flex: 1,
-    minHeight: 48,
-    paddingVertical: 12,
-    paddingLeft: 44,
-    paddingRight: 48,
-    fontSize: 15,
+    borderRadius: radius.input, // so the web focus ring follows the box
+    minHeight: size.control,
+    paddingVertical: spacing.ms,
+    paddingLeft: size.touch,
+    paddingRight: spacing.xxl,
+    fontSize: fontSize.base,
     color: colors.ink,
     textAlignVertical: 'center',
   },
@@ -49,9 +48,9 @@ export default StyleSheet.create({
     position: 'absolute',
     right: 2,
     top: 2,
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+    width: size.touch,
+    height: size.touch,
+    borderRadius: radius.pill,
     alignItems: 'center',
     justifyContent: 'center',
     zIndex: 2,
@@ -64,8 +63,8 @@ export default StyleSheet.create({
     marginBottom: spacing.lg,
   },
   focusHint: {
-    fontSize: 13,
-    lineHeight: 19,
+    fontSize: fontSize.sm,
+    lineHeight: lineHeight.sm,
     color: colors.inkMuted,
     paddingHorizontal: spacing.xs,
     marginBottom: spacing.sm,
@@ -80,12 +79,12 @@ export default StyleSheet.create({
     marginBottom: spacing.sm,
   },
   resultsTitle: {
-    fontSize: 16,
+    fontSize: fontSize.lg,
     fontWeight: '700',
     color: colors.ink,
   },
   resultsCount: {
-    fontSize: 12,
+    fontSize: fontSize.xs,
     fontWeight: '600',
     color: colors.inkMuted,
   },
@@ -95,13 +94,13 @@ export default StyleSheet.create({
     gap: spacing.sm,
     backgroundColor: colors.card,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: 'transparent',
     borderRadius: radius.md,
-    padding: 20,
+    padding: spacing.ml,
     ...shadows.soft,
   },
   loadingText: {
-    fontSize: 14,
+    fontSize: fontSize.md,
     fontWeight: '400',
     color: colors.inkMuted,
   },
@@ -111,7 +110,7 @@ export default StyleSheet.create({
 
   // Quick picks (recent / popular) before typing
   quickPickTitle: {
-    fontSize: 13,
+    fontSize: fontSize.sm,
     fontWeight: '600',
     color: colors.inkMuted,
     marginBottom: spacing.sm,
@@ -123,31 +122,31 @@ export default StyleSheet.create({
     gap: spacing.sm,
   },
   chip: {
-    minHeight: 44,
+    minHeight: size.touch,
     maxWidth: '100%',
     justifyContent: 'center',
     paddingHorizontal: spacing.md,
     backgroundColor: colors.card,
     borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 999,
+    borderColor: 'transparent',
+    borderRadius: radius.pill,
   },
   chipPressed: {
     backgroundColor: colors.mint,
     borderColor: colors.primary,
   },
   chipText: {
-    fontSize: 15,
+    fontSize: fontSize.base,
     fontWeight: '600',
     color: colors.ink,
   },
   quickPickHint: {
-    fontSize: 13,
+    fontSize: fontSize.sm,
     fontWeight: '400',
     color: colors.inkMuted,
     marginTop: spacing.md,
     paddingHorizontal: spacing.xs,
-    lineHeight: 20,
+    lineHeight: lineHeight.sm,
   },
 
   // Add manually
@@ -159,7 +158,7 @@ export default StyleSheet.create({
     alignItems: 'center',
     backgroundColor: colors.card,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: 'transparent',
     borderRadius: radius.md,
     padding: spacing.md,
     ...shadows.soft,
@@ -182,15 +181,15 @@ export default StyleSheet.create({
     marginHorizontal: spacing.sm,
   },
   manualTitle: {
-    fontSize: 15,
+    fontSize: fontSize.base,
     fontWeight: '700',
     color: colors.ink,
   },
   manualSubtitle: {
-    fontSize: 12,
+    fontSize: fontSize.xs,
     fontWeight: '400',
     color: colors.inkMuted,
-    marginTop: 2,
+    marginTop: spacing.xxs,
   },
   chevron: {
     width: 24,
@@ -210,17 +209,17 @@ export default StyleSheet.create({
   fieldLabel: {
     ...typography.label,
     color: colors.ink,
-    marginBottom: 6,
+    marginBottom: spacing.sm,
   },
   manualInput: {
-    minHeight: 44,
+    minHeight: size.touch,
     backgroundColor: colors.surfaceMuted,
     borderWidth: 1,
     borderColor: colors.border,
     borderRadius: radius.input,
     paddingHorizontal: spacing.md,
-    paddingVertical: 10,
-    fontSize: 15,
+    paddingVertical: spacing.sm,
+    fontSize: fontSize.base,
     color: colors.ink,
     textAlignVertical: 'center',
   },
@@ -245,22 +244,22 @@ export default StyleSheet.create({
     marginTop: spacing.lg,
   },
   noticeIcon: {
-    marginTop: 1,
+    marginTop: spacing.xxs,
   },
   noticeTextCol: {
     flex: 1,
     minWidth: 0,
   },
   noticeText: {
-    fontSize: 14,
+    fontSize: fontSize.md,
     fontWeight: '600',
     color: colors.primaryDark,
   },
   noticeSub: {
-    fontSize: 12,
+    fontSize: fontSize.xs,
     fontWeight: '400',
     color: colors.inkMuted,
     marginTop: spacing.xs,
-    lineHeight: 17,
+    lineHeight: lineHeight.xs,
   },
 });

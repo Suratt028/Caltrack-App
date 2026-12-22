@@ -1,11 +1,11 @@
 import { StyleSheet } from 'react-native';
-import { colors, radius, spacing } from '../../theme/colors';
+import { colors, radius, spacing, size, fontSize, lineHeight } from '../../theme/colors';
 
 export default StyleSheet.create({
   card: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    gap: 12,
+    gap: spacing.ms,
     padding: spacing.md,
     borderRadius: radius.md,
     borderWidth: 1,
@@ -14,7 +14,7 @@ export default StyleSheet.create({
   iconWrap: {
     width: 36,
     height: 36,
-    borderRadius: 18,
+    borderRadius: radius.pill,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -23,38 +23,38 @@ export default StyleSheet.create({
     minWidth: 0,
   },
   kind: {
-    fontSize: 12,
+    fontSize: fontSize.xs,
     fontWeight: '700',
   },
   title: {
-    fontSize: 15,
+    fontSize: fontSize.base,
     fontWeight: '700',
     color: colors.ink,
-    marginTop: 2,
+    marginTop: spacing.xxs,
   },
   message: {
-    fontSize: 14,
-    lineHeight: 21,
+    fontSize: fontSize.md,
+    lineHeight: lineHeight.md,
     color: colors.inkMuted,
-    marginTop: 4,
+    marginTop: spacing.xs,
   },
   whenRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    marginTop: 6,
+    gap: spacing.xs,
+    marginTop: spacing.sm,
   },
   when: {
-    fontSize: 13,
+    fontSize: fontSize.sm,
     fontWeight: '600',
     color: colors.ink,
   },
   close: {
-    width: 32,
-    height: 32,
+    width: size.touch,
+    height: size.touch,
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: -6,
-    marginRight: -6,
+    marginTop: -spacing.ms,
+    marginRight: -spacing.ms,
   },
 });

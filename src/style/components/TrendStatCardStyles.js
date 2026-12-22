@@ -1,9 +1,9 @@
 import { StyleSheet } from 'react-native';
-import { colors, spacing, typography } from '../../theme/colors';
+import { colors, spacing, fontSize, lineHeight, typography } from '../../theme/colors';
 
 export default StyleSheet.create({
   card: {
-    padding: 16,
+    padding: spacing.md,
   },
   inner: {
     width: '100%',
@@ -19,8 +19,8 @@ export default StyleSheet.create({
     fontVariant: ['tabular-nums'],
   },
   body: {
-    fontSize: 11.5,
-    lineHeight: 16,
+    fontSize: fontSize.xs,
+    lineHeight: lineHeight.xs,
     color: colors.inkMuted,
     marginTop: spacing.xs,
   },

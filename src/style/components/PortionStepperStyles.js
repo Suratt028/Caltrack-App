@@ -1,5 +1,5 @@
 import { StyleSheet } from 'react-native';
-import { colors, radius, spacing, typography } from '../../theme/colors';
+import { colors, radius, spacing, size, fontSize, typography } from '../../theme/colors';
 
 export default StyleSheet.create({
   fieldLabel: {
@@ -10,8 +10,8 @@ export default StyleSheet.create({
   stepper: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    padding: 4,
+    gap: spacing.xs,
+    padding: spacing.xs,
     borderRadius: radius.button,
     borderWidth: 1,
     borderColor: colors.border,
@@ -19,9 +19,9 @@ export default StyleSheet.create({
     alignSelf: 'flex-start',
   },
   button: {
-    width: 44,
-    height: 44,
-    borderRadius: 11,
+    width: size.touch,
+    height: size.touch,
+    borderRadius: radius.inner,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -33,17 +33,18 @@ export default StyleSheet.create({
   },
   input: {
     width: 64,
+    minHeight: size.touch,
     paddingVertical: spacing.sm,
-    borderRadius: 10,
+    borderRadius: radius.inner,
     backgroundColor: colors.surfaceMuted,
     textAlign: 'center',
-    fontSize: 16,
+    fontSize: fontSize.lg,
     fontWeight: '600',
     color: colors.ink,
   },
   unit: {
     ...typography.body,
     color: colors.inkMuted,
-    paddingHorizontal: 6,
+    paddingHorizontal: spacing.sm,
   },
 });

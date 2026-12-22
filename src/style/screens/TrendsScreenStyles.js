@@ -1,5 +1,5 @@
-﻿import { StyleSheet } from 'react-native';
-import { colors, spacing, typography, radius } from '../../theme/colors';
+import { StyleSheet } from 'react-native';
+import { colors, radius, spacing, size, fontSize, lineHeight, typography } from '../../theme/colors';
 
 export default StyleSheet.create({
   safe: {
@@ -7,9 +7,9 @@ export default StyleSheet.create({
     backgroundColor: colors.bg,
   },
   content: {
-    padding: 20,
-    paddingTop: 20,
-    paddingBottom: 48,
+    padding: spacing.ml,
+    paddingTop: spacing.ml,
+    paddingBottom: spacing.xxl,
   },
 
   // Range picker + date navigator
@@ -36,8 +36,8 @@ export default StyleSheet.create({
     flex: 1,
   },
   navBtn: {
-    width: 44,
-    height: 44,
+    width: size.touch,
+    height: size.touch,
     borderRadius: radius.icon,
     borderWidth: 1,
     borderColor: colors.border,
@@ -77,19 +77,19 @@ export default StyleSheet.create({
     marginBottom: spacing.xs,
   },
   fieldInput: {
-    minHeight: 46,
+    minHeight: size.touch,
     backgroundColor: colors.surfaceMuted,
     borderRadius: radius.input,
     borderWidth: 1.5,
     borderColor: colors.border,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 14,
+    paddingHorizontal: spacing.ms,
+    paddingVertical: spacing.sm,
+    fontSize: fontSize.md,
     color: colors.ink,
   },
   customHint: {
-    fontSize: 11.5,
-    lineHeight: 16,
+    fontSize: fontSize.xs,
+    lineHeight: lineHeight.xs,
     color: colors.inkMuted,
     marginTop: spacing.sm,
   },
@@ -123,17 +123,17 @@ export default StyleSheet.create({
     backgroundColor: colors.card,
     borderRadius: radius.pill,
     paddingHorizontal: spacing.sm,
-    paddingVertical: 5,
+    paddingVertical: spacing.xs,
   },
   chipText: {
-    fontSize: 12,
+    fontSize: fontSize.xs,
     fontWeight: '700',
     color: colors.primaryDark,
   },
   summaryValueRow: {
     flexDirection: 'row',
     alignItems: 'baseline',
-    gap: 6,
+    gap: spacing.sm,
     marginTop: spacing.xs,
   },
   summaryValue: {
@@ -146,8 +146,8 @@ export default StyleSheet.create({
     color: colors.inkMuted,
   },
   mintNote: {
-    fontSize: 11.5,
-    lineHeight: 16,
+    fontSize: fontSize.xs,
+    lineHeight: lineHeight.xs,
     color: colors.inkMuted,
     marginTop: spacing.xs,
   },
@@ -157,7 +157,7 @@ export default StyleSheet.create({
   },
   reminderBody: {
     ...typography.body,
-    lineHeight: 22,
+    lineHeight: lineHeight.base,
     color: colors.inkMuted,
     marginTop: spacing.xs,
   },
@@ -189,35 +189,32 @@ export default StyleSheet.create({
   },
   cardSubtitle: {
     ...typography.body,
-    fontSize: 12,
-    lineHeight: 18,
+    fontSize: fontSize.xs,
+    lineHeight: lineHeight.xs,
     color: colors.inkMuted,
     marginBottom: spacing.sm,
   },
   cardNote: {
-    fontSize: 12,
-    lineHeight: 17,
+    fontSize: fontSize.xs,
+    lineHeight: lineHeight.xs,
     color: colors.inkMuted,
     marginBottom: spacing.sm,
   },
   cardBody: {
     ...typography.body,
-    lineHeight: 22,
+    lineHeight: lineHeight.base,
     color: colors.inkMuted,
     marginTop: spacing.xs,
   },
   selectedDay: {
     ...typography.body,
-    fontSize: 13,
-    lineHeight: 19,
+    fontSize: fontSize.sm,
+    lineHeight: lineHeight.sm,
     color: colors.inkMuted,
     marginTop: spacing.sm,
   },
 
   // Table card
-  tableCard: {
-    marginBottom: spacing.md,
-  },
 
   // Weight feature card
   weightCard: {
@@ -237,17 +234,17 @@ export default StyleSheet.create({
   dateChip: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 999,
+    gap: spacing.sm,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    borderRadius: radius.pill,
     borderWidth: 1,
     borderColor: colors.border,
     backgroundColor: colors.surface,
     marginTop: spacing.xs,
   },
   dateChipText: {
-    fontSize: 13,
+    fontSize: fontSize.sm,
     fontWeight: '600',
     color: colors.ink,
   },
@@ -259,7 +256,7 @@ export default StyleSheet.create({
     gap: spacing.sm,
   },
   cardMeta: {
-    fontSize: 13,
+    fontSize: fontSize.sm,
     color: colors.inkMuted,
   },
   reminderHead: {
@@ -293,12 +290,12 @@ export default StyleSheet.create({
     borderRadius: radius.sm,
     borderWidth: 1.5,
     borderColor: colors.border,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    fontSize: 15,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.ms,
+    fontSize: fontSize.base,
     color: colors.ink,
     marginRight: spacing.sm,
-    minHeight: 50,
+    minHeight: size.control,
   },
   weightButton: {
     minWidth: 104,

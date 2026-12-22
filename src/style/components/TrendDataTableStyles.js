@@ -1,5 +1,5 @@
 import { StyleSheet } from 'react-native';
-import { colors, spacing, typography } from '../../theme/colors';
+import { colors, spacing, fontSize, lineHeight, typography } from '../../theme/colors';
 
 export default StyleSheet.create({
   wrap: {
@@ -20,30 +20,30 @@ export default StyleSheet.create({
   headRow: {
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
-    paddingBottom: 6,
-    marginBottom: 2,
+    paddingBottom: spacing.sm,
+    marginBottom: spacing.xxs,
     alignItems: 'flex-start',
   },
   bodyRow: {
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
-    paddingVertical: 7,
+    paddingVertical: spacing.sm,
     alignItems: 'center',
   },
   lastRow: {
     borderBottomWidth: 0,
   },
   headCell: {
-    fontSize: 10,
-    lineHeight: 13,
+    fontSize: fontSize.micro,
+    lineHeight: lineHeight.micro,
     fontWeight: '600',
     color: colors.inkMuted,
-    paddingRight: 4,
+    paddingRight: spacing.xs,
   },
   cell: {
-    fontSize: 12,
+    fontSize: fontSize.xs,
     color: colors.inkMuted,
-    paddingRight: 4,
+    paddingRight: spacing.xs,
     fontVariant: ['tabular-nums'],
   },
   dateHead: {

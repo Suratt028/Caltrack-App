@@ -11,6 +11,14 @@ export const MEALS = [
   { key: 'snack', label: 'ของว่าง' },
 ];
 
+// Short labels for the four-way segmented control (Log and Portion).
+export const MEAL_SEGMENTS = [
+  { value: 'breakfast', label: 'เช้า' },
+  { value: 'lunch', label: 'เที่ยง' },
+  { value: 'dinner', label: 'เย็น' },
+  { value: 'snack', label: 'ว่าง' },
+];
+
 export const MEAL_LABEL = MEALS.reduce((acc, meal) => ({ ...acc, [meal.key]: meal.label }), {});
 
 /** Suggest the meal that best matches the current time of day. */

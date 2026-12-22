@@ -1,8 +1,8 @@
 // Compares a food dataset file with the live "foods" collection. Read-only:
 // it only runs find() on MongoDB and writes local report files.
 //
-//   node scripts/compare-foods-db.js                       (thaiFoods_final.json)
-//   node scripts/compare-foods-db.js --file thaiFoods_clean.json
+//   node scripts/compare-foods-db.js                       (data/foods.json)
+//   node scripts/compare-foods-db.js --file other.json
 //
 // Outputs:
 //   reports/foods-db-snapshot-<date>.json   what the database held (backup)
@@ -18,13 +18,15 @@ const ROOT = path.join(__dirname, '..');
 const REPORT_DIR = path.join(ROOT, 'reports');
 const argv = process.argv.slice(2);
 const fileFlag = argv.indexOf('--file');
-const FILE = path.resolve(ROOT, fileFlag === -1 ? 'thaiFoods_final.json' : argv[fileFlag + 1]);
+const FILE = path.resolve(ROOT, fileFlag === -1 ? 'data/foods.json' : argv[fileFlag + 1]);
 
 const CORE = ['kcal', 'protein_g', 'fat_g', 'carbAvailable_g'];
 // Fields that describe the row's history rather than the food.
 const IGNORE = new Set([
   '_id', '__v', 'createdAt', 'updatedAt', 'originalValues', 'estimated', 'mergedFrom', 'sourceRef',
-  // bookkeeping added by scripts/merge-foods.js
+  // bookkeeping added by scripts/build-foods.js
+  'flags', 'duplicateOf',
+  // and by earlier versions of the dataset
   'valueSources', 'origins', 'completeness', 'missing', 'alternatives', 'inmuCode', 'similarTo', 'servingGrams',
 ]);
 const TOLERANCE = 0.005;
@@ -76,7 +78,7 @@ async function main() {
 
   const dbById = new Map(dbRows.map((row) => [String(row.foodId), row]));
   const fileById = new Map(fileRows.map((row) => [String(row.foodId), row]));
-  const datasetIds = new Set(JSON.parse(fs.readFileSync(path.join(ROOT, 'thaiFoods_full.json'), 'utf8')).map((r) => String(r.foodId)));
+  const datasetIds = new Set(JSON.parse(fs.readFileSync(path.join(ROOT, 'data', 'thai-table', 'thai-table.json'), 'utf8')).map((r) => String(r.foodId)));
   const mergedAway = new Map();
   fileRows.forEach((row) => (row.mergedFrom || []).forEach((id) => mergedAway.set(String(id), row.foodId)));
 
@@ -107,7 +109,7 @@ async function main() {
   });
   const dbNulls = dbRows.reduce((n, r) => n + Object.values(r).filter((v) => v === null).length, 0);
   const fileNulls = fileRows.reduce((n, r) => n + Object.values(r).filter((v) => v === null).length, 0);
-  const shares = ['thaiFoods_full.json', 'thaiFoods_clean.json'].map((f) => matchShare(dbById, f));
+  const shares = ['data/thai-table/thai-table.json', 'data/foods.json'].map((f) => matchShare(dbById, f));
 
   const classify = (row) => {
     const id = String(row.foodId);

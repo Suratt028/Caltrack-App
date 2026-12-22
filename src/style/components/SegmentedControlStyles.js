@@ -1,40 +1,44 @@
 import { StyleSheet } from 'react-native';
-import { colors, radius, spacing } from '../../theme/colors';
+import { colors, radius, spacing, size, fontSize, shadows } from '../../theme/colors';
 
 export default StyleSheet.create({
   track: {
     flexDirection: 'row',
-    gap: 4,
-    padding: 4,
+    gap: spacing.xs,
+    padding: spacing.xs,
     borderRadius: radius.button,
     backgroundColor: colors.mint,
   },
   segment: {
     flex: 1,
-    minHeight: 40,
+    minHeight: size.touch,
     paddingHorizontal: spacing.sm,
-    borderRadius: 11,
+    borderRadius: radius.inner,
     alignItems: 'center',
     justifyContent: 'center',
   },
   segmentSm: {
-    minHeight: 36,
+    minHeight: size.touch,
   },
-  segmentSelected: {
-    backgroundColor: colors.card,
-    boxShadow: '0px 4px 16px rgba(31, 58, 47, 0.06)',
-    elevation: 1,
+  thumb: {
+    position: 'absolute',
+    top: spacing.xs,
+    bottom: spacing.xs,
+    left: spacing.xs,
+    borderRadius: radius.inner,
+    backgroundColor: colors.thumb,
+    ...shadows.thumb,
   },
   segmentPressed: {
     opacity: 0.75,
   },
   segmentText: {
-    fontSize: 14,
+    fontSize: fontSize.md,
     fontWeight: '600',
     color: colors.inkMuted,
   },
   segmentTextSm: {
-    fontSize: 12.5,
+    fontSize: fontSize.sm,
   },
   segmentTextSelected: {
     color: colors.primaryDark,
