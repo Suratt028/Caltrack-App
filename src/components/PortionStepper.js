@@ -27,8 +27,18 @@ export default function PortionStepper({
 
   const clamp = (value) => Math.min(max, Math.max(min, value));
 
+  const parse = (raw) => (String(raw).trim() === '' ? NaN : Number(String(raw).replace(',', '.')));
+
+  // Apply valid numbers while typing: tapping Save on a phone doesn't blur the
+  // field first, so waiting for blur would save the previous amount.
+  const type = (raw) => {
+    setDraft(raw);
+    const parsed = parse(raw);
+    if (Number.isFinite(parsed) && parsed >= min && parsed <= max) onChange(parsed);
+  };
+
   const commit = (raw) => {
-    const parsed = Number(String(raw).replace(',', '.'));
+    const parsed = parse(raw);
     const next = Number.isFinite(parsed) ? clamp(parsed) : amount;
     onChange(next);
     setDraft(String(next));
@@ -57,7 +67,7 @@ export default function PortionStepper({
 
         <TextInput
           value={draft}
-          onChangeText={setDraft}
+          onChangeText={type}
           onBlur={() => commit(draft)}
           onSubmitEditing={() => commit(draft)}
           keyboardType="decimal-pad"

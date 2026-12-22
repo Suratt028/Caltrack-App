@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { View, Pressable, ScrollView, KeyboardAvoidingView, Platform } from 'react-native';
 import { Text } from '../components/AppText';
 import { TextInput } from '../components/AppTextInput';
@@ -8,13 +8,16 @@ import { colors, spacing } from '../theme/colors';
 import PrimaryButton from '../components/PrimaryButton';
 import {
   BMI_CATEGORIES,
+  EXERCISE_ERROR,
   EXERCISE_INTENSITIES,
   GOALS,
   WORK_ACTIVITY_LEVELS,
   calculateBMI,
   getBMIRecommendedGoal,
   getBMICategory,
+  isValidExercise,
 } from '../utils/calculations';
+import { useApp } from '../context/AppContext';
 import { useProfile } from '../data/useUserData';
 import styles from '../style/screens/OnboardingScreenStyles';
 
@@ -71,7 +74,9 @@ function OptionRow({ label, sublabel, selected, onPress }) {
 }
 
 export default function OnboardingScreen() {
+  const { logout } = useApp();
   const { completeOnboarding } = useProfile();
+  const scrollRef = useRef(null);
   const [stepIndex, setStepIndex] = useState(0);
   const [gender, setGender] = useState(null);
   const [age, setAge] = useState('');
@@ -93,16 +98,7 @@ export default function OnboardingScreen() {
     isValidNumber(age, 'age') && isValidNumber(heightCm, 'heightCm') && isValidNumber(weightKg, 'weightKg');
   const exerciseDays = Number(exerciseDaysPerWeek);
   const exerciseDuration = Number(exerciseMinutes);
-  const exerciseValid =
-    String(exerciseDaysPerWeek).trim() !== '' &&
-    String(exerciseMinutes).trim() !== '' &&
-    Number.isInteger(exerciseDays) &&
-    exerciseDays >= 0 &&
-    exerciseDays <= 7 &&
-    Number.isFinite(exerciseDuration) &&
-    exerciseDuration >= 0 &&
-    exerciseDuration <= 300 &&
-    (exerciseDays === 0 || exerciseDuration > 0);
+  const exerciseValid = isValidExercise(exerciseDaysPerWeek, exerciseMinutes);
   const bmi = bodyValid ? calculateBMI(Number(weightKg), Number(heightCm)) : null;
   const isAdult = Number(age) >= 18;
   const bmiCategory = isAdult ? getBMICategory(bmi) : null;
@@ -113,6 +109,11 @@ export default function OnboardingScreen() {
   useEffect(() => {
     if (bodyValid && !goalManuallySelected) setGoal(recommendedGoal);
   }, [bodyValid, goalManuallySelected, recommendedGoal]);
+
+  // Each step starts at its title, not where the previous one was scrolled to.
+  useEffect(() => {
+    scrollRef.current?.scrollTo({ y: 0, animated: false });
+  }, [stepIndex]);
 
   const canProceed = () => {
     if (step === 'gender') return !!gender;
@@ -130,8 +131,7 @@ export default function OnboardingScreen() {
         : 'กรอกอายุ ส่วนสูง และน้ำหนักให้ครบตามช่วงที่กำหนด';
     }
     if (step === 'activity') return 'แยกกิจกรรมจากงานออกจากวันและเวลาที่ออกกำลังกาย';
-    if (step === 'goal') return 'พิจารณาคำแนะนำจาก BMI แล้วเลือกเป้าหมายที่ต้องการ';
-    return 'แยกกิจกรรมจากงานออกจากวันและเวลาที่ออกกำลังกาย';
+    return 'พิจารณาคำแนะนำจาก BMI แล้วเลือกเป้าหมายที่ต้องการ';
   };
 
   const next = async () => {
@@ -181,13 +181,20 @@ export default function OnboardingScreen() {
           </Text>
         </View>
 
-        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        <ScrollView ref={scrollRef} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           {step === 'gender' && (
             <>
               <Text style={styles.title}>เพศของคุณ</Text>
               <Text style={styles.subtitle}>ใช้คำนวณอัตราการเผาผลาญพื้นฐาน (BMR) ของร่างกายคุณ</Text>
               <OptionRow label="ชาย" selected={gender === 'male'} onPress={() => setGender('male')} />
               <OptionRow label="หญิง" selected={gender === 'female'} onPress={() => setGender('female')} />
+              <Pressable
+                onPress={logout}
+                accessibilityRole="button"
+                style={{ minHeight: 44, justifyContent: 'center', alignSelf: 'center' }}
+              >
+                <Text style={styles.requirementHint}>ไม่ใช่บัญชีของคุณ? ออกจากระบบ</Text>
+              </Pressable>
             </>
           )}
 
@@ -263,7 +270,7 @@ export default function OnboardingScreen() {
                   onPress={() => setActivityLevel(a.key)}
                 />
               ))}
-              <Text style={styles.fieldLabel}>อยากออกกำลังกายกี่วันต่อสัปดาห์? (0–7)</Text>
+              <Text style={styles.fieldLabel}>ออกกำลังกายกี่วันต่อสัปดาห์? (0–7)</Text>
               <TextInput
                 style={styles.input}
                 value={exerciseDaysPerWeek}
@@ -271,15 +278,15 @@ export default function OnboardingScreen() {
                 keyboardType="number-pad"
                 accessibilityLabel="จำนวนวันที่ออกกำลังกายต่อสัปดาห์"
               />
-              <Text style={styles.fieldLabel}>ต่อนาที</Text>
+              <Text style={styles.fieldLabel}>ครั้งละกี่นาที? (0–300)</Text>
               <TextInput
                 style={styles.input}
                 value={exerciseMinutes}
                 onChangeText={setExerciseMinutes}
                 keyboardType="number-pad"
-                accessibilityLabel="ระยะเวลาออกกำลังกายต่อนาทีต่อครั้ง"
+                accessibilityLabel="ระยะเวลาออกกำลังกายต่อครั้ง หน่วยนาที"
               />
-              {!exerciseValid && <Text style={styles.fieldError}>กรอกวันเป็นจำนวนเต็ม 0–7 และเวลา 0–60 นาที</Text>}
+              {!exerciseValid && <Text style={styles.fieldError}>{EXERCISE_ERROR}</Text>}
               <Text style={styles.fieldLabel}>ความชอบในการออกกำลังกาย</Text>
               {EXERCISE_INTENSITIES.map((intensity) => (
                 <OptionRow

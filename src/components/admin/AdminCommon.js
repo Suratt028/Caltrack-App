@@ -1,9 +1,10 @@
 ﻿import React from 'react';
-import { Alert, Platform, View } from 'react-native';
+import { Alert, Platform, ScrollView, View } from 'react-native';
 import { Text } from '../AppText';
 import styles from '../../style/screens/AdminScreenStyles';
 import { API_BASE_URL } from '../../config';
 import { fetchWithTimeout } from '../../services/atlasService';
+import useDeviceLayout from '../../utils/useDeviceLayout';
 
 // Authenticated JSON request for admin sub-pages. If the server can't be reached,
 // it rejects with a Thai "can't reach the server" message, not the browser's "Failed to fetch".
@@ -39,6 +40,17 @@ export function formatDate(dateInput) {
 
 export function Card({ children, style }) {
   return <View style={[styles.card, style]}>{children}</View>;
+}
+
+/** Table wrapper: below desktop width the columns keep their size and the table scrolls sideways. */
+export function WideTable({ children }) {
+  const { isDesktop } = useDeviceLayout();
+  if (isDesktop) return children;
+  return (
+    <ScrollView horizontal contentContainerStyle={{ minWidth: 720, flexGrow: 1 }}>
+      <View style={{ flex: 1 }}>{children}</View>
+    </ScrollView>
+  );
 }
 
 export function Badge({ children, color = 'green' }) {

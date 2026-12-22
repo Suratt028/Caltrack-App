@@ -39,7 +39,12 @@ const WEB_LINKING = {
           Profile: 'profile',
         },
       },
-      Portion: 'log/portion/:foodId',
+      Portion: {
+        path: 'log/portion/:foodId',
+        // The food object can't live in a URL; React Navigation drops 'undefined'
+        // values, and the screen loads the food by id after a reload.
+        stringify: { food: () => 'undefined' },
+      },
     },
   },
 };

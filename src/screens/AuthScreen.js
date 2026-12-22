@@ -15,6 +15,12 @@ import styles from '../style/screens/AuthScreenStyles';
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const TOAST_DURATION_MS = 2500;
 
+// On web, /register opens the sign-up form straight away.
+const initialMode = () =>
+  Platform.OS === 'web' && typeof window !== 'undefined' && window.location?.pathname === '/register'
+    ? 'signup'
+    : 'login';
+
 function friendlyAuthError(error) {
   const msg = typeof error === 'string' ? error : error?.message || '';
   if (msg.toLowerCase().includes('invalid credentials')) {
@@ -46,14 +52,15 @@ function friendlyAuthError(error) {
 }
 
 export default function AuthScreen() {
-  const { login, register } = useApp();
-  const [mode, setMode] = useState('login');
+  const { login, register, sessionNotice, startDemo } = useApp();
+  const [mode, setMode] = useState(initialMode);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [displayName, setDisplayName] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [toast, setToast] = useState('');
   const toastTimer = useRef(null);
   // Forgot password: 'email' asks for the address, 'code' takes the emailed code + new password.
@@ -74,7 +81,7 @@ export default function AuthScreen() {
     : '';
   const cleanCode = resetCode.replace(/\D/g, '');
   const emailValid = EMAIL_PATTERN.test(trimmedEmail);
-  let canSubmit = trimmedEmail.length > 3 && password.length >= 6 && !submitting;
+  let canSubmit = emailValid && password.length >= 6 && !submitting;
   if (isForgot) {
     canSubmit = resetStep === 'email'
       ? emailValid && !submitting
@@ -85,6 +92,7 @@ export default function AuthScreen() {
     setError('');
     setNotice('');
     setPassword('');
+    setShowPassword(false);
     setResetCode('');
     setResetStep('email');
     setMode(next);
@@ -215,11 +223,14 @@ export default function AuthScreen() {
                     placeholder="เช่น สุรัตน์"
                     placeholderTextColor={colors.inkFaint}
                     autoCapitalize="words"
+                    autoComplete="name"
+                    maxLength={40}
+                    accessibilityLabel="ชื่อที่แสดง"
                   />
                 </>
               )}
 
-              <Text style={styles.fieldLabel}>{isForgot ? 'อีเมล' : 'อีเมล / เบอร์โทรศัพท์'}</Text>
+              <Text style={styles.fieldLabel}>อีเมล</Text>
               <TextInput
                 style={[styles.input, !!emailError && styles.inputError]}
                 value={email}
@@ -232,6 +243,9 @@ export default function AuthScreen() {
                 keyboardType="email-address"
                 autoCapitalize="none"
                 autoCorrect={false}
+                autoComplete="email"
+                accessibilityLabel="อีเมล"
+                onSubmitEditing={submit}
                 editable={!(isForgot && resetStep === 'code')}
               />
               {!!emailError && <Text style={styles.fieldError}>{emailError}</Text>}
@@ -252,6 +266,7 @@ export default function AuthScreen() {
                     maxLength={6}
                     autoComplete="one-time-code"
                     textContentType="oneTimeCode"
+                    accessibilityLabel="รหัสยืนยัน 6 หลัก"
                   />
                 </>
               )}
@@ -259,8 +274,9 @@ export default function AuthScreen() {
               {!(isForgot && resetStep === 'email') && (
                 <>
                   <Text style={styles.fieldLabel}>{isForgot ? 'รหัสผ่านใหม่' : 'รหัสผ่าน'}</Text>
+                  <View>
                   <TextInput
-                    style={[styles.input, !!passwordError && styles.inputError]}
+                    style={[styles.input, { paddingRight: 52 }, !!passwordError && styles.inputError]}
                     value={password}
                     onChangeText={(text) => {
                       setPassword(text);
@@ -268,10 +284,31 @@ export default function AuthScreen() {
                     }}
                     placeholder="อย่างน้อย 6 ตัวอักษร"
                     placeholderTextColor={colors.inkFaint}
-                    secureTextEntry
+                    secureTextEntry={!showPassword}
                     autoCapitalize="none"
-                    autoComplete={isForgot ? 'new-password' : undefined}
+                    autoCorrect={false}
+                    autoComplete={isLogin ? 'current-password' : 'new-password'}
+                    accessibilityLabel={isForgot ? 'รหัสผ่านใหม่' : 'รหัสผ่าน'}
+                    returnKeyType="go"
+                    onSubmitEditing={submit}
                   />
+                  <Pressable
+                    onPress={() => setShowPassword((shown) => !shown)}
+                    accessibilityRole="button"
+                    accessibilityLabel={showPassword ? 'ซ่อนรหัสผ่าน' : 'แสดงรหัสผ่าน'}
+                    style={{
+                      position: 'absolute',
+                      top: 0,
+                      bottom: 0,
+                      right: 4,
+                      width: 44,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                  >
+                    <Ionicons name={showPassword ? 'eye-off-outline' : 'eye-outline'} size={20} color={colors.inkMuted} />
+                  </Pressable>
+                  </View>
                   {!!passwordError && <Text style={styles.fieldError}>{passwordError}</Text>}
                 </>
               )}
@@ -300,6 +337,12 @@ export default function AuthScreen() {
                   >
                     <Text style={styles.linkText}>ส่งรหัสอีกครั้ง</Text>
                   </Pressable>
+                </View>
+              )}
+
+              {isLogin && !!sessionNotice && !notice && !error && (
+                <View style={styles.errorBox}>
+                  <Banner tone="warning" message={sessionNotice} />
                 </View>
               )}
 
@@ -384,6 +427,17 @@ export default function AuthScreen() {
                 </View>
                 <Ionicons name="chevron-forward" size={20} color={colors.inkMuted} />
               </Pressable>
+            )}
+
+            {!isForgot && (
+              <PrimaryButton
+                title="ดูตัวอย่างด้วยข้อมูลจำลอง"
+                variant="outline"
+                icon="eye-outline"
+                onPress={startDemo}
+                accessibilityHint="เปิดแอปด้วยข้อมูลตัวอย่าง โดยไม่ต้องมีบัญชี"
+                style={{ marginTop: 12 }}
+              />
             )}
 
             <Pressable

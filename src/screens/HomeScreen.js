@@ -5,7 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../theme/colors';
 import { useApp } from '../context/AppContext';
-import { useFoodLogs, useProfile } from '../data/useUserData';
+import { useFoodLogs, useProfile, useWeights } from '../data/useUserData';
 import CalorieRing from '../components/CalorieRing';
 import MacroBar from '../components/MacroBar';
 import Card from '../components/Card';
@@ -15,14 +15,17 @@ import Banner from '../components/Banner';
 import MealEntryCard from '../components/MealEntryCard';
 import { MEALS, MEAL_LABEL, defaultMealForNow } from '../components/MealChips';
 import useDeviceLayout from '../utils/useDeviceLayout';
+import WeekOverviewCard from '../components/WeekOverviewCard';
+import { isDemoUser } from '../data/demoData';
 import AnnouncementsBanner from '../components/AnnouncementsBanner';
 import { calculateAgeBasedMacroGoals, calculateBMI, getBMICategory, todayKey } from '../utils/calculations';
 import { confirmAction } from '../utils/confirm';
+import { entryClock, entryMinutes, entryServing } from '../utils/logEntry';
 import styles from '../style/screens/HomeScreenStyles';
 
 const formatNumber = (v) => Math.round(Number(v) || 0).toLocaleString('th-TH');
 
-const sortByTime = (a, b) => String(a.time || '').localeCompare(String(b.time || ''));
+const sortByTime = (a, b) => entryMinutes(a.time) - entryMinutes(b.time);
 
 function dateForOffset(offset) {
   const date = new Date();
@@ -30,34 +33,14 @@ function dateForOffset(offset) {
   return date;
 }
 
-// Entry times are ISO timestamps; older ones may be "HH:mm".
-function timeValue(time) {
-  if (!time) return -1;
-  const hhmm = /^(\d{1,2}):(\d{2})$/.exec(String(time));
-  if (hhmm) return Number(hhmm[1]) * 60 + Number(hhmm[2]);
-  const date = new Date(time);
-  return Number.isNaN(date.getTime()) ? -1 : date.getHours() * 60 + date.getMinutes();
-}
-function clockOf(time) {
-  const minutes = timeValue(time);
-  if (minutes < 0) return '';
-  return `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
-}
-function servingText(entry) {
-  const count = Number(entry.servings) || 0;
-  const grams = Number(entry.grams) || 0;
-  if (entry.unit === 'กรัม' && grams > 0) return `${formatNumber(grams)} กรัม`;
-  if (entry.unit && count > 0) return `${count} ${entry.unit}`;
-  return count > 0 ? `${count} ที่` : '';
-}
-
 export default function HomeScreen({ navigation }) {
-  const { user } = useApp();
+  const { user, logout } = useApp();
   // Desktop web gets the two-column layout from the Figma desktop home.
   const { isDesktop: wide } = useDeviceLayout();
   const isDesktop = Platform.OS === 'web' && wide;
   const { profile } = useProfile();
   const { getDayTotals, logsByDay, removeFoodLog } = useFoodLogs();
+  const { weightsByDay } = useWeights();
   const [notice, setNotice] = useState(null);
   // 0 = today, -1 = yesterday, …; the header arrows move between days.
   const [dayOffset, setDayOffset] = useState(0);
@@ -135,7 +118,7 @@ export default function HomeScreen({ navigation }) {
   // Today shows every meal so each has its own "+"; past days only what was logged.
   const visibleGroups = mealGroups.filter((group) => isToday || group.entries.length > 0);
   // Most recently eaten entry of the selected day (for the desktop "latest" card).
-  const latestEntry = [...todayEntries].sort((a, b) => (timeValue(b.time) - timeValue(a.time)))[0] || null;
+  const latestEntry = [...todayEntries].sort((a, b) => sortByTime(b, a))[0] || null;
 
   // ----- Blocks (shared by the phone and desktop layouts) ----------------------
 
@@ -178,6 +161,13 @@ export default function HomeScreen({ navigation }) {
     <>
       {/* Scheduled notices from the admin (maintenance, updates…) */}
       <AnnouncementsBanner />
+      {isDemoUser(user) ? (
+        <Card style={[styles.block, styles.mintCard]}>
+          <Text style={styles.sectionTitle}>กำลังดูข้อมูลจำลอง</Text>
+          <Text style={styles.explainText}>ลองใช้ได้ทุกหน้า สิ่งที่บันทึกจะหายไปเมื่อออกจากตัวอย่าง</Text>
+          <PrimaryButton title="สมัครหรือเข้าสู่ระบบ" icon="log-in-outline" onPress={logout} style={styles.noGoalCta} />
+        </Card>
+      ) : null}
       {notice ? (
         <Banner tone={notice.tone} message={notice.message} onDismiss={() => setNotice(null)} style={styles.banner} />
       ) : null}
@@ -268,6 +258,16 @@ export default function HomeScreen({ navigation }) {
     </>
   );
 
+  const weekBlock = isToday ? (
+    <WeekOverviewCard
+      logsByDay={logsByDay}
+      weightsByDay={weightsByDay}
+      goalKcal={calorieGoal}
+      profileWeightKg={profile?.weightKg}
+      style={styles.block}
+    />
+  ) : null;
+
   const healthBlock = profile ? (
     <Card style={styles.block}>
       <Text style={styles.sectionTitle}>ข้อเสนอแนะสุขภาพ</Text>
@@ -311,7 +311,7 @@ export default function HomeScreen({ navigation }) {
 
       {!isToday && todayEntries.length === 0 ? (
         <Card style={styles.block}>
-          <EmptyState icon="calendar-outline" title="ไม่มีบันทึกในวันนี้" message="วันที่ไม่ได้บันทึกจะไม่ถูกนับในแนวโน้ม" />
+          <EmptyState icon="calendar-outline" title="วันนั้นไม่มีบันทึก" message="วันที่ไม่ได้บันทึกจะไม่ถูกนับในแนวโน้ม" />
         </Card>
       ) : (
         <View style={styles.block}>
@@ -410,11 +410,11 @@ export default function HomeScreen({ navigation }) {
   const latestMealCard = latestEntry ? (
     <Card style={[styles.block, styles.latestCard]}>
       <Text style={styles.latestMeta}>
-        {[MEAL_LABEL[latestEntry.meal] || 'รายการล่าสุด', clockOf(latestEntry.time)].filter(Boolean).join(' · ')}
+        {[MEAL_LABEL[latestEntry.meal] || 'รายการล่าสุด', entryClock(latestEntry.time)].filter(Boolean).join(' · ')}
       </Text>
       <Text style={styles.latestName} numberOfLines={2}>{latestEntry.name}</Text>
       <Text style={styles.latestDetail}>
-        {[servingText(latestEntry), `${formatNumber(latestEntry.kcal)} kcal`].filter(Boolean).join(' · ')}
+        {[entryServing(latestEntry), `${formatNumber(latestEntry.kcal)} kcal`].filter(Boolean).join(' · ')}
       </Text>
       <Text style={styles.latestNote}>บันทึกอยู่ในยอด{isToday ? 'วันนี้' : 'ของวันนั้น'}แล้ว</Text>
     </Card>
@@ -462,6 +462,7 @@ export default function HomeScreen({ navigation }) {
           <View style={styles.desktopGrid}>
             <View style={styles.desktopLeft}>
               {energyBlock}
+              {weekBlock}
               {reflectBlock}
               {goalCard}
               {healthBlock}
@@ -490,9 +491,10 @@ export default function HomeScreen({ navigation }) {
         {backToToday}
         {noticeBanner}
         {energyBlock}
-        {healthBlock}
         {/* Food for the selected day, grouped by meal */}
         {foodBlock}
+        {weekBlock}
+        {healthBlock}
         {/* Reflective card — today only. Logging lives in the tab bar (Log / Scan). */}
         {reflectBlock}
       </ScrollView>
