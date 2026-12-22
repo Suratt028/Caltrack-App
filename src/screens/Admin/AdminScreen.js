@@ -559,7 +559,7 @@ function Users({ initialQuery = '', users, userTotal, token, onRefresh }) {
         </Text>
         <View style={[styles.tableCell, { flexDirection: 'row', gap: 8 }]}>
           <Pressable onPress={() => handleOpenEdit(user)}>
-            <Text style={{ color: colors.sky, fontWeight: '600', fontSize: 13 }}>แก้ไข</Text>
+            <Text style={{ color: colors.skyDark, fontWeight: '600', fontSize: 13 }}>แก้ไข</Text>
           </Pressable>
           {!isAdmin && (
             <Pressable onPress={() => handleInspectLogs(user)}>

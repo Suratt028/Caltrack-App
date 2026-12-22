@@ -328,9 +328,17 @@ export default function ScanScreen({ navigation }) {
                   onValueChange={setStoreImageConsent}
                   accessibilityLabel="ยินยอมให้เก็บรูปสแกนเพื่อทบทวนผล"
                 />
-                <Text style={styles.consentText}>
-                  เก็บรูปนี้ไว้ทบทวนผลภายหลัง (ไม่บังคับ)
-                </Text>
+                {/* The text toggles too: the switch alone is a small target. */}
+                <Pressable
+                  onPress={() => setStoreImageConsent((stored) => !stored)}
+                  accessible={false}
+                  focusable={false}
+                  style={{ flex: 1, minHeight: 44, justifyContent: 'center' }}
+                >
+                  <Text style={[styles.consentText, { flex: 0 }]}>
+                    เก็บรูปนี้ไว้ทบทวนผลภายหลัง (ไม่บังคับ)
+                  </Text>
+                </Pressable>
               </View>
             </View>
 
