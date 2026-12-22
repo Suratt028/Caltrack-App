@@ -4,7 +4,7 @@ import { Text } from '../AppText';
 import { TextInput } from '../AppTextInput';
 import styles from '../../style/screens/AdminScreenStyles';
 import { colors } from '../../theme/colors';
-import { Title, Stat, Card, Badge, formatDate, adminRequest } from './AdminCommon';
+import { Title, Stat, Card, Badge, WideTable, formatDate, adminRequest } from './AdminCommon';
 
 const SCAN_STATUS = {
   success: { label: 'Success', color: 'green' },
@@ -154,6 +154,7 @@ export default function AiScan({ token }) {
             <Text style={{ color: colors.primary, fontWeight: '700' }}>รีเฟรช</Text>
           </Pressable>
         </View>
+        <WideTable>
         <View style={styles.tableHead}>
           <Text style={styles.tableCell}>Time / Input</Text>
           <Text style={styles.tableCell}>AI Prediction</Text>
@@ -187,6 +188,7 @@ export default function AiScan({ token }) {
             </View>
           );
         })}
+        </WideTable>
       </Card>
     </>
   );

@@ -3,7 +3,7 @@ import { View, Pressable, ActivityIndicator } from 'react-native';
 import { Text } from '../AppText';
 import styles from '../../style/screens/AdminScreenStyles';
 import { colors } from '../../theme/colors';
-import { Title, Card, Badge, formatDate, notify } from './AdminCommon';
+import { Title, Card, Badge, WideTable, formatDate, notify } from './AdminCommon';
 import { confirmAsync } from '../../utils/confirm';
 import { fetchAllTickets, updateTicketStatus, deleteTicket } from '../../services/atlasService';
 
@@ -76,7 +76,7 @@ export default function Support({ token }) {
         ) : tickets.length === 0 ? (
           <Text style={{ color: colors.inkMuted, fontStyle: 'italic', paddingVertical: 12 }}>ยังไม่มีรายงานปัญหาจากผู้ใช้</Text>
         ) : (
-          <>
+          <WideTable>
             <View style={styles.tableHead}>
               <Text style={styles.tableCell}>Ticket ID</Text>
               <Text style={styles.tableCell}>User</Text>
@@ -106,7 +106,7 @@ export default function Support({ token }) {
                 </View>
               </View>
             ))}
-          </>
+          </WideTable>
         )}
       </Card>
     </>

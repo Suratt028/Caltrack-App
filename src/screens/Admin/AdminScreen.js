@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, View, Modal, StyleSheet } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Pressable, Platform, ScrollView, View, Modal, StyleSheet } from 'react-native';
 import { Text } from '../../components/AppText';
 import { TextInput } from '../../components/AppTextInput';
 import { API_BASE_URL } from '../../config';
@@ -10,8 +10,12 @@ import { colors } from '../../theme/colors';
 import styles from '../../style/screens/AdminScreenStyles';
 
 // Import Shared Helpers/Components (ถอย 2 ชั้น)
-import { Title, Stat, Card, Badge, formatDate, notify } from '../../components/admin/AdminCommon';
+import { Title, Stat, Card, Badge, WideTable, adminRequest, formatDate } from '../../components/admin/AdminCommon';
 import { confirmAsync } from '../../utils/confirm';
+import { entryClock } from '../../utils/logEntry';
+import useDeviceLayout from '../../utils/useDeviceLayout';
+
+import { MEAL_LABEL } from '../../components/MealChips';
 
 // Import Sub-pages (ถอย 2 ชั้น)
 import AiScan from '../../components/admin/AiScan';
@@ -31,26 +35,16 @@ const NAV = [
   ['support', 'Support'],
 ];
 
-async function api(path, token, options = {}) {
-  const response = await fetchWithTimeout(`${API_BASE_URL}${path}`, {
-    ...options,
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
-      ...(options.headers || {}),
-    },
-  });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    const error = new Error(data.error || 'Request failed');
-    error.status = response.status;
-    throw error;
-  }
-  return data;
-}
+const EMPTY_FOOD = { foodId: '', nameTh: '', nameEn: '', kcal: '', protein_g: '', carbAvailable_g: '', fat_g: '' };
+
+// Blank means "not measured", which the food database keeps as missing, not 0.
+const numberOrUndefined = (value) => (String(value).trim() === '' ? undefined : Number(value));
 
 export default function AdminScreen() {
-  const { logout: clearAppSession } = useApp();
+  const { logout: clearAppSession, user } = useApp();
+  // The fixed sidebar and wide tables only fit from desktop width up.
+  const { isDesktop } = useDeviceLayout();
+  const foodRequest = useRef(0);
   const [token, setToken] = useState(null);
   const [authChecked, setAuthChecked] = useState(false);
   const [loginNotice, setLoginNotice] = useState('');
@@ -63,15 +57,7 @@ export default function AdminScreen() {
   const [foods, setFoods] = useState([]);
   const [query, setQuery] = useState('');
   const [foodFormOpen, setFoodFormOpen] = useState(false);
-  const [foodForm, setFoodForm] = useState({
-    foodId: '',
-    nameTh: '',
-    nameEn: '',
-    kcal: '',
-    protein_g: '',
-    carbAvailable_g: '',
-    fat_g: '',
-  });
+  const [foodForm, setFoodForm] = useState(EMPTY_FOOD);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -98,6 +84,14 @@ export default function AdminScreen() {
     setLoginNotice(notice);
   }
 
+  // Answers to an older search are dropped, so fast typing can't show stale rows.
+  async function loadFoods(activeToken) {
+    const request = ++foodRequest.current;
+    const search = query.trim() ? `q=${encodeURIComponent(query.trim())}&` : '';
+    const data = await adminRequest(`/admin/foods?${search}limit=100`, activeToken);
+    if (request === foodRequest.current) setFoods(data.foods || []);
+  }
+
   async function refresh(nextToken) {
     const activeToken = nextToken || token;
     if (!activeToken) return;
@@ -105,16 +99,14 @@ export default function AdminScreen() {
     setBusy(true);
     setError('');
     try {
-      const foodPath = query ? `/admin/foods?q=${encodeURIComponent(query)}&limit=100` : '/admin/foods?limit=100';
-      const [overview, userData, foodData] = await Promise.all([
-        api('/admin/overview', activeToken),
-        api('/admin/users', activeToken),
-        api(foodPath, activeToken),
+      const [overview, userData] = await Promise.all([
+        adminRequest('/admin/overview', activeToken),
+        adminRequest('/admin/users', activeToken),
+        loadFoods(activeToken),
       ]);
       setSummary(overview);
       setUsers(userData.users || []);
       setUserTotal(userData.total ?? (userData.users || []).length);
-      setFoods(foodData.foods || []);
     } catch (requestError) {
       if (requestError.status === 401) {
         await signOutAdmin('เซสชันแอดมินหมดอายุหรือไม่ถูกต้อง กรุณาเข้าสู่ระบบใหม่');
@@ -149,10 +141,13 @@ export default function AdminScreen() {
 
   useEffect(() => {
     if (token && page === 'foods') {
-      const timer = setTimeout(() => refresh(token), 300);
+      const timer = setTimeout(() => {
+        loadFoods(token).catch((requestError) => setError(requestError.message));
+      }, 300);
       return () => clearTimeout(timer);
     }
-  }, [query]);
+    return undefined;
+  }, [query, page, token]);
 
   async function logout() {
     try {
@@ -161,7 +156,8 @@ export default function AdminScreen() {
     // Also clears the user record, legacy data keys and the query cache.
     await clearAppSession();
     setToken(null);
-    if (typeof window !== 'undefined') {
+    // Native has a window object but no location.
+    if (Platform.OS === 'web') {
       window.location.href = '/';
     }
   }
@@ -170,7 +166,7 @@ export default function AdminScreen() {
     if (!foodId) return setError('รายการนี้ไม่มี Food ID จึงลบผ่านหน้านี้ไม่ได้');
     if (!(await confirmAsync({ title: `ลบอาหาร ${foodId} ออกจากฐานข้อมูลใช่หรือไม่?`, confirmLabel: 'ลบ' }))) return;
     try {
-      await api(`/admin/foods/${encodeURIComponent(foodId)}`, token, { method: 'DELETE' });
+      await adminRequest(`/admin/foods/${encodeURIComponent(foodId)}`, token, { method: 'DELETE' });
       await refresh(token);
     } catch (requestError) {
       setError(requestError.message);
@@ -178,18 +174,25 @@ export default function AdminScreen() {
   }
 
   async function createFood() {
+    setError('');
+    if (!foodForm.foodId.trim() || !foodForm.nameTh.trim()) return setError('กรอก Food ID และชื่อภาษาไทย');
+    const numbers = Object.fromEntries(
+      ['kcal', 'protein_g', 'carbAvailable_g', 'fat_g'].map((field) => [field, numberOrUndefined(foodForm[field])])
+    );
+    if (Object.values(numbers).some((value) => value !== undefined && !(value >= 0))) {
+      return setError('ค่าสารอาหารต้องเป็นตัวเลขตั้งแต่ 0 ขึ้นไป');
+    }
     try {
-      await api('/admin/foods', token, {
+      await adminRequest('/admin/foods', token, {
         method: 'POST',
         body: JSON.stringify({
-          ...foodForm,
-          kcal: Number(foodForm.kcal) || 0,
-          protein_g: Number(foodForm.protein_g) || 0,
-          carbAvailable_g: Number(foodForm.carbAvailable_g) || 0,
-          fat_g: Number(foodForm.fat_g) || 0,
+          foodId: foodForm.foodId.trim(),
+          nameTh: foodForm.nameTh.trim(),
+          nameEn: foodForm.nameEn.trim(),
+          ...numbers,
         }),
       });
-      setFoodForm({ foodId: '', nameTh: '', nameEn: '', kcal: '', protein_g: '', carbAvailable_g: '', fat_g: '' });
+      setFoodForm(EMPTY_FOOD);
       setFoodFormOpen(false);
       await refresh(token);
     } catch (requestError) {
@@ -209,42 +212,57 @@ export default function AdminScreen() {
     return <AdminLogin notice={loginNotice} onLoggedIn={handleAdminLogin} onExit={logout} />;
   }
 
+  const navItem = ([key, label]) => (
+    <Pressable
+      key={key}
+      onPress={() => setPage(key)}
+      accessibilityRole="tab"
+      accessibilityState={{ selected: page === key }}
+      style={[styles.nav, page === key && styles.navActive, !isDesktop && { marginBottom: 0 }]}
+    >
+      <Text style={[styles.navText, page === key && styles.navTextActive]}>{label}</Text>
+    </Pressable>
+  );
+
   return (
-    <View style={styles.shell}>
-      <View style={styles.sidebar}>
-        <Text style={styles.brand}>CalTrack <Text style={styles.brandSub}>Admin</Text></Text>
-        {NAV.slice(0, 6).map(([key, label]) => (
-          <Pressable key={key} onPress={() => setPage(key)} style={[styles.nav, page === key && styles.navActive]}>
-            <Text style={[styles.navText, page === key && styles.navTextActive]}>{label}</Text>
-          </Pressable>
-        ))}
-        <View style={styles.separator} />
-        {NAV.slice(6).map(([key, label]) => (
-          <Pressable key={key} onPress={() => setPage(key)} style={[styles.nav, page === key && styles.navActive]}>
-            <Text style={[styles.navText, page === key && styles.navTextActive]}>{label}</Text>
-          </Pressable>
-        ))}
-        <Text style={styles.version}>CalTrack Admin v1.0</Text>
-      </View>
+    <View style={[styles.shell, !isDesktop && { flexDirection: 'column' }]}>
+      {isDesktop ? (
+        <View style={styles.sidebar}>
+          <Text style={styles.brand}>CalTrack <Text style={styles.brandSub}>Admin</Text></Text>
+          {NAV.slice(0, 6).map(navItem)}
+          <View style={styles.separator} />
+          {NAV.slice(6).map(navItem)}
+          <Text style={styles.version}>CalTrack Admin v1.0</Text>
+        </View>
+      ) : (
+        <View style={{ backgroundColor: colors.primaryDark }}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ padding: 8 }}>
+            {NAV.map(navItem)}
+          </ScrollView>
+        </View>
+      )}
 
       <View style={styles.main}>
-        <View style={styles.topbar}>
+        <View style={[styles.topbar, !isDesktop && { paddingHorizontal: 16, gap: 12 }]}>
           <TextInput
             value={globalSearch}
             onChangeText={setGlobalSearch}
             onSubmitEditing={runGlobalSearch}
             returnKeyType="search"
             placeholder="ค้นหาผู้ใช้ (ชื่อ/อีเมล) หรือ food: ชื่ออาหาร แล้วกด Enter"
-            style={styles.search}
+            accessibilityLabel="ค้นหาผู้ใช้หรืออาหาร"
+            style={[styles.search, !isDesktop && { width: 'auto', flex: 1, minWidth: 0 }]}
           />
           <View style={styles.admin}>
-            <Text style={styles.avatar}>A</Text>
-            <Text style={styles.adminName}>Administrator</Text>
-            <Pressable onPress={logout}><Text style={styles.logout}>Sign out</Text></Pressable>
+            {isDesktop && <Text style={styles.avatar}>A</Text>}
+            {isDesktop && <Text style={styles.adminName}>{(user?.role === 'admin' && user.displayName) || 'Administrator'}</Text>}
+            <Pressable onPress={logout} accessibilityRole="button" hitSlop={8}>
+              <Text style={styles.logout}>Sign out</Text>
+            </Pressable>
           </View>
         </View>
 
-        <ScrollView contentContainerStyle={styles.content}>
+        <ScrollView contentContainerStyle={[styles.content, !isDesktop && { padding: 16 }]}>
           {error ? <Text style={styles.error}>{error}</Text> : null}
           {busy ? <ActivityIndicator color={colors.primary} /> : null}
 
@@ -419,6 +437,7 @@ function Users({ initialQuery = '', users, userTotal, token, onRefresh }) {
   const [inspectingUser, setInspectingUser] = useState(null);
   const [userLogs, setUserLogs] = useState([]);
   const [loadingLogs, setLoadingLogs] = useState(false);
+  const [logsError, setLogsError] = useState('');
   const [actionError, setActionError] = useState('');
   // Searching goes to the server so it covers every account, not just the first page.
   const [searchResult, setSearchResult] = useState(null);
@@ -434,7 +453,7 @@ function Users({ initialQuery = '', users, userTotal, token, onRefresh }) {
     const timer = setTimeout(async () => {
       setSearching(true);
       try {
-        const data = await api(`/admin/users?q=${encodeURIComponent(trimmedQuery)}&limit=500`, token);
+        const data = await adminRequest(`/admin/users?q=${encodeURIComponent(trimmedQuery)}&limit=500`, token);
         if (!cancelled) setSearchResult({ users: data.users || [], total: data.total ?? 0 });
       } catch (err) {
         if (!cancelled) setActionError(err.message || 'ค้นหาผู้ใช้ไม่สำเร็จ');
@@ -456,7 +475,7 @@ function Users({ initialQuery = '', users, userTotal, token, onRefresh }) {
   const handleCreateUser = async () => {
     setActionError('');
     try {
-      await api('/admin/users', token, {
+      await adminRequest('/admin/users', token, {
         method: 'POST',
         body: JSON.stringify(newUser),
       });
@@ -478,7 +497,7 @@ function Users({ initialQuery = '', users, userTotal, token, onRefresh }) {
     if (!editingUser) return;
     setActionError('');
     try {
-      await api(`/admin/users/${editingUser._id}`, token, {
+      await adminRequest(`/admin/users/${editingUser._id}`, token, {
         method: 'PATCH',
         body: JSON.stringify(editForm),
       });
@@ -497,7 +516,7 @@ function Users({ initialQuery = '', users, userTotal, token, onRefresh }) {
     }))) return;
     setActionError('');
     try {
-      await api(`/admin/users/${userId}`, token, { method: 'DELETE' });
+      await adminRequest(`/admin/users/${userId}`, token, { method: 'DELETE' });
       onRefresh();
     } catch (err) {
       setActionError(err.message || 'ไม่สามารถลบผู้ใช้ได้');
@@ -507,12 +526,13 @@ function Users({ initialQuery = '', users, userTotal, token, onRefresh }) {
   const handleInspectLogs = async (user) => {
     setInspectingUser(user);
     setLoadingLogs(true);
+    setLogsError('');
     setUserLogs([]);
     try {
-      const data = await api(`/admin/users/${user._id}/logs`, token);
+      const data = await adminRequest(`/admin/users/${user._id}/logs`, token);
       setUserLogs(data.logs || []);
     } catch (err) {
-      notify('ไม่สามารถดึงบันทึกอาหารได้: ' + err.message);
+      setLogsError(err.message || 'ไม่สามารถดึงบันทึกอาหารได้');
     } finally {
       setLoadingLogs(false);
     }
@@ -556,6 +576,7 @@ function Users({ initialQuery = '', users, userTotal, token, onRefresh }) {
   const table = (title, list, emptyMessage, isAdmin = false) => (
     <Card style={{ flexBasis: 'auto' }}>
       <Text style={styles.sectionTitle}>{title}</Text>
+      <WideTable>
       <View style={styles.tableHead}>
         <Text style={[styles.tableCell, { flex: 1 }]}>{isAdmin ? 'Name' : 'Name (Click to inspect)'}</Text>
         <Text style={styles.tableCell}>Email</Text>
@@ -564,6 +585,7 @@ function Users({ initialQuery = '', users, userTotal, token, onRefresh }) {
         <Text style={styles.tableCell}>Actions</Text>
       </View>
       {list.length > 0 ? renderUserRows(list, isAdmin) : <Text style={styles.emptyText}>{emptyMessage}</Text>}
+      </WideTable>
       <Text style={styles.footnote}>Showing {list.length} records from API.</Text>
     </Card>
   );
@@ -574,14 +596,14 @@ function Users({ initialQuery = '', users, userTotal, token, onRefresh }) {
 
       {actionError ? <Text style={styles.error}>{actionError}</Text> : null}
 
-      <View style={styles.filterRow}>
+      <View style={[styles.filterRow, { flexWrap: 'wrap' }]}>
         <TextInput
           value={userQuery}
           onChangeText={setUserQuery}
           placeholder="Search name or email..."
           style={styles.filter}
         />
-        <Pressable style={styles.primarySmall} onPress={() => setAddUserOpen((open) => !open)}>
+        <Pressable style={[styles.primarySmall, { paddingVertical: 10 }]} onPress={() => setAddUserOpen((open) => !open)}>
           <Text style={styles.primaryText}>{addUserOpen ? 'ปิดฟอร์ม' : '+ เพิ่มผู้ใช้ / แอดมินใหม่'}</Text>
         </Pressable>
       </View>
@@ -686,14 +708,14 @@ function Users({ initialQuery = '', users, userTotal, token, onRefresh }) {
 
       {/* Inspect Food Logs Modal */}
       {inspectingUser && (
-        <Modal visible transparent animationType="fade">
+        <Modal visible transparent animationType="fade" onRequestClose={() => setInspectingUser(null)}>
           <View style={modalStyles.overlay}>
             <View style={modalStyles.container}>
               <View style={modalStyles.header}>
                 <Text style={modalStyles.title}>
                   รายการอาหารของ: {inspectingUser.displayName || inspectingUser.email}
                 </Text>
-                <Pressable onPress={() => setInspectingUser(null)}>
+                <Pressable onPress={() => setInspectingUser(null)} accessibilityRole="button" accessibilityLabel="ปิด" hitSlop={12}>
                   <Text style={{ fontSize: 18, fontWeight: 'bold' }}>✕</Text>
                 </Pressable>
               </View>
@@ -701,37 +723,35 @@ function Users({ initialQuery = '', users, userTotal, token, onRefresh }) {
               <ScrollView style={{ maxHeight: 400 }}>
                 {loadingLogs ? (
                   <ActivityIndicator color={colors.primary} style={{ marginVertical: 20 }} />
+                ) : logsError ? (
+                  <Text style={styles.error}>{logsError}</Text>
                 ) : userLogs.length === 0 ? (
-                  <Text style={{ padding: 16, color: colors.inkMuted, fontStyle: 'italic' }}>ผู้ใช้นี้ยังไม่มีบันทึกรายการอาหารในฐานข้อมูล `user.foods`</Text>
+                  <Text style={{ padding: 16, color: colors.inkMuted, fontStyle: 'italic' }}>ผู้ใช้นี้ยังไม่มีบันทึกอาหาร</Text>
                 ) : (
                   userLogs.map((log) => {
-                    const foodTitle = log.foodName || log.name || 'อาหารที่ไม่ระบุชื่อ';
-                    const kcal = log.kcal || log.calories || 0;
-                    const protein = log.protein || 0;
-                    const carbs = log.carbs || 0;
-                    const fat = log.fat || 0;
+                    // Older rows only have the entry; newer ones copy its totals to the top level.
+                    const entry = log.entry && typeof log.entry === 'object' ? log.entry : {};
+                    const foodTitle = log.foodName || entry.name || 'อาหารที่ไม่ระบุชื่อ';
+                    const kcal = Math.round(Number(log.kcal ?? entry.kcal) || 0);
+                    const protein = Math.round(Number(log.protein ?? entry.protein) || 0);
+                    const carbs = Math.round(Number(log.carbs ?? entry.carbs) || 0);
+                    const fat = Math.round(Number(log.fat ?? entry.fat) || 0);
+                    const meta = [log.dateKey || formatDate(log.createdAt), MEAL_LABEL[entry.meal], entryClock(entry.time)];
 
                     return (
                       <View key={log._id} style={modalStyles.logRow}>
                         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                           <Text style={{ fontWeight: 'bold', color: colors.primary, fontSize: 14 }}>{foodTitle}</Text>
-                          <Text style={{ fontSize: 12, color: colors.inkMuted }}>{log.dateKey || formatDate(log.createdAt)}</Text>
+                          <Text style={{ fontSize: 12, color: colors.inkMuted }}>{meta.filter(Boolean).join(' · ')}</Text>
                         </View>
                         <Text style={{ fontSize: 13, color: colors.ink, marginTop: 4 }}>
                           พลังงาน: <Text style={{ fontWeight: 'bold', color: colors.carbStrong }}>{kcal} kcal</Text> | โปรตีน: {protein}g | คาร์บ: {carbs}g | ไขมัน: {fat}g
                         </Text>
-                        {log.entry && typeof log.entry === 'object' ? (
-                          <View style={{ marginTop: 4, paddingLeft: 8, borderLeftWidth: 2, borderLeftColor: colors.primary }}>
-                            {Object.entries(log.entry).map(([mKey, item]) => {
-                              if (!item || typeof item !== 'object') return null;
-                              return (
-                                <Text key={mKey} style={{ fontSize: 12, color: colors.inkMuted }}>
-                                  • {mKey}: {item.name || item.foodName} ({item.kcal || item.calories || 0} kcal)
-                                </Text>
-                              );
-                            })}
-                          </View>
-                        ) : null}
+                        {(Array.isArray(entry.items) ? entry.items : []).map((item, index) => (
+                          <Text key={item.id || index} style={{ fontSize: 12, color: colors.inkMuted, marginTop: 2 }}>
+                            • {item.name} {item.grams ? `${Math.round(Number(item.grams))} ก. ` : ''}({Math.round(Number(item.nutrition?.kcal) || 0)} kcal)
+                          </Text>
+                        ))}
                       </View>
                     );
                   })
@@ -754,14 +774,14 @@ function Foods({ foods, query, setQuery, removeFood, foodForm, setFoodForm, food
   return (
     <>
       <Title name="Food database" detail={`ฐานข้อมูลอาหารจริงจากระบบ MongoDB (${foods.length} รายการที่ค้นเจอ)`} />
-      <View style={styles.filterRow}>
+      <View style={[styles.filterRow, { flexWrap: 'wrap' }]}>
         <TextInput
           value={query}
           onChangeText={setQuery}
           placeholder="ค้นหาชื่ออาหาร (ภาษาไทย หรือ English)..."
           style={styles.filter}
         />
-        <Pressable style={styles.primarySmall} onPress={() => setFoodFormOpen((open) => !open)}>
+        <Pressable style={[styles.primarySmall, { paddingVertical: 10 }]} onPress={() => setFoodFormOpen((open) => !open)}>
           <Text style={styles.primaryText}>{foodFormOpen ? 'Close form' : '+ Add food'}</Text>
         </Pressable>
       </View>
@@ -796,6 +816,7 @@ function Foods({ foods, query, setQuery, removeFood, foodForm, setFoodForm, food
       ) : null}
 
       <Card style={{ flexBasis: 'auto' }}>
+        <WideTable>
         <View style={styles.tableHead}>
           <Text style={styles.tableCell}>Food ID</Text>
           <Text style={styles.tableCell}>Name (TH / EN)</Text>
@@ -820,12 +841,13 @@ function Foods({ foods, query, setQuery, removeFood, foodForm, setFoodForm, food
               <Text style={styles.tableCell}>{food.protein_g ?? '-'}</Text>
               <Text style={styles.tableCell}>{food.carbAvailable_g ?? food.carbs ?? '-'}</Text>
               <Text style={styles.tableCell}>{food.fat_g ?? food.fat ?? '-'}</Text>
-              <Pressable onPress={() => removeFood(food.foodId)}>
+              <Pressable onPress={() => removeFood(food.foodId)} style={{ flex: 1 }} accessibilityRole="button">
                 <Text style={styles.delete}>Delete</Text>
               </Pressable>
             </View>
           ))
         )}
+        </WideTable>
         <Text style={styles.footnote}>ข้อมูลอาหารดึงจาก MongoDB `foods` collection ตรงตามฐานข้อมูลจริง</Text>
       </Card>
     </>
