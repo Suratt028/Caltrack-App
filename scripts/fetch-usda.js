@@ -12,8 +12,8 @@
 // SR Legacy and FNDDS ("Survey") in JSON. A free API key: https://fdc.nal.usda.gov/api-key-signup
 //
 // Output: data/usda/usda-foods.json — values per 100 g, our field names, every
-// row citing its fdcId and data type. scripts/build-final-foods.js adds these
-// rows to thaiFoods_final.json.
+// row citing its fdcId and data type. scripts/build-foods.js adds these rows to
+// data/foods.json.
 //
 // USDA FoodData Central data are public domain (CC0 1.0); USDA asks to be cited as:
 //   U.S. Department of Agriculture, Agricultural Research Service. FoodData Central. https://fdc.nal.usda.gov/
@@ -43,7 +43,7 @@ const GROUPS = {
   misc: ['อื่นๆ ของทอด เครื่องดื่ม', 'Miscellaneous (Fried foods, beverages)'],
 };
 
-// Foods missing from thaiFoods_final.json that people in Thailand commonly log.
+// Foods missing from the Thai tables that people in Thailand commonly log.
 // Foundation Foods (newer lab analyses) is preferred where it has the food,
 // then SR Legacy; FNDDS only for prepared drinks. Thai names are ours.
 const SELECTION = [

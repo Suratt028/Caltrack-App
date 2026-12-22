@@ -147,6 +147,8 @@ test('INMU: a food page is parsed; a page without a food code has none', () => {
   const food = inmu.parseDetail(page);
   assert.deepEqual([food.code, food.thai, food.scientific], ['A6', 'ข้าวกล้อง', 'Oryza sativa']);
   assert.deepEqual(food.values, { kcal: 1365, calcium_mg: null });
+  const lessThan = inmu.parseDetail('<p>Food Code: N126 Thai name: ก English name: Creamer, protein<10 g<br>Scientific name: - Save as PDF</p>');
+  assert.equal(lessThan.english, 'Creamer, protein<10 g');
   assert.equal(inmu.parseDetail('<h1>Service unavailable</h1>').code, null);
 });
 

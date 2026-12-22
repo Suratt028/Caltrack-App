@@ -29,6 +29,9 @@ describe('food search', () => {
       { foodId: 'tomyum', nameTh: 'ต้มยำ, กุ้ง', nameEn: 'Tom yum, shrimp', ...complete },
       { foodId: 'fried-rice', nameTh: 'ข้าวผัดหมู', nameEn: 'Fried rice with pork', ...complete },
       { foodId: 'mackerel', nameTh: 'ปลาทู, สด, ทอด', nameEn: 'Mackerel, fried', ...complete },
+      { foodId: 'ham', nameTh: 'แฮม, หมู, ดิบ', nameEn: 'Ham', ...complete },
+      { foodId: 'pork', nameTh: 'หมู, เนื้อ, ดิบ', nameEn: 'Pork, raw', ...complete },
+      { foodId: 'mackerel-copy', nameTh: 'ปลาทู, สด, ทอด', nameEn: 'Mackerel, fried', duplicateOf: 'mackerel', ...complete },
       { foodId: 'kaprao-rice', nameTh: 'ข้าวราดผัดกะเพราไก่', nameEn: 'Rice topped with basil chicken', ...complete },
     ]);
   });
@@ -65,10 +68,20 @@ describe('food search', () => {
     assert.equal((await search('ข้าวผัด หมู'))[0], 'fried-rice');
   });
 
+  test('one whole-name hit does not hide rows holding every word', async () => {
+    assert.deepEqual(await search('หมูดิบ'), ['ham', 'pork']);
+  });
+
   test('when the whole name is not found, rows holding every word are', async () => {
     assert.deepEqual(await search('ปลาทูทอด'), ['mackerel']);
     assert.deepEqual(await search('rice fried'), ['fried-rice']);
     assert.deepEqual(await search('ปลาทูนึ่ง'), []);
+  });
+
+  test('a duplicate row is hidden from search but still opens by id', async () => {
+    assert.deepEqual(await search('ปลาทู'), ['mackerel']);
+    const res = await api.request('GET', '/api/foods/mackerel-copy');
+    assert.equal(res.body.food.foodId, 'mackerel-copy');
   });
 
   test('odd query strings are handled instead of failing or returning everything', async () => {

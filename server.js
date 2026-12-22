@@ -411,7 +411,7 @@ const foodSchema = new mongoose.Schema({}, { strict: false });
 foodSchema.index({ foodId: 1 }, { unique: true });
 const Food = mongoose.model('Food', foodSchema, 'foods');
 
-// Nutrient fields stored per 100g edible portion (see thaiFoods_full.json / seed-foods.js)
+// Nutrient fields stored per 100g edible portion (see data/foods.json / seed-foods.js)
 const NUTRIENT_FIELDS = [
   'kcal', 'water_g', 'protein_g', 'fat_g', 'carbAvailable_g', 'carbTotal_g', 'fiber_g', 'ash_g',
   'calcium_mg', 'phosphorus_mg', 'magnesium_mg', 'sodium_mg', 'potassium_mg', 'iron_mg', 'copper_mg',
@@ -1882,6 +1882,10 @@ app.delete('/api/logs/:userId/:logId', requireSelf, async (req, res) => {
 // FOOD DATABASE — SEARCH, LOOKUP, NUTRITION CALCULATION
 // ---------------------------------------------------------------------------
 
+// Rows marked duplicateOf repeat another row. They are left out of search, the focus
+// picker and scan matches, but GET /api/foods/:foodId still returns them for old logs.
+const NOT_DUPLICATE = { duplicateOf: null };
+
 // GET /api/foods/search?q=ข้าว&limit=20
 // Searches nameTh, nameEn and scientificName with a case-insensitive partial match,
 // under any listed spelling ("กระเพรา" = "กะเพรา") and everyday-name alias
@@ -1910,20 +1914,23 @@ app.get('/api/foods/search', async (req, res) => {
     // Names starting with the query hold the exact/variant matches; fetch them
     // separately so a long list of "contains" hits can't crowd them out.
     const [prefixHits, containsHits] = await Promise.all([
-      Food.find({ $or: anyName('^') }).limit(SEARCH_PREFIX_POOL).lean(),
-      Food.find({ $or: [...anyName(''), { scientificName: new RegExp(rawSource, 'i') }] })
+      Food.find({ ...NOT_DUPLICATE, $or: anyName('^') }).limit(SEARCH_PREFIX_POOL).lean(),
+      Food.find({ ...NOT_DUPLICATE, $or: [...anyName(''), { scientificName: new RegExp(rawSource, 'i') }] })
         .limit(SEARCH_CONTAINS_POOL)
         .lean(),
     ]);
-    let pool = [...new Map([...prefixHits, ...containsHits].map((food) => [String(food._id), food])).values()];
-    // Nothing under the whole name: accept rows that hold every word of it in any
-    // order ("ปลาทูทอด" → "ปลาทู, สด, ทอด"; "rice fried" → "Fried rice …").
-    const words = pool.length ? [] : queryWords(q);
+    const pool = new Map([...prefixHits, ...containsHits].map((food) => [String(food._id), food]));
+    // Room left after the whole-name hits: add rows that hold every word of it in any
+    // order ("ปลาทูทอด" → "ปลาทู, สด, ทอด"; "rice fried" → "Fried rice …"). They rank last.
+    const words = pool.size < limit ? queryWords(q) : [];
     if (words.length > 1) {
       const everyWord = (field) => ({ $and: words.map((word) => ({ [field]: new RegExp(spellingRegexSource(word), 'i') })) });
-      pool = await Food.find({ $or: [everyWord('nameTh'), everyWord('nameEn')] }).limit(SEARCH_CONTAINS_POOL).lean();
+      const wordHits = await Food.find({ ...NOT_DUPLICATE, $or: [everyWord('nameTh'), everyWord('nameEn')] })
+        .limit(SEARCH_CONTAINS_POOL)
+        .lean();
+      wordHits.forEach((food) => pool.set(String(food._id), food));
     }
-    const results = rankSearchResults(pool, q, limit);
+    const results = rankSearchResults([...pool.values()], q, limit);
 
     res.json({ results, count: results.length });
   } catch (error) {
@@ -1950,7 +1957,7 @@ app.get('/api/foods/focus', async (req, res) => {
     // The food table changes rarely (admin edits); a short cache avoids a full scan per tap.
     if (!focusFoodsCache.foods || Date.now() - focusFoodsCache.loadedAt > FOCUS_CACHE_MS) {
       const foods = await Food.find(
-        {},
+        NOT_DUPLICATE,
         { foodId: 1, nameTh: 1, nameEn: 1, kcal: 1, protein_g: 1, fat_g: 1, carbAvailable_g: 1, fiber_g: 1, sugar_g: 1, sodium_mg: 1, calcium_mg: 1, iron_mg: 1, vitaminC_mg: 1, foodGroupTh: 1, servingSize: 1, estimated: 1 }
       ).lean();
       focusFoodsCache = { foods, loadedAt: Date.now() };
@@ -2054,9 +2061,9 @@ async function findFoodCandidates(nameTh, nameEn, limit = 5, aliases = []) {
   if (!conditions.length) return [];
   const [nameHits, termHits] = await Promise.all([
     names.length
-      ? Food.find({ $or: names.map((name) => ({ nameTh: new RegExp(looseNameRegexSource(name)) })) }).limit(300).lean()
+      ? Food.find({ ...NOT_DUPLICATE, $or: names.map((name) => ({ nameTh: new RegExp(looseNameRegexSource(name)) })) }).limit(300).lean()
       : [],
-    Food.find({ $or: conditions }).limit(1500).lean(),
+    Food.find({ ...NOT_DUPLICATE, $or: conditions }).limit(1500).lean(),
   ]);
   const pool = [...new Map([...nameHits, ...termHits].map((food) => [String(food._id), food])).values()];
   return rankFoodCandidates(pool, nameTh, nameEn, limit, { aliases });

@@ -2,9 +2,10 @@
 // (Institute of Nutrition, Mahidol University, online version 3, Aug 2025) and
 // saves a dated snapshot. Read-only towards INMU; nothing is written to our database.
 //
-//   node scripts/fetch-inmu.js           the foods scripts/propose-food-updates.js uses
+//   node scripts/fetch-inmu.js           a small selection, for a quick check
 //   node scripts/fetch-inmu.js --all     every food in the database (ids are scanned
-//                                        in order; takes ~30 min at a gentle pace)
+//                                        in order; takes ~30 min at a gentle pace);
+//                                        the dataset build reads only this one
 //   Add --force to accept a result much smaller than the snapshot already saved.
 //
 // Output: data/inmu/inmu-foods.json (selection) or data/inmu/inmu-all.json (--all)
@@ -36,7 +37,7 @@ const PARTIAL = `${OUT}.partial`;
 // looks the same. This food is known to exist, so it tells the two apart.
 const KNOWN_ID = 129; // ข้าวกล้อง, งอก, ดิบ (A6)
 
-// INMU internal ids used by scripts/propose-food-updates.js (see the reasons there).
+// INMU internal ids fetched without --all.
 const INMU_IDS = [
   1491, 1492, 1489, 1446, 1456, 1551, 1569, 900, 1513, 1519, 1527, 1555, 1556, 1404, // new dishes
   809, 1003, 588, 932, 1071, 1473, 1474, 526, // rows we fix or compare
@@ -75,7 +76,8 @@ const FIELD_MAP = {
 };
 
 const decode = (s) => s
-  .replace(/<[^>]+>/g, ' ')
+  // Real tags only: names hold a bare "<" too ("protein<10").
+  .replace(/<!--[\s\S]*?-->|<\/?[a-z][^>]*>/gi, ' ')
   .replace(/&nbsp;/g, ' ')
   .replace(/&amp;/g, '&')
   .replace(/&lt;/g, '<')
