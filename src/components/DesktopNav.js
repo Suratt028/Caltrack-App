@@ -4,6 +4,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { Text } from './AppText';
 import { colors } from '../theme/colors';
 import { useApp } from '../context/AppContext';
+import { useProfile } from '../data/useUserData';
+import { darkModeAvailable, useDarkMode } from '../utils/colorScheme';
 import { confirmAction } from '../utils/confirm';
 import styles from '../style/components/DesktopNavStyles';
 
@@ -31,7 +33,9 @@ function Brand() {
 
 /** Full-width header: brand, tagline, and an account menu (profile / sign out). */
 export function DesktopTopBar({ onOpenProfile }) {
-  const { profile, user, logout } = useApp();
+  const { user, logout } = useApp();
+  const { profile } = useProfile();
+  const [dark, toggleDark] = useDarkMode();
   const [open, setOpen] = useState(false);
   const name = profile?.displayName || user?.displayName || 'บัญชีของฉัน';
 
@@ -76,6 +80,16 @@ export function DesktopTopBar({ onOpenProfile }) {
               <Ionicons name="person-outline" size={18} color={colors.primaryDark} />
               <Text style={styles.menuText}>โปรไฟล์และเป้าหมาย</Text>
             </Pressable>
+            {darkModeAvailable && (
+              <Pressable
+                onPress={toggleDark}
+                accessibilityRole="menuitem"
+                style={({ pressed }) => [styles.menuItem, pressed && styles.menuItemPressed]}
+              >
+                <Ionicons name={dark ? 'sunny-outline' : 'moon-outline'} size={18} color={colors.primaryDark} />
+                <Text style={styles.menuText}>{dark ? 'ใช้โหมดสว่าง' : 'ใช้โหมดมืด'}</Text>
+              </Pressable>
+            )}
             <Pressable
               onPress={signOut}
               accessibilityRole="menuitem"

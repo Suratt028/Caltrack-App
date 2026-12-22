@@ -5,7 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../theme/colors';
 import { useApp } from '../context/AppContext';
-import { useFoodLogs, useProfile } from '../data/useUserData';
+import { useFoodLogs, useProfile, useWeights } from '../data/useUserData';
 import CalorieRing from '../components/CalorieRing';
 import MacroBar from '../components/MacroBar';
 import Card from '../components/Card';
@@ -15,6 +15,8 @@ import Banner from '../components/Banner';
 import MealEntryCard from '../components/MealEntryCard';
 import { MEALS, MEAL_LABEL, defaultMealForNow } from '../components/MealChips';
 import useDeviceLayout from '../utils/useDeviceLayout';
+import WeekOverviewCard from '../components/WeekOverviewCard';
+import { isDemoUser } from '../data/demoData';
 import AnnouncementsBanner from '../components/AnnouncementsBanner';
 import { calculateAgeBasedMacroGoals, calculateBMI, getBMICategory, todayKey } from '../utils/calculations';
 import { confirmAction } from '../utils/confirm';
@@ -52,12 +54,13 @@ function servingText(entry) {
 }
 
 export default function HomeScreen({ navigation }) {
-  const { user } = useApp();
+  const { user, logout } = useApp();
   // Desktop web gets the two-column layout from the Figma desktop home.
   const { isDesktop: wide } = useDeviceLayout();
   const isDesktop = Platform.OS === 'web' && wide;
   const { profile } = useProfile();
   const { getDayTotals, logsByDay, removeFoodLog } = useFoodLogs();
+  const { weightsByDay } = useWeights();
   const [notice, setNotice] = useState(null);
   // 0 = today, -1 = yesterday, …; the header arrows move between days.
   const [dayOffset, setDayOffset] = useState(0);
@@ -178,6 +181,13 @@ export default function HomeScreen({ navigation }) {
     <>
       {/* Scheduled notices from the admin (maintenance, updates…) */}
       <AnnouncementsBanner />
+      {isDemoUser(user) ? (
+        <Card style={[styles.block, styles.mintCard]}>
+          <Text style={styles.sectionTitle}>กำลังดูข้อมูลจำลอง</Text>
+          <Text style={styles.explainText}>ลองใช้ได้ทุกหน้า สิ่งที่บันทึกจะหายไปเมื่อออกจากตัวอย่าง</Text>
+          <PrimaryButton title="สมัครหรือเข้าสู่ระบบ" icon="log-in-outline" onPress={logout} style={styles.noGoalCta} />
+        </Card>
+      ) : null}
       {notice ? (
         <Banner tone={notice.tone} message={notice.message} onDismiss={() => setNotice(null)} style={styles.banner} />
       ) : null}
@@ -267,6 +277,16 @@ export default function HomeScreen({ navigation }) {
       </Card>
     </>
   );
+
+  const weekBlock = isToday ? (
+    <WeekOverviewCard
+      logsByDay={logsByDay}
+      weightsByDay={weightsByDay}
+      goalKcal={calorieGoal}
+      profileWeightKg={profile?.weightKg}
+      style={styles.block}
+    />
+  ) : null;
 
   const healthBlock = profile ? (
     <Card style={styles.block}>
@@ -462,6 +482,7 @@ export default function HomeScreen({ navigation }) {
           <View style={styles.desktopGrid}>
             <View style={styles.desktopLeft}>
               {energyBlock}
+              {weekBlock}
               {reflectBlock}
               {goalCard}
               {healthBlock}
@@ -490,9 +511,10 @@ export default function HomeScreen({ navigation }) {
         {backToToday}
         {noticeBanner}
         {energyBlock}
-        {healthBlock}
         {/* Food for the selected day, grouped by meal */}
         {foodBlock}
+        {weekBlock}
+        {healthBlock}
         {/* Reflective card — today only. Logging lives in the tab bar (Log / Scan). */}
         {reflectBlock}
       </ScrollView>

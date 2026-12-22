@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { View, ScrollView, Pressable, Modal, Platform } from 'react-native';
+import { View, ScrollView, Pressable, Modal, Platform, Switch } from 'react-native';
 import { Text } from '../components/AppText';
 import { TextInput } from '../components/AppTextInput';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -27,6 +27,7 @@ import GoalPresetButton from '../components/GoalPresetButton';
 import BmiReferenceCard from '../components/BmiReferenceCard';
 import ReminderSettingsCard from '../components/ReminderSettingsCard';
 import styles from '../style/screens/ProfileScreenStyles';
+import { darkModeAvailable, useDarkMode } from '../utils/colorScheme';
 import useDeviceLayout from '../utils/useDeviceLayout';
 import ReportScreen from './ReportScreen';
 
@@ -53,6 +54,7 @@ export default function ProfileScreen() {
   const [saved, setSaved] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
+  const [dark, toggleDark] = useDarkMode();
   const [showReport, setShowReport] = useState(false);
 
   useEffect(() => {
@@ -515,6 +517,14 @@ export default function ProfileScreen() {
     <>
       {/* Reminders */}
       <ReminderSettingsCard style={styles.cardSpacing} />
+      {darkModeAvailable && (
+        <Card style={styles.cardSpacing}>
+          <View style={[styles.row, styles.rowLast]}>
+            <Text style={styles.value}>โหมดมืด</Text>
+            <Switch value={dark} onValueChange={toggleDark} accessibilityLabel="โหมดมืด" />
+          </View>
+        </Card>
+      )}
     </>
   );
 

@@ -17,7 +17,8 @@ import { useApp } from '../context/AppContext';
 import { useFoodLogActions } from '../data/useUserData';
 import { searchNutritionFoods } from '../services/foodService';
 import { isOfflineError } from '../services/atlasService';
-import { analyzeFoodImage, prepareScanImage } from '../services/aiVisionService';
+import { isDemoUser } from '../data/demoData';
+import { analyzeFoodImage, analyzeFoodImageTrial, prepareScanImage } from '../services/aiVisionService';
 import { formatServingUnit } from '../utils/foodPortions';
 import styles from '../style/screens/ScanScreenStyles';
 
@@ -132,12 +133,10 @@ export default function ScanScreen({ navigation }) {
 
     try {
       const upload = await prepareScanImage(asset);
-      const aiResult = await analyzeFoodImage(
-        upload.base64,
-        upload.mimeType,
-        user?.id,
-        storeImage
-      );
+      // The demo has no account, so it uses the guest trial scan (nothing stored).
+      const aiResult = isDemoUser(user)
+        ? await analyzeFoodImageTrial(upload.base64, upload.mimeType)
+        : await analyzeFoodImage(upload.base64, upload.mimeType, user?.id, storeImage);
       setResult({ ...aiResult, reviewKey: aiResult.scanId || `scan_${Date.now()}` });
     } catch (err) {
       console.error('Analysis error:', err);

@@ -46,7 +46,7 @@ function friendlyAuthError(error) {
 }
 
 export default function AuthScreen() {
-  const { login, register } = useApp();
+  const { login, register, sessionNotice, startDemo } = useApp();
   const [mode, setMode] = useState('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -54,6 +54,7 @@ export default function AuthScreen() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [toast, setToast] = useState('');
   const toastTimer = useRef(null);
   // Forgot password: 'email' asks for the address, 'code' takes the emailed code + new password.
@@ -85,6 +86,7 @@ export default function AuthScreen() {
     setError('');
     setNotice('');
     setPassword('');
+    setShowPassword(false);
     setResetCode('');
     setResetStep('email');
     setMode(next);
@@ -259,8 +261,9 @@ export default function AuthScreen() {
               {!(isForgot && resetStep === 'email') && (
                 <>
                   <Text style={styles.fieldLabel}>{isForgot ? 'รหัสผ่านใหม่' : 'รหัสผ่าน'}</Text>
+                  <View>
                   <TextInput
-                    style={[styles.input, !!passwordError && styles.inputError]}
+                    style={[styles.input, { paddingRight: 52 }, !!passwordError && styles.inputError]}
                     value={password}
                     onChangeText={(text) => {
                       setPassword(text);
@@ -268,10 +271,31 @@ export default function AuthScreen() {
                     }}
                     placeholder="อย่างน้อย 6 ตัวอักษร"
                     placeholderTextColor={colors.inkFaint}
-                    secureTextEntry
+                    secureTextEntry={!showPassword}
                     autoCapitalize="none"
-                    autoComplete={isForgot ? 'new-password' : undefined}
+                    autoCorrect={false}
+                    autoComplete={isLogin ? 'current-password' : 'new-password'}
+                    accessibilityLabel={isForgot ? 'รหัสผ่านใหม่' : 'รหัสผ่าน'}
+                    returnKeyType="go"
+                    onSubmitEditing={submit}
                   />
+                  <Pressable
+                    onPress={() => setShowPassword((shown) => !shown)}
+                    accessibilityRole="button"
+                    accessibilityLabel={showPassword ? 'ซ่อนรหัสผ่าน' : 'แสดงรหัสผ่าน'}
+                    style={{
+                      position: 'absolute',
+                      top: 0,
+                      bottom: 0,
+                      right: 4,
+                      width: 44,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                  >
+                    <Ionicons name={showPassword ? 'eye-off-outline' : 'eye-outline'} size={20} color={colors.inkMuted} />
+                  </Pressable>
+                  </View>
                   {!!passwordError && <Text style={styles.fieldError}>{passwordError}</Text>}
                 </>
               )}
@@ -300,6 +324,12 @@ export default function AuthScreen() {
                   >
                     <Text style={styles.linkText}>ส่งรหัสอีกครั้ง</Text>
                   </Pressable>
+                </View>
+              )}
+
+              {isLogin && !!sessionNotice && !notice && !error && (
+                <View style={styles.errorBox}>
+                  <Banner tone="warning" message={sessionNotice} />
                 </View>
               )}
 
@@ -384,6 +414,17 @@ export default function AuthScreen() {
                 </View>
                 <Ionicons name="chevron-forward" size={20} color={colors.inkMuted} />
               </Pressable>
+            )}
+
+            {!isForgot && (
+              <PrimaryButton
+                title="ดูตัวอย่างด้วยข้อมูลจำลอง"
+                variant="outline"
+                icon="eye-outline"
+                onPress={startDemo}
+                accessibilityHint="เปิดแอปด้วยข้อมูลตัวอย่าง โดยไม่ต้องมีบัญชี"
+                style={{ marginTop: 12 }}
+              />
             )}
 
             <Pressable

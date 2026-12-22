@@ -7,6 +7,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { colors, spacing } from '../theme/colors';
 import { useFoodLogs, useProfile, useWeights } from '../data/useUserData';
 import { calculateAgeBasedMacroGoals, calculateBMI, lastNDays, todayKey } from '../utils/calculations';
+import { averageKcal, finishedDays, summarizeDays } from '../utils/trendStats';
 import Card from '../components/Card';
 import PrimaryButton from '../components/PrimaryButton';
 import Banner from '../components/Banner';
@@ -25,6 +26,7 @@ import styles from '../style/screens/TrendsScreenStyles';
 
 const RANGE_OPTIONS = [
   { value: '7', label: '7 วัน' },
+  { value: '14', label: '14 วัน' },
   { value: '30', label: '30 วัน' },
   { value: 'custom', label: 'เลือกช่วง' },
 ];
@@ -51,7 +53,7 @@ const shortDateFull = (key) => {
 
 export default function TrendsScreen({ navigation }) {
   const { profile } = useProfile();
-  const { logsByDay, getDayTotals } = useFoodLogs();
+  const { logsByDay } = useFoodLogs();
   const { weightsByDay, logWeight } = useWeights();
   const { width: windowWidth } = useWindowDimensions();
   // Mirrors the web breakpoints: controls sit side by side from sm (640),
@@ -73,7 +75,7 @@ export default function TrendsScreen({ navigation }) {
   const today = todayKey();
   const goal = Number(profile?.calorieGoal) > 0 ? Number(profile.calorieGoal) : null;
   const macroGoals = goal ? profile?.macroGoals || calculateAgeBasedMacroGoals(goal, profile) : null;
-  const windowLength = range === '30' ? 30 : 7;
+  const windowLength = Number(range) || 7;
 
   // Selected window: last 7 / 30 days (optionally shifted back) or a custom range.
   const days = useMemo(() => {
@@ -94,36 +96,17 @@ export default function TrendsScreen({ navigation }) {
     return back > 0 ? base.map((key) => shiftKey(key, -back)) : base;
   }, [range, rangeOffset, windowLength, customFrom, customTo]);
 
-  const dayData = useMemo(
-    () =>
-      days.map((date) => {
-        if (!logsByDay[date]?.length) return null;
-        const totals = getDayTotals(date) || {};
-        return {
-          date,
-          kcal: Number(totals.kcal) || 0,
-          protein: Number(totals.protein) || 0,
-          carbs: Number(totals.carbs) || 0,
-          fat: Number(totals.fat) || 0,
-        };
-      }).filter(
-        (day) => day && (day.kcal > 0 || day.protein + day.carbs + day.fat > 0)
-      ),
-    [days, getDayTotals, logsByDay]
-  );
+  const rangeDays = useMemo(() => summarizeDays(logsByDay, days, goal || 0, today), [logsByDay, days, goal, today]);
+  const dayData = useMemo(() => rangeDays.filter((day) => day.logged), [rangeDays]);
 
   const loggedDays = dayData;
   const enough = loggedDays.length >= 3;
-  const avgKcal = loggedDays.length
-    ? Math.round(loggedDays.reduce((sum, day) => sum + day.kcal, 0) / loggedDays.length)
-    : 0;
-  const completeDays = useMemo(
-    () => loggedDays.filter((day) => day.date !== today),
-    [loggedDays, today]
-  );
-  const prevAvgKcal = completeDays.length
-    ? Math.round(completeDays.reduce((sum, day) => sum + day.kcal, 0) / completeDays.length)
-    : 0;
+  const avgKcal = averageKcal(loggedDays) || 0;
+  const completeDays = useMemo(() => finishedDays(rangeDays), [rangeDays]);
+  const prevAvgKcal = averageKcal(completeDays) || 0;
+  const withinGoalText = goal
+    ? `${completeDays.filter((day) => !day.overGoal).length} / ${completeDays.length} วัน`
+    : '—';
   // Headline average: finished days only, so a half-logged today doesn't drag it down.
   const headlineAvg = completeDays.length ? prevAvgKcal : avgKcal;
   const headlineNote = completeDays.length === loggedDays.length
@@ -191,20 +174,21 @@ export default function TrendsScreen({ navigation }) {
     () =>
       dayData.map((day) => ({
         date: day.date,
-        partial: day.date === today,
+        partial: day.isToday,
         kcal: day.kcal,
         macros: { protein: day.protein, carbs: day.carbs, fat: day.fat },
       })),
-    [dayData, today]
+    [dayData]
   );
-  // Energy per logged day; today (still in progress) is drawn as a dashed bar.
+  // Every day in the range keeps its slot, so gaps in logging stay visible.
   const dailyBars = useMemo(
-    () => dayData.map((day) => ({ date: day.date, value: day.kcal, highlight: day.date === today })),
-    [dayData, today]
-  );
-  const tableRows = useMemo(
-    () => dayData.map((day) => ({ ...day, isToday: day.date === today })),
-    [dayData, today]
+    () => rangeDays.map((day) => ({
+      date: day.date,
+      value: day.logged ? day.kcal : null,
+      highlight: day.isToday,
+      over: day.overGoal,
+    })),
+    [rangeDays]
   );
   const weightPoints = useMemo(
     () =>
@@ -383,6 +367,7 @@ export default function TrendsScreen({ navigation }) {
                 <Text style={styles.summaryUnit}>kcal</Text>
               </View>
               <Text style={styles.mintNote}>{headlineNote}</Text>
+              {goal ? <Text style={styles.mintNote}>{`อยู่ในเป้า ${withinGoalText}`}</Text> : null}
             </Card>
             )}
 
@@ -402,9 +387,9 @@ export default function TrendsScreen({ navigation }) {
                 style={isLgUp ? styles.statCardWide : styles.statCard}
               />
               <TrendStatCard
-                title="เฉลี่ยรวมวันนี้"
-                value={`${formatNumber(avgKcal)} kcal`}
-                body="รวมวันนี้ที่ยังบันทึกไม่ครบวันด้วย"
+                title="อยู่ในเป้า"
+                value={withinGoalText}
+                body={goal ? 'จากวันที่บันทึกครบวันแล้ว ไม่นับวันนี้' : 'ตั้งเป้าหมายในโปรไฟล์ก่อน'}
                 style={isLgUp ? styles.statCardWide : styles.statCard}
               />
             </View>
@@ -426,7 +411,7 @@ export default function TrendsScreen({ navigation }) {
                 description="แท่งเส้นประคือวันนี้ที่ยังบันทึกไม่ครบวัน"
               />
               <Text style={styles.cardNote}>
-                {`${rangeLabel} · แท่งเส้นประคือวันนี้ที่ยังไม่ครบวัน · นับเฉพาะวันที่มีบันทึก`}
+                {`${rangeLabel} · ช่องว่างคือวันที่ไม่มีบันทึก และไม่นับในค่าเฉลี่ย`}
               </Text>
             </Card>
 
@@ -472,7 +457,7 @@ export default function TrendsScreen({ navigation }) {
                   <Text style={styles.cardTitle}>ตัวเลขรายวัน</Text>
                   {goal ? <Text style={styles.cardMeta}>{`เป้าหมายในโปรไฟล์ ${formatNumber(goal)} kcal`}</Text> : null}
                 </View>
-                <TrendDataTable rows={tableRows} />
+                <TrendDataTable rows={dayData} />
               </Card>
             )}
 
