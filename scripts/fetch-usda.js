@@ -6,13 +6,14 @@
 //                                                  else the rate-limited DEMO_KEY)
 //   node scripts/fetch-usda.js --bulk <folder>     from the unzipped bulk JSON files
 //                                                  (no key, no rate limit)
+//   Add --force to accept a result much smaller than the snapshot already saved.
 //
 // Bulk files: https://fdc.nal.usda.gov/download-datasets/ — Foundation Foods,
 // SR Legacy and FNDDS ("Survey") in JSON. A free API key: https://fdc.nal.usda.gov/api-key-signup
 //
 // Output: data/usda/usda-foods.json — values per 100 g, our field names, every
-// row citing its fdcId and data type. scripts/build-final-foods.js adds these
-// rows to thaiFoods_final.json.
+// row citing its fdcId and data type. scripts/build-foods.js adds these rows to
+// data/foods.json.
 //
 // USDA FoodData Central data are public domain (CC0 1.0); USDA asks to be cited as:
 //   U.S. Department of Agriculture, Agricultural Research Service. FoodData Central. https://fdc.nal.usda.gov/
@@ -20,6 +21,7 @@
 require('dotenv').config();
 const fs = require('fs');
 const path = require('path');
+const { fetchWithTimeout, writeJson, assertNotShrinking } = require('./fetch-utils');
 
 const OUT = path.join(__dirname, '..', 'data', 'usda', 'usda-foods.json');
 const API = 'https://api.nal.usda.gov/fdc/v1/foods';
@@ -41,7 +43,7 @@ const GROUPS = {
   misc: ['อื่นๆ ของทอด เครื่องดื่ม', 'Miscellaneous (Fried foods, beverages)'],
 };
 
-// Foods missing from thaiFoods_final.json that people in Thailand commonly log.
+// Foods missing from the Thai tables that people in Thailand commonly log.
 // Foundation Foods (newer lab analyses) is preferred where it has the food,
 // then SR Legacy; FNDDS only for prepared drinks. Thai names are ours.
 const SELECTION = [
@@ -152,6 +154,8 @@ function toRow(food, pick) {
   // total carbohydrate by difference, which includes it.
   if ('carbTotal_g' in row) {
     row.carbAvailable_g = round2(Math.max(0, row.carbTotal_g - (row.fiber_g || 0)));
+    // Fibre not reported: this is the upper limit, not a measured value.
+    if (!('fiber_g' in row) && row.carbTotal_g > 0) row.estimated = ['carbAvailable_g'];
   }
   row.source = `USDA FoodData Central, ${food.dataType}${food.publicationDate ? ` (${food.publicationDate})` : ''}`;
   row.sourceRef = { fdcId: food.fdcId, dataType: food.dataType, url: `https://fdc.nal.usda.gov/food-search?query=${food.fdcId}` };
@@ -163,9 +167,10 @@ async function fromApi(ids) {
   if (key === 'DEMO_KEY') console.warn('No USDA_API_KEY in .env — using DEMO_KEY (a few requests per hour).');
   const foods = [];
   for (let i = 0; i < ids.length; i += API_BATCH) {
-    const res = await fetch(`${API}?api_key=${encodeURIComponent(key)}`, {
+    // The key goes in a header, so it can't end up in a logged URL.
+    const res = await fetchWithTimeout(API, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'X-Api-Key': key },
       body: JSON.stringify({ fdcIds: ids.slice(i, i + API_BATCH), format: 'full' }),
     });
     if (!res.ok) throw new Error(`FDC API HTTP ${res.status}${res.status === 429 ? ' (rate limit: set USDA_API_KEY or use --bulk)' : ''}`);
@@ -206,20 +211,25 @@ async function main() {
     rows.push(row);
   }
 
-  fs.mkdirSync(path.dirname(OUT), { recursive: true });
-  fs.writeFileSync(OUT, `${JSON.stringify({
+  problems.forEach((p) => console.warn(`skipped ${p}`));
+  const snapshot = {
     fetchedAt: new Date().toISOString(),
     source: 'U.S. Department of Agriculture, Agricultural Research Service. FoodData Central. https://fdc.nal.usda.gov/',
     license: 'Public domain (CC0 1.0). Cite USDA FoodData Central as the source.',
     method: bulkFlag === -1 ? 'FDC API v1' : 'FDC bulk JSON download',
     foods: rows,
-  }, null, 2)}\n`);
+  };
+  assertNotShrinking(OUT, snapshot, { force: argv.includes('--force') });
+  writeJson(OUT, snapshot);
 
   console.log(`fetched ${rows.length} of ${SELECTION.length} foods → ${path.relative(process.cwd(), OUT)}`);
-  problems.forEach((p) => console.warn(`skipped ${p}`));
 }
 
-main().catch((error) => {
-  console.error('USDA fetch failed:', error.message);
-  process.exit(1);
-});
+if (require.main === module) {
+  main().catch((error) => {
+    console.error('USDA fetch failed:', error.message);
+    process.exit(1);
+  });
+}
+
+module.exports = { toRow };

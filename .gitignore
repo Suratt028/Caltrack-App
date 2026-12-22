@@ -43,3 +43,7 @@ server-runtime.*.log
 # generated native folders
 /ios
 /android
+
+# downloads kept by scripts/fetch-*.js
+/.cache/
+/data/**/*.partial
