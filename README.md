@@ -330,6 +330,7 @@ npx expo export --platform android
 ## แผนรวมโปรเจกต์
 
 ลำดับงาน ขอบเขตไฟล์ของแต่ละส่วน และเงื่อนไขก่อนรวม ดูที่ [docs/PIPELINE.md](docs/PIPELINE.md)
+ความคืบหน้าล่าสุดของแต่ละส่วนดูที่ [docs/STATUS.md](docs/STATUS.md)
 
 ## License
 
