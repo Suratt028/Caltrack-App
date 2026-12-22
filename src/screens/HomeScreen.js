@@ -20,37 +20,17 @@ import { isDemoUser } from '../data/demoData';
 import AnnouncementsBanner from '../components/AnnouncementsBanner';
 import { calculateAgeBasedMacroGoals, calculateBMI, getBMICategory, todayKey } from '../utils/calculations';
 import { confirmAction } from '../utils/confirm';
+import { entryClock, entryMinutes, entryServing } from '../utils/logEntry';
 import styles from '../style/screens/HomeScreenStyles';
 
 const formatNumber = (v) => Math.round(Number(v) || 0).toLocaleString('th-TH');
 
-const sortByTime = (a, b) => String(a.time || '').localeCompare(String(b.time || ''));
+const sortByTime = (a, b) => entryMinutes(a.time) - entryMinutes(b.time);
 
 function dateForOffset(offset) {
   const date = new Date();
   date.setDate(date.getDate() + offset);
   return date;
-}
-
-// Entry times are ISO timestamps; older ones may be "HH:mm".
-function timeValue(time) {
-  if (!time) return -1;
-  const hhmm = /^(\d{1,2}):(\d{2})$/.exec(String(time));
-  if (hhmm) return Number(hhmm[1]) * 60 + Number(hhmm[2]);
-  const date = new Date(time);
-  return Number.isNaN(date.getTime()) ? -1 : date.getHours() * 60 + date.getMinutes();
-}
-function clockOf(time) {
-  const minutes = timeValue(time);
-  if (minutes < 0) return '';
-  return `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
-}
-function servingText(entry) {
-  const count = Number(entry.servings) || 0;
-  const grams = Number(entry.grams) || 0;
-  if (entry.unit === 'กรัม' && grams > 0) return `${formatNumber(grams)} กรัม`;
-  if (entry.unit && count > 0) return `${count} ${entry.unit}`;
-  return count > 0 ? `${count} ที่` : '';
 }
 
 export default function HomeScreen({ navigation }) {
@@ -138,7 +118,7 @@ export default function HomeScreen({ navigation }) {
   // Today shows every meal so each has its own "+"; past days only what was logged.
   const visibleGroups = mealGroups.filter((group) => isToday || group.entries.length > 0);
   // Most recently eaten entry of the selected day (for the desktop "latest" card).
-  const latestEntry = [...todayEntries].sort((a, b) => (timeValue(b.time) - timeValue(a.time)))[0] || null;
+  const latestEntry = [...todayEntries].sort((a, b) => sortByTime(b, a))[0] || null;
 
   // ----- Blocks (shared by the phone and desktop layouts) ----------------------
 
@@ -331,7 +311,7 @@ export default function HomeScreen({ navigation }) {
 
       {!isToday && todayEntries.length === 0 ? (
         <Card style={styles.block}>
-          <EmptyState icon="calendar-outline" title="ไม่มีบันทึกในวันนี้" message="วันที่ไม่ได้บันทึกจะไม่ถูกนับในแนวโน้ม" />
+          <EmptyState icon="calendar-outline" title="วันนั้นไม่มีบันทึก" message="วันที่ไม่ได้บันทึกจะไม่ถูกนับในแนวโน้ม" />
         </Card>
       ) : (
         <View style={styles.block}>
@@ -430,11 +410,11 @@ export default function HomeScreen({ navigation }) {
   const latestMealCard = latestEntry ? (
     <Card style={[styles.block, styles.latestCard]}>
       <Text style={styles.latestMeta}>
-        {[MEAL_LABEL[latestEntry.meal] || 'รายการล่าสุด', clockOf(latestEntry.time)].filter(Boolean).join(' · ')}
+        {[MEAL_LABEL[latestEntry.meal] || 'รายการล่าสุด', entryClock(latestEntry.time)].filter(Boolean).join(' · ')}
       </Text>
       <Text style={styles.latestName} numberOfLines={2}>{latestEntry.name}</Text>
       <Text style={styles.latestDetail}>
-        {[servingText(latestEntry), `${formatNumber(latestEntry.kcal)} kcal`].filter(Boolean).join(' · ')}
+        {[entryServing(latestEntry), `${formatNumber(latestEntry.kcal)} kcal`].filter(Boolean).join(' · ')}
       </Text>
       <Text style={styles.latestNote}>บันทึกอยู่ในยอด{isToday ? 'วันนี้' : 'ของวันนั้น'}แล้ว</Text>
     </Card>

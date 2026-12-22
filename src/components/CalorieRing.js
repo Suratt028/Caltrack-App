@@ -56,7 +56,7 @@ export default function CalorieRing({ consumed, goal, size = 220, strokeWidth = 
         />
       </Svg>
       <View style={[styles.centerLabel, { pointerEvents: 'none' }]}>
-        <Text style={[typography.stat, styles.value]}>{Math.round(isOver ? over : remaining)}</Text>
+        <Text style={[typography.stat, styles.value]}>{Math.round(isOver ? over : remaining).toLocaleString('th-TH')}</Text>
         <Text style={[styles.unit, isOver && styles.unitOver]}>kcal</Text>
         <Text style={[styles.caption, isOver && styles.captionOver]}>
           {isOver ? 'เกินเป้าหมายวันนี้' : 'เหลือในวันนี้'}
