@@ -5,7 +5,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useApp } from '../context/AppContext';
 import { todayKey } from '../utils/calculations';
 import * as ops from './userDataQueries';
-import { sumDayTotals } from './userDataTransforms';
+import { isRemoteUser, sumDayTotals } from './userDataTransforms';
 
 const EMPTY = Object.freeze({});
 
@@ -27,6 +27,11 @@ export function useProfile() {
     profile: query.data ?? null,
     // First load with nothing cached yet (paused-offline counts as done).
     isProfileLoading: query.isPending && query.fetchStatus === 'fetching',
+    // The server never answered (offline or error) and nothing is cached, so we can't
+    // tell a new user from one whose profile didn't load. null data means "new user".
+    isProfileUnavailable:
+      isRemoteUser(user) && query.data === undefined && query.fetchStatus !== 'fetching',
+    retryProfile: query.refetch,
     completeOnboarding,
     updateProfile,
   };
