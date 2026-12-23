@@ -1,6 +1,7 @@
 import React from 'react';
 import { View, Pressable } from 'react-native';
 import { Text } from './AppText';
+import SwipeRow from './SwipeRow';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../theme/colors';
 import { MEAL_LABEL } from './MealChips';
@@ -22,6 +23,7 @@ const formatNumber = (value) => Math.round(Number(value) || 0).toLocaleString('t
  * A single logged food entry for the Home screen: mint meal tile, meal label +
  * time, name, serving line, kcal on the right, and an optional remove button.
  * With `onEdit` the entry itself is a button that opens it for editing.
+ * With `onRemove` the row also slides left to delete; `showRemove` adds a button for mouse users.
  */
 export default function MealEntryCard({
   meal,
@@ -34,6 +36,8 @@ export default function MealEntryCard({
   kcal,
   onEdit,
   onRemove,
+  first = true,
+  showRemove = true,
 }) {
   const label = mealLabel || MEAL_LABEL[meal] || 'อาหาร';
   const iconName = MEAL_ICON[meal] || 'restaurant-outline';
@@ -50,14 +54,16 @@ export default function MealEntryCard({
     .filter(Boolean)
     .join(' ');
 
-  return (
-    <View style={styles.card}>
+  const row = (
+    <View style={[styles.card, !first && styles.cardDivided]}>
       <Pressable
         onPress={onEdit}
         disabled={!onEdit}
         accessible
         accessibilityRole={onEdit ? 'button' : undefined}
         accessibilityLabel={accessibilityLabel}
+        accessibilityActions={onRemove ? [{ name: 'delete', label: `ลบ ${name}` }] : undefined}
+        onAccessibilityAction={(event) => event.nativeEvent.actionName === 'delete' && onRemove?.()}
         accessibilityHint={onEdit ? 'แก้ไขมื้อหรือปริมาณ' : undefined}
         style={({ pressed }) => [styles.entry, pressed && styles.entryPressed]}
       >
@@ -78,9 +84,9 @@ export default function MealEntryCard({
           {formatNumber(calories)}
           <Text style={styles.kcalUnit}> kcal</Text>
         </Text>
-        {onEdit ? <Ionicons name="create-outline" size={18} color={colors.inkMuted} style={styles.editIcon} /> : null}
+        {onEdit ? <Ionicons name="chevron-forward" size={18} color={colors.inkFaint} style={styles.editIcon} /> : null}
       </Pressable>
-      {!!onRemove && (
+      {!!onRemove && showRemove && (
         <Pressable
           onPress={onRemove}
           hitSlop={8}
@@ -93,5 +99,11 @@ export default function MealEntryCard({
         </Pressable>
       )}
     </View>
+  );
+  if (!onRemove) return row;
+  return (
+    <SwipeRow actionLabel="ลบ" accessibilityLabel={`ลบ ${name}`} onAction={onRemove}>
+      {row}
+    </SwipeRow>
   );
 }

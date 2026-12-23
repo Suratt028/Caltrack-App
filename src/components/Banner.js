@@ -4,6 +4,7 @@ import { Text } from './AppText';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../theme/colors';
 import { animateTo, springs } from '../theme/motion';
+import { hapticError, hapticSuccess } from '../utils/haptics';
 import styles from '../style/components/BannerStyles';
 
 const TONES = {
@@ -20,6 +21,13 @@ const TONES = {
  */
 export default function Banner({ tone = 'info', message, icon, actionTitle, onAction, onDismiss, style }) {
   const drop = useRef(new Animated.Value(0)).current;
+
+  // Same feedback on every screen that reports a result.
+  useEffect(() => {
+    if (!message) return;
+    if (tone === 'success') hapticSuccess();
+    if (tone === 'error') hapticError();
+  }, [message, tone]);
 
   // Drops in from above each time there is something new to say.
   useEffect(() => {

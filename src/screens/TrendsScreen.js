@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { View, ScrollView, Pressable, Platform, useWindowDimensions } from 'react-native';
+import { View, Pressable, Platform, useWindowDimensions } from 'react-native';
 import { Text } from '../components/AppText';
 import { TextInput } from '../components/AppTextInput';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -13,6 +13,7 @@ import PrimaryButton from '../components/PrimaryButton';
 import Banner from '../components/Banner';
 import EmptyState from '../components/EmptyState';
 import ScreenHeader from '../components/ScreenHeader';
+import ScreenScroll from '../components/ScreenScroll';
 import SegmentedControl from '../components/SegmentedControl';
 import TrendStatCard from '../components/TrendStatCard';
 import ProfileCalorieCumulativeChart from '../components/ProfileCalorieCumulativeChart';
@@ -241,7 +242,7 @@ export default function TrendsScreen({ navigation }) {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScreenScroll title="แนวโน้มของคุณ" contentContainerStyle={styles.content}>
         <View style={isDesktop ? styles.headerRow : undefined}>
           <View style={isDesktop ? styles.headerText : undefined}>
             <ScreenHeader title="แนวโน้มของคุณ" subtitle="มองเห็นจังหวะการกิน ไม่ใช่คะแนนตัดสิน" />
@@ -555,7 +556,7 @@ export default function TrendsScreen({ navigation }) {
           ) : null}
         </Card>
         </View>
-      </ScrollView>
+      </ScreenScroll>
     </SafeAreaView>
   );
 }

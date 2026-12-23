@@ -19,6 +19,7 @@ import PushTransition from '../components/PushTransition';
 import TabIcon from '../components/TabIcon';
 import NoLogReminderScheduler from '../components/NoLogReminderScheduler';
 import { DesktopSideBar, DesktopTopBar } from '../components/DesktopNav';
+import { hapticSelect } from '../utils/haptics';
 import useDeviceLayout from '../utils/useDeviceLayout';
 
 const NAV_THEME = { ...DefaultTheme, colors: { ...DefaultTheme.colors, background: colors.bg, card: colors.surface, border: colors.border } };
@@ -80,6 +81,7 @@ function Tabs({ navigation }) {
     {/* Evening "nothing logged yet" push reminders (phones only). */}
     <NoLogReminderScheduler />
     <Tab.Navigator
+      screenListeners={{ tabPress: hapticSelect }}
       tabBar={desktop ? (props) => <DesktopSideBar {...props} /> : undefined}
       screenOptions={({ route }) => ({
         headerShown: false,

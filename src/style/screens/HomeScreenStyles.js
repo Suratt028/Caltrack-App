@@ -210,6 +210,12 @@ export default StyleSheet.create({
   mealGroup: {
     marginBottom: spacing.md,
   },
+  // One card per meal; rows inside are split by hairlines.
+  mealList: {
+    borderRadius: radius.lg,
+    backgroundColor: colors.surface,
+    overflow: 'hidden',
+  },
   mealGroupHeader: {
     flexDirection: 'row',
     alignItems: 'center',

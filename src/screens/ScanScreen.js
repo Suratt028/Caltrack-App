@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View, Image, ActivityIndicator, Pressable, ScrollView, Switch } from 'react-native';
+import { View, Image, ActivityIndicator, Pressable, Switch } from 'react-native';
 import { Text } from '../components/AppText';
 import { TextInput } from '../components/AppTextInput';
 import { Ionicons } from '@expo/vector-icons';
@@ -13,6 +13,7 @@ import MealChips, { defaultMealForNow } from '../components/MealChips';
 import Banner from '../components/Banner';
 import OfflineState from '../components/OfflineState';
 import ScreenHeader from '../components/ScreenHeader';
+import ScreenScroll from '../components/ScreenScroll';
 import { useApp } from '../context/AppContext';
 import { useFoodLogActions } from '../data/useUserData';
 import { isOfflineError } from '../services/atlasService';
@@ -20,6 +21,7 @@ import { isDemoUser } from '../data/demoData';
 import { analyzeFoodImage, analyzeFoodImageTrial, prepareScanImage } from '../services/aiVisionService';
 import useFoodSearch from '../utils/useFoodSearch';
 import { formatServingUnit } from '../utils/foodPortions';
+import { hapticSuccess } from '../utils/haptics';
 import styles from '../style/screens/ScanScreenStyles';
 
 const SEARCH_LIMIT = 8;
@@ -195,6 +197,7 @@ export default function ScanScreen({ navigation }) {
       source: result?.source || 'ai_scan',
       scanId: result?.scanId || null,
     });
+    hapticSuccess();
     setSaved(true);
   };
 
@@ -213,7 +216,7 @@ export default function ScanScreen({ navigation }) {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <ScreenScroll title="สแกนอาหารด้วย AI" contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <ScreenHeader
           title="สแกนอาหารด้วย AI"
           subtitle="ถ่ายรูปมื้ออาหาร แล้วให้ระบบช่วยประเมินแคลอรี่เบื้องต้นให้"
@@ -441,7 +444,7 @@ export default function ScanScreen({ navigation }) {
             )}
           </Card>
         )}
-      </ScrollView>
+      </ScreenScroll>
     </SafeAreaView>
   );
 }

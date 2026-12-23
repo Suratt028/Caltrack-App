@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ScrollView, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
 import { Text } from './AppText';
 import { TextInput } from './AppTextInput';
 import Banner from './Banner';
@@ -19,7 +19,7 @@ const formatNumber = (value) => (Math.round((Number(value) || 0) * 10) / 10).toL
  * Edits a logged entry: its meal and amount, or the name and kcal of a food the
  * user typed in. `onSave(patch)` gets only what changed and may throw.
  */
-export default function EntryEditSheet({ entry, onClose, onSave }) {
+export default function EntryEditSheet({ entry, onClose, onSave, onRemove }) {
   // Keeps the last entry on screen while the sheet slides away.
   const [last, setLast] = useState(entry);
   useEffect(() => {
@@ -29,12 +29,12 @@ export default function EntryEditSheet({ entry, onClose, onSave }) {
 
   return (
     <BottomSheet visible={!!entry} onClose={onClose}>
-      {shown ? <EntryForm key={shown.id} entry={shown} onClose={onClose} onSave={onSave} /> : null}
+      {shown ? <EntryForm key={shown.id} entry={shown} onClose={onClose} onSave={onSave} onRemove={onRemove} /> : null}
     </BottomSheet>
   );
 }
 
-function EntryForm({ entry, onClose, onSave }) {
+function EntryForm({ entry, onClose, onSave, onRemove }) {
   const control = entryAmount(entry);
   const typed = isTypedEntry(entry);
   const [meal, setMeal] = useState(entry.meal);
@@ -139,6 +139,16 @@ function EntryForm({ entry, onClose, onSave }) {
           style={styles.action}
         />
       </View>
+      {onRemove ? (
+        <Pressable
+          onPress={onRemove}
+          disabled={saving}
+          accessibilityRole="button"
+          style={({ pressed }) => [styles.remove, pressed && styles.removePressed]}
+        >
+          <Text style={styles.removeText}>ลบรายการ</Text>
+        </Pressable>
+      ) : null}
     </ScrollView>
   );
 }

@@ -1,15 +1,16 @@
 import { StyleSheet } from 'react-native';
-import { colors, radius, spacing, size, fontSize, shadows } from '../../theme/colors';
+import { colors, radius, spacing, size, fontSize } from '../../theme/colors';
 
 export default StyleSheet.create({
   card: {
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: colors.surface,
-    borderRadius: radius.md,
     padding: spacing.ms,
-    marginBottom: spacing.sm,
-    ...shadows.soft,
+  },
+  cardDivided: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.border,
   },
   entry: {
     flex: 1,

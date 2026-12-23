@@ -20,6 +20,7 @@ import {
   nutritionForGrams,
 } from '../utils/foodPortions';
 import { dayLabel, pastDayParam } from '../utils/logDate';
+import { hapticSuccess } from '../utils/haptics';
 import styles from '../style/screens/PortionScreenStyles';
 
 // The food database is per 100 g with no per-dish weights, so household units
@@ -183,6 +184,7 @@ export default function PortionScreen({ navigation, route }) {
         source: 'portion',
       }, pastDay || undefined);
       // Back to the tabs already open below, so Home still shows the day being filled in.
+      hapticSuccess();
       navigation.popTo('Tabs', { screen: 'Home' });
     } catch (error) {
       // Keep the screen open (values intact) so the user can retry saving.

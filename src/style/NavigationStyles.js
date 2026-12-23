@@ -1,11 +1,17 @@
-import { StyleSheet } from 'react-native';
+import { Platform, StyleSheet } from 'react-native';
 import { colors, radius, spacing, fontSize, lineHeight, shadows } from '../theme/colors';
+
+// Floats over the page. Web can blur what is behind it; without blur it is solid.
+const tabFill = Platform.OS === 'web'
+  ? { backgroundColor: colors.tabTint, backdropFilter: 'blur(20px) saturate(1.6)' }
+  : { backgroundColor: colors.surface };
 
 export default StyleSheet.create({
   tabBar: {
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: colors.border,
-    backgroundColor: colors.surface,
+    ...tabFill,
+    position: 'absolute',
     paddingTop: spacing.sm,
     boxShadow: 'none',
     elevation: 0,

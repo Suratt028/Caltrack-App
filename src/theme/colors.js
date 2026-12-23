@@ -75,6 +75,8 @@ const lightColors = {
   fat: palette.terracotta,
 
   // iOS-style parts
+  barTint: 'rgba(247, 245, 240, 0.8)', // title bar, over blurred content
+  tabTint: 'rgba(255, 255, 255, 0.82)', // tab bar, over blurred content
   thumb: palette.white, // sliding part of a segmented control
   handle: '#C9CFC8', // bar at the top of a sheet
   chiliSoftStrong: '#EDD6CE',
