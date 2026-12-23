@@ -61,16 +61,16 @@ const PROVIDERS = {
 
 const isSetUp = (name, env) => PROVIDERS[name].env.every((key) => env[key]);
 
-/** SCAN_BACKUP="groq,openrouter" → the providers to try, in that order. Problems go to `warn`. */
-function backupProviders(env, warn = console.warn) {
-  const names = [...new Set(String(env.SCAN_BACKUP || '').split(',').map((name) => name.trim().toLowerCase()).filter(Boolean))];
+/** The .env `setting` "groq,openrouter" → the providers to use, in that order. Problems go to `warn`. */
+function backupProviders(env, { setting = 'SCAN_BACKUP', warn = console.warn } = {}) {
+  const names = [...new Set(String(env[setting] || '').split(',').map((name) => name.trim().toLowerCase()).filter(Boolean))];
   return names.filter((name) => {
     if (!Object.hasOwn(PROVIDERS, name)) {
-      warn(`SCAN_BACKUP: unknown provider "${name}" (use ${Object.keys(PROVIDERS).join(', ')})`);
+      warn(`${setting}: unknown provider "${name}" (use ${Object.keys(PROVIDERS).join(', ')})`);
       return false;
     }
     if (!isSetUp(name, env)) {
-      warn(`SCAN_BACKUP: ${name} is skipped, it needs ${PROVIDERS[name].env.join(' and ')}`);
+      warn(`${setting}: ${name} is skipped, it needs ${PROVIDERS[name].env.join(' and ')}`);
       return false;
     }
     return true;

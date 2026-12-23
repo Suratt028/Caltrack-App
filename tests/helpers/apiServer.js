@@ -18,6 +18,7 @@ const TEST_ENV = {
   SHADOW_SCAN_URL: '',
   // Empty so tests never reach the backup scan providers.
   SCAN_BACKUP: '',
+  SCAN_TEAM: '',
 };
 
 async function startApiServer({ env = {} } = {}) {

@@ -52,7 +52,7 @@ describe('backup providers', () => {
 
   test('only named providers with all their keys are used, in the given order', () => {
     const warnings = [];
-    const use = (SCAN_BACKUP, keys = KEYS) => backupProviders({ ...keys, SCAN_BACKUP }, (text) => warnings.push(text));
+    const use = (SCAN_BACKUP, keys = KEYS) => backupProviders({ ...keys, SCAN_BACKUP }, { warn: (text) => warnings.push(text) });
     assert.deepEqual(use(''), []);
     assert.deepEqual(use(undefined), []);
     assert.deepEqual(use(' OpenRouter, groq,groq'), ['openrouter', 'groq']);

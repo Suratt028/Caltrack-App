@@ -64,33 +64,44 @@ const isFood = (guess, food) => Boolean(guess)
   && ((Boolean(guess.foodId) && String(guess.foodId) === String(food.foodId)) || sameName(guess.dbNameTh, food.name));
 
 /**
- * Compares both AIs with the food the user saved.
- * @param {object[]} scans scanLogs rows with `shadow`
- * @param {object[]} logs  food logs whose entry.aiPredictions carry a scanLogId
- * @param {Set<string>} knownFoodIds foods our model has a label for
+ * Pairs scans with the one food the user saved from them: { pairs: [{ scan, food }], left },
+ * where `left` counts the scans that can't be scored and why.
  */
-function summarizeShadowScans(scans, logs, knownFoodIds) {
+function savedFoods(scans, logs) {
   const logByScan = new Map();
   for (const log of logs) {
     const id = log.entry?.aiPredictions?.[0]?.scanLogId;
     if (id && !logByScan.has(String(id))) logByScan.set(String(id), log);
   }
-  const count = (list, test) => list.filter(test).length;
-  const answered = scans.filter((scan) => scan.shadow?.status === 'ok');
-
-  const cases = [];
+  const pairs = [];
   const left = { notSaved: 0, severalDishes: 0, noDatabaseFood: 0 };
-  for (const scan of answered) {
+  for (const scan of scans) {
     const log = logByScan.get(String(scan._id));
     // The id comes back through the app, so only trust it for the same person.
     if (!log || !scan.userId || String(log.userId) !== String(scan.userId)) { left.notSaved += 1; continue; }
     const items = log.entry.items || [];
     // Our model names one dish per photo, so plates with several can't be scored.
     if (items.length !== 1 || scan.items?.length !== 1) { left.severalDishes += 1; continue; }
-    const food = items[0];
-    if (!food.foodId) { left.noDatabaseFood += 1; continue; }
+    if (!items[0].foodId) { left.noDatabaseFood += 1; continue; }
+    pairs.push({ scan, food: items[0] });
+  }
+  return { pairs, left };
+}
+
+/**
+ * Compares both AIs with the food the user saved.
+ * @param {object[]} scans scanLogs rows with `shadow`
+ * @param {object[]} logs  food logs whose entry.aiPredictions carry a scanLogId
+ * @param {Set<string>} knownFoodIds foods our model has a label for
+ */
+function summarizeShadowScans(scans, logs, knownFoodIds) {
+  const count = (list, test) => list.filter(test).length;
+  const answered = scans.filter((scan) => scan.shadow?.status === 'ok');
+
+  const { pairs, left } = savedFoods(answered, logs);
+  const cases = pairs.map(({ scan, food }) => {
     const [first] = scan.shadow.predictions;
-    cases.push({
+    return {
       food: { foodId: String(food.foodId), name: food.name },
       known: knownFoodIds.has(String(food.foodId)),
       trusted: scan.shadow.trusted,
@@ -99,8 +110,8 @@ function summarizeShadowScans(scans, logs, knownFoodIds) {
       modelTop5: scan.shadow.predictions.some((p) => isFood(p, food)),
       geminiName: scan.items[0].name_th,
       geminiRight: isFood(scan.items[0], food),
-    });
-  }
+    };
+  });
 
   const score = (list) => ({
     photos: list.length,
@@ -127,4 +138,4 @@ function summarizeShadowScans(scans, logs, knownFoodIds) {
   };
 }
 
-module.exports = { createShadowScanner, summarizeShadowScans };
+module.exports = { createShadowScanner, isFood, sameName, savedFoods, summarizeShadowScans };

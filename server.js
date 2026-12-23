@@ -25,7 +25,8 @@ const { reserveScanSlot } = require('./server/scanQuota');
 const { createShadowScanner } = require('./server/shadowScan');
 const { buildFuzzyIndex } = require('./server/fuzzySearch');
 const { DEFAULT_SCAN_PROMPT, SCAN_RESPONSE_SCHEMA, parseScanJson } = require('./server/scanPrompt');
-const { backupProviders, canBackupHelp, scanWithBackups } = require('./server/backupScan');
+const { backupProviders, canBackupHelp, requestScan, scanWithBackups } = require('./server/backupScan');
+const { createScanTeam, teamSettings } = require('./server/scanTeam');
 const { FOCUS_MACROS, rankFoodsByFocus } = require('./server/foodFocus');
 const {
   KINDS: ANNOUNCEMENT_KINDS,
@@ -282,6 +283,8 @@ const scanLogSchema = new mongoose.Schema({
   items: [{ _id: false, name_th: String, confidence: Number, foodId: String, dbNameTh: String }],
   // What our own classifier said about the same photo (server/shadowScan.js); never shown to users.
   shadow: { type: Object, default: undefined },
+  // The other models' answers and the vote (server/scanTeam.js); never shown to users.
+  team: { type: Object, default: undefined },
   topConfidence: { type: Number, default: null },
   latencyMs: Number,
   tokens: { type: Number, default: null },
@@ -2260,6 +2263,22 @@ app.post(TRIAL_SCAN_PATH, (req, res, next) => {
 // Off unless SHADOW_SCAN_URL is set. The photo goes to that address, so keep it on our own machines.
 const classifyInShadow = createShadowScanner({ url: process.env.SHADOW_SCAN_URL });
 
+// Off unless SCAN_TEAM and SCAN_TEAM_USERS are set: these photos go to other companies.
+const scanTeam = teamSettings(process.env);
+const runScanTeam = createScanTeam({
+  mode: scanTeam.mode,
+  providers: scanTeam.mode === 'off' ? [] : backupProviders(process.env, { setting: 'SCAN_TEAM_PROVIDERS' }),
+  ask: async (provider, { prompt, base64, mimeType }) => {
+    const answer = await requestScan(provider, { env: process.env, prompt, base64, mimeType });
+    const [first] = parseScanJson(answer.candidates[0].content.parts[0].text).items || [];
+    const nameTh = String(first?.name_th || '').trim().slice(0, 120);
+    if (!nameTh) throw new Error('no food in the answer');
+    const aliases = (Array.isArray(first.aliases) ? first.aliases : []).filter((alias) => typeof alias === 'string');
+    const [food] = await findFoodCandidates(nameTh, String(first.name_en || ''), 1, aliases);
+    return { nameTh, foodId: food ? String(food.foodId) : null, dbNameTh: food?.nameTh || null };
+  },
+});
+
 async function handleScan(req, res, { guest = false } = {}) {
   // Set when a quota slot is taken; given back in `finally` unless the scan counted.
   let releaseScanSlot = null;
@@ -2320,6 +2339,12 @@ async function handleScan(req, res, { guest = false } = {}) {
       }).then(async () => {
         const shadow = await shadowAnswer;
         if (shadow) await ScanLog.updateOne({ _id: scanLogId }, { $set: { shadow } });
+        const tester = scanTeam.mode !== 'off' && !guest && scanTeam.users.has(req.user?.email);
+        // Backup answers are named "groq/…"; the comparison is about Gemini's own.
+        if (tester && fields.items?.length && !usedModel.includes('/')) {
+          const team = await runScanTeam(fields.items, shadow, { prompt: promptText, base64: cleanBase64, mimeType });
+          await ScanLog.updateOne({ _id: scanLogId }, { $set: { team } });
+        }
       }).catch((logError) => console.warn('Scan audit log could not be saved:', logError.message));
     };
 

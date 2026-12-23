@@ -11,6 +11,7 @@ const { MongoMemoryServer } = require('mongodb-memory-server');
     SMTP_HOST: '',
     GEMINI_API_KEY: '',
     SCAN_BACKUP: '',
+    SCAN_TEAM: '',
   });
   const port = Number(process.env.DEV_MEMORY_API_PORT) || 3099;
   const mongoose = require('mongoose');
