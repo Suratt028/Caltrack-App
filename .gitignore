@@ -49,6 +49,7 @@ server-runtime.*.log
 /ml/.cache/
 /ml/data/
 /ml/runs/
+/ml/search/results-now.json
 __pycache__/
 *.pt
 *.pth
