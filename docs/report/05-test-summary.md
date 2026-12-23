@@ -2,31 +2,31 @@
 
 ## ผลชุดทดสอบอัตโนมัติ
 
-รัน `npm test` เมื่อ 23 ธ.ค. 2569 ที่ commit `e2b947d` (หลังรวมทุกส่วน) ด้วย Node.js 24.12.0 บน Windows 11
+รัน `npm test` เมื่อ 23 ธ.ค. 2569 ที่ commit `ea840ed` ด้วย Node.js 24.12.0 บน Windows 11
 
 | รายการ | ผล |
 | --- | --- |
-| ทั้งหมด | 189 |
-| ผ่าน | 189 |
+| ทั้งหมด | 220 |
+| ผ่าน | 220 |
 | ไม่ผ่าน / ข้าม | 0 / 0 |
-| จำนวนไฟล์ | 28 |
+| จำนวนไฟล์ | 31 |
 
 เครื่องมือคือ `node --test` ที่มากับ Node.js และ `mongodb-memory-server` ซึ่งเป็น MongoDB ชั่วคราว จึงไม่แตะฐานข้อมูลจริง GitHub Actions รันชุดเดียวกันทุก pull request และทุก push เข้า `main` (`.github/workflows/test.yml`)
 
 | กลุ่ม | ไฟล์ใน `tests/` | จำนวน |
 | --- | --- | --- |
 | บัญชี สิทธิ์ และแอดมิน | `api`, `passwordReset`, `adminFoods` | 46 |
-| บันทึกอาหาร ข้อมูลผู้ใช้ และแนวโน้ม | `logsApi`, `userData`, `trendStats` | 31 |
-| ค้นหาและจับคู่อาหาร | `foodMatching`, `foodSearch`, `thaiFoodAliases`, `foodDisplayName`, `foodFocus`, `foodFocusApi`, `quickPicks` | 36 |
+| บันทึกอาหาร ข้อมูลผู้ใช้ และแนวโน้ม | `logsApi`, `userData`, `trendStats`, `entryEdit` | 41 |
+| ค้นหาและจับคู่อาหาร | `foodMatching`, `foodSearch`, `thaiFoodAliases`, `foodDisplayName`, `foodFocus`, `foodFocusApi`, `quickPicks`, `fuzzySearch` | 46 |
 | ชุดข้อมูลอาหารและตัวดึงข้อมูล | `foodsDataset`, `fetchers` | 22 |
 | สูตรโภชนาการและน้ำหนัก | `profileNutrition`, `nutritionMath`, `weightOutlook` | 16 |
-| สแกน AI | `geminiScanError`, `geminiScanRequest`, `guestTrialScan`, `scanQuota` | 13 |
+| สแกน AI | `geminiScanError`, `geminiScanRequest`, `guestTrialScan`, `scanQuota`, `shadowScan` | 24 |
 | จำกัดความถี่ | `rateLimit`, `apiRateLimit` | 7 |
 | ประกาศและแจ้งเตือน | `announcements`, `announcementsApi`, `noticeReminders` | 10 |
 | สี ความคมชัด และธีม | `themeTokens` | 8 |
-| **รวม** | **28 ไฟล์** | **189** |
+| **รวม** | **31 ไฟล์** | **220** |
 
-ก่อนรวมงาน (`7fa4b56`) มี 145 รายการใน 23 ไฟล์ และผ่านครบเช่นกัน
+จำนวนเพิ่มจาก 145 (`7fa4b56`) เป็น 189 (`e2b947d`) และ 220 ผ่านครบทุกครั้ง
 
 ## ตัวอย่างสำหรับตาราง test case
 
@@ -48,7 +48,7 @@
 ## สิ่งที่ชุดทดสอบไม่ครอบคลุม
 
 - หน้าจอและการกดใช้งานจริง
-- โมเดลจำแนกอาหารใน `ml/` วัดผลแยกต่างหาก ดู [08 ข้อ 1.3](08-gaps.md)
+- โมเดลจำแนกอาหารและคุณภาพการค้นหาวัดผลแยกต่างหาก ดู [08 ข้อ 1.3](08-gaps.md) และ [10](10-models-and-search.md)
 - ความแม่นยำของ Gemini เทสต์ตรวจเฉพาะการลองซ้ำ การสลับโมเดล ข้อผิดพลาด และโควตา
 - อุปกรณ์จริง ความเร็ว และการรองรับผู้ใช้จำนวนมาก
 - การเข้าสู่ระบบด้วย Google/Apple แบบครบขั้นตอน
