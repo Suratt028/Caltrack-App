@@ -121,6 +121,9 @@ export async function analyzeFoodImage(
 
     return {
       ...data.result,
+      // Travels inside each prediction into the saved log (entry.aiPredictions), so the
+      // scan can later be compared with the food the user chose.
+      items: data.scanLogId ? items.map((item) => ({ ...item, scanLogId: data.scanLogId })) : items,
       source: data.source || 'gemini_vision',
       scanId: data.scanId || null,
     };

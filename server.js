@@ -22,6 +22,7 @@ const {
 } = require('./server/foodMatching');
 
 const { reserveScanSlot } = require('./server/scanQuota');
+const { createShadowScanner } = require('./server/shadowScan');
 const { FOCUS_MACROS, rankFoodsByFocus } = require('./server/foodFocus');
 const {
   KINDS: ANNOUNCEMENT_KINDS,
@@ -280,7 +281,10 @@ const scanLogSchema = new mongoose.Schema({
   mimeType: String,
   model: { type: String, default: null },
   status: { type: String, enum: ['success', 'low_conf', 'no_food', 'failed'], required: true },
-  items: [{ _id: false, name_th: String, confidence: Number }],
+  // foodId/dbNameTh: the first database match offered for the dish.
+  items: [{ _id: false, name_th: String, confidence: Number, foodId: String, dbNameTh: String }],
+  // What our own classifier said about the same photo (server/shadowScan.js); never shown to users.
+  shadow: { type: Object, default: undefined },
   topConfidence: { type: Number, default: null },
   latencyMs: Number,
   tokens: { type: Number, default: null },
@@ -2246,6 +2250,9 @@ app.post(TRIAL_SCAN_PATH, (req, res, next) => {
   return next();
 }, guestScanLimit, trialScanJsonBody, (req, res) => handleScan(req, res, { guest: true }));
 
+// Off unless SHADOW_SCAN_URL is set. The photo goes to that address, so keep it on our own machines.
+const classifyInShadow = createShadowScanner({ url: process.env.SHADOW_SCAN_URL });
+
 async function handleScan(req, res, { guest = false } = {}) {
   // Set when a quota slot is taken; given back in `finally` unless the scan counted.
   let releaseScanSlot = null;
@@ -2285,10 +2292,15 @@ async function handleScan(req, res, { guest = false } = {}) {
     let scanId = null;
     let usedModel = null;
     const startedAt = Date.now();
+    // Runs beside Gemini and never rejects; only logScan reads it, after the user has the answer.
+    const shadowAnswer = classifyInShadow(cleanBase64, mimeType);
+    // Sent to the app and back with the saved food, to compare both AIs with the user's choice.
+    const scanLogId = isMongoReady ? new mongoose.Types.ObjectId() : null;
     // Fire-and-forget: an audit-log failure must never break the scan response.
     const logScan = (status, fields = {}) => {
-      if (!isMongoReady) return;
+      if (!scanLogId) return;
       ScanLog.create({
+        _id: scanLogId,
         userId,
         guest,
         scanId,
@@ -2298,6 +2310,9 @@ async function handleScan(req, res, { guest = false } = {}) {
         latencyMs: Date.now() - startedAt,
         tokens: Number(data?.usageMetadata?.totalTokenCount) || null,
         ...fields,
+      }).then(async () => {
+        const shadow = await shadowAnswer;
+        if (shadow) await ScanLog.updateOne({ _id: scanLogId }, { $set: { shadow } });
       }).catch((logError) => console.warn('Scan audit log could not be saved:', logError.message));
     };
 
@@ -2506,7 +2521,9 @@ async function handleScan(req, res, { guest = false } = {}) {
       const topConfidence = Math.max(...items.map((item) => item.confidence));
       scanCounted = true;
       logScan(topConfidence < SCAN_LOW_CONFIDENCE ? 'low_conf' : 'success', {
-        items: items.map(({ name_th, confidence }) => ({ name_th, confidence })),
+        items: items.map(({ name_th, confidence, candidates: [first] }) => ({
+          name_th, confidence, foodId: first?.foodId, dbNameTh: first?.nameTh,
+        })),
         topConfidence,
       });
 
@@ -2514,6 +2531,7 @@ async function handleScan(req, res, { guest = false } = {}) {
       success: true,
       source: 'gemini_vision',
       scanId,
+      scanLogId,
       result: {
         reference_object: String(parsed.reference_object || ''),
         items,
