@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { View, Pressable, ScrollView, KeyboardAvoidingView, Platform } from 'react-native';
 import { Text } from '../components/AppText';
 import { TextInput } from '../components/AppTextInput';
@@ -7,13 +7,30 @@ import { Ionicons } from '@expo/vector-icons';
 import PrimaryButton from '../components/PrimaryButton';
 import Banner from '../components/Banner';
 import { useApp } from '../context/AppContext';
+import AuthPreviewCard from '../components/AuthPreviewCard';
+import PressableScale from '../components/PressableScale';
+import SegmentedControl from '../components/SegmentedControl';
 import { requestPasswordReset, resetPassword } from '../services/atlasService';
 import { colors } from '../theme/colors';
+import { darkModeAvailable, useDarkMode } from '../utils/colorScheme';
+import useDeviceLayout from '../utils/useDeviceLayout';
 import TrialScanScreen from './TrialScanScreen';
 import styles from '../style/screens/AuthScreenStyles';
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const TOAST_DURATION_MS = 2500;
+const IS_WEB = Platform.OS === 'web';
+
+const MODE_OPTIONS = [
+  { value: 'login', label: 'เข้าสู่ระบบ' },
+  { value: 'signup', label: 'สมัครสมาชิก' },
+];
+
+const HEADINGS = {
+  login: ['ยินดีที่ได้เจอกัน', 'เข้าสู่ระบบเพื่อบันทึกมื้ออาหารต่อจากที่ค้างไว้'],
+  signup: ['เริ่มต้นกับ CalTrack', 'ใช้อีเมลและรหัสผ่าน ก็เริ่มบันทึกมื้อแรกได้เลย'],
+  forgot: ['ลืมรหัสผ่าน?', 'กรอกอีเมลที่ใช้สมัคร เราจะส่งรหัสยืนยันไปให้'],
+  code: ['เช็กอีเมลของคุณ', 'กรอกรหัสจากอีเมล แล้วตั้งรหัสผ่านใหม่'],
+};
 
 // On web, /register opens the sign-up form straight away.
 const initialMode = () =>
@@ -61,12 +78,16 @@ export default function AuthScreen() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [toast, setToast] = useState('');
-  const toastTimer = useRef(null);
   // Forgot password: 'email' asks for the address, 'code' takes the emailed code + new password.
   const [resetStep, setResetStep] = useState('email');
   const [resetCode, setResetCode] = useState('');
   const [trialOpen, setTrialOpen] = useState(false);
+
+  const [dark, toggleDark] = useDarkMode();
+  const { isDesktop } = useDeviceLayout();
+  const wide = IS_WEB && isDesktop;
+  const scrollRef = useRef(null);
+  const previewY = useRef(0);
 
   const isSignup = mode === 'signup';
   const isForgot = mode === 'forgot';
@@ -96,24 +117,6 @@ export default function AuthScreen() {
     setResetCode('');
     setResetStep('email');
     setMode(next);
-  };
-
-  // เคลียร์ timer ตอนออกจากหน้านี้
-  useEffect(() => {
-    return () => {
-      if (toastTimer.current) clearTimeout(toastTimer.current);
-    };
-  }, []);
-
-  // แสดงบับเบิลข้อความสั้น ๆ แล้วหายเอง
-  const showToast = (message) => {
-    if (toastTimer.current) clearTimeout(toastTimer.current);
-    setToast(message);
-    toastTimer.current = setTimeout(() => setToast(''), TOAST_DURATION_MS);
-  };
-
-  const handleSocialLogin = () => {
-    showToast('อยู่ในส่วนที่กำลังพัฒนา');
   };
 
   const sendResetCode = async () => {
@@ -174,294 +177,277 @@ export default function AuthScreen() {
     );
   }
 
+  const [title, subtitle] = HEADINGS[isForgot && resetStep === 'code' ? 'code' : mode];
+
+  const form = (
+    // The app puts the form straight on the page; web frames it in a card.
+    <View style={IS_WEB && [styles.formCard, wide && styles.formCardWide]}>
+      {isForgot ? (
+        <Pressable
+          onPress={() => switchMode('login')}
+          accessibilityRole="button"
+          accessibilityLabel="กลับไปเข้าสู่ระบบ"
+          style={styles.backLink}
+        >
+          <Ionicons name="arrow-back" size={18} color={colors.primary} />
+          <Text style={styles.backText}>กลับไปเข้าสู่ระบบ</Text>
+        </Pressable>
+      ) : (
+        <SegmentedControl options={MODE_OPTIONS} value={mode} onChange={(next) => next !== mode && switchMode(next)} label="เข้าสู่ระบบหรือสมัครสมาชิก" muted />
+      )}
+      {isForgot && resetStep === 'code' && (
+        <View style={styles.mailTile}>
+          <Ionicons name="mail-outline" size={22} color={colors.primary} />
+        </View>
+      )}
+      {!IS_WEB && isLogin && <Text style={styles.eyebrow}>CalTrack</Text>}
+      <Text style={styles.title} accessibilityRole="header">{title}</Text>
+      <Text style={styles.subtitle}>{subtitle}</Text>
+
+      {isSignup && (
+        <>
+          <Text style={styles.fieldLabel}>ชื่อที่แสดง</Text>
+          <View>
+            <Ionicons name="person-outline" size={20} color={colors.inkMuted} style={styles.inputIcon} />
+            <TextInput
+              style={[styles.input, styles.inputWithIcon]}
+              value={displayName}
+              onChangeText={setDisplayName}
+              placeholder="เช่น สุรัตน์"
+              placeholderTextColor={colors.inkFaint}
+              autoCapitalize="words"
+              autoComplete="name"
+              maxLength={40}
+              accessibilityLabel="ชื่อที่แสดง"
+            />
+          </View>
+        </>
+      )}
+
+      <Text style={styles.fieldLabel}>อีเมล</Text>
+      <View>
+        <Ionicons name="mail-outline" size={20} color={colors.inkMuted} style={styles.inputIcon} />
+        <TextInput
+          style={[styles.input, styles.inputWithIcon, !!emailError && styles.inputError]}
+          value={email}
+          onChangeText={(text) => {
+            setEmail(text);
+            if (error) setError('');
+          }}
+          placeholder="name@example.com"
+          placeholderTextColor={colors.inkFaint}
+          keyboardType="email-address"
+          autoCapitalize="none"
+          autoCorrect={false}
+          autoComplete="email"
+          accessibilityLabel="อีเมล"
+          onSubmitEditing={submit}
+          editable={!(isForgot && resetStep === 'code')}
+        />
+      </View>
+      {!!emailError && <Text style={styles.fieldError}>{emailError}</Text>}
+
+      {isForgot && resetStep === 'code' && (
+        <>
+          <Text style={styles.fieldLabel}>รหัสยืนยัน 6 หลัก</Text>
+          <View>
+            <Ionicons name="key-outline" size={20} color={colors.inkMuted} style={styles.inputIcon} />
+            <TextInput
+              style={[styles.input, styles.inputWithIcon]}
+              value={resetCode}
+              onChangeText={(text) => {
+                setResetCode(text.replace(/\D/g, '').slice(0, 6));
+                if (error) setError('');
+              }}
+              placeholder="123456"
+              placeholderTextColor={colors.inkFaint}
+              keyboardType="number-pad"
+              maxLength={6}
+              autoComplete="one-time-code"
+              textContentType="oneTimeCode"
+              accessibilityLabel="รหัสยืนยัน 6 หลัก"
+            />
+          </View>
+        </>
+      )}
+
+      {!(isForgot && resetStep === 'email') && (
+        <>
+          <Text style={styles.fieldLabel}>{isForgot ? 'รหัสผ่านใหม่' : 'รหัสผ่าน'}</Text>
+          <View>
+          <Ionicons name="lock-closed-outline" size={20} color={colors.inkMuted} style={styles.inputIcon} />
+          <TextInput
+            style={[styles.input, styles.inputWithIcon, styles.inputWithButton, !!passwordError && styles.inputError]}
+            value={password}
+            onChangeText={(text) => {
+              setPassword(text);
+              if (error) setError('');
+            }}
+            placeholder={isLogin ? 'กรอกรหัสผ่าน' : 'อย่างน้อย 6 ตัวอักษร'}
+            placeholderTextColor={colors.inkFaint}
+            secureTextEntry={!showPassword}
+            autoCapitalize="none"
+            autoCorrect={false}
+            autoComplete={isLogin ? 'current-password' : 'new-password'}
+            accessibilityLabel={isForgot ? 'รหัสผ่านใหม่' : 'รหัสผ่าน'}
+            returnKeyType="go"
+            onSubmitEditing={submit}
+          />
+          <Pressable
+            onPress={() => setShowPassword((shown) => !shown)}
+            accessibilityRole="button"
+            accessibilityLabel={showPassword ? 'ซ่อนรหัสผ่าน' : 'แสดงรหัสผ่าน'}
+            style={styles.showPassword}
+          >
+            <Ionicons name={showPassword ? 'eye-off-outline' : 'eye-outline'} size={20} color={colors.inkMuted} />
+          </Pressable>
+          </View>
+          {!!passwordError && <Text style={styles.fieldError}>{passwordError}</Text>}
+        </>
+      )}
+
+      {isLogin && (
+        <View style={[styles.rowBetween, styles.rowEnd]}>
+          <Pressable
+            onPress={() => switchMode('forgot')}
+            accessibilityRole="button"
+            accessibilityLabel="ลืมรหัสผ่าน"
+            hitSlop={8} style={styles.inlineLink}
+          >
+            <Text style={styles.linkText}>ลืมรหัสผ่าน?</Text>
+          </Pressable>
+        </View>
+      )}
+
+      {isForgot && resetStep === 'code' && (
+        <View style={[styles.rowBetween, styles.rowEnd]}>
+          <Pressable
+            onPress={resendResetCode}
+            disabled={submitting}
+            accessibilityRole="button"
+            accessibilityLabel="ส่งรหัสยืนยันอีกครั้ง"
+            hitSlop={8} style={styles.inlineLink}
+          >
+            <Text style={styles.linkText}>ส่งรหัสอีกครั้ง</Text>
+          </Pressable>
+        </View>
+      )}
+
+      {isLogin && !!sessionNotice && !notice && !error && (
+        <View style={styles.errorBox}>
+          <Banner tone="warning" message={sessionNotice} />
+        </View>
+      )}
+
+      {!!notice && !error && (
+        <View style={styles.errorBox}>
+          <Banner tone="success" message={notice} />
+        </View>
+      )}
+
+      {!!error && (
+        <View style={styles.errorBox}>
+          <Banner tone="error" message={error} />
+        </View>
+      )}
+
+      <View style={styles.buttonGroup}>
+        <PrimaryButton
+          title={
+            isSignup
+              ? 'สร้างบัญชี'
+              : isForgot
+                ? resetStep === 'email' ? 'ส่งรหัสยืนยัน' : 'ตั้งรหัสผ่านใหม่'
+                : 'เข้าสู่ระบบ'
+          }
+          onPress={submit}
+          disabled={!canSubmit}
+          loading={submitting}
+          trailingIcon={isForgot && resetStep === 'email' ? 'mail-outline' : 'arrow-forward'}
+        />
+      </View>
+
+      {IS_WEB && isLogin && (
+        <View style={styles.helperRow}>
+          <Ionicons name="lock-closed-outline" size={14} color={colors.inkMuted} />
+          <Text style={styles.helperText}>อีเมลของคุณใช้สำหรับจัดการบัญชี</Text>
+        </View>
+      )}
+    </View>
+  );
+
+  const preview = (
+    <AuthPreviewCard
+      large={wide}
+      title={IS_WEB ? `รู้ว่าแต่ละมื้อ${wide ? '\n' : ''}ให้พลังงานเท่าไหร่` : 'ลองสแกนมื้อแรก'}
+      body={
+        IS_WEB
+          ? 'ดูแคลอรี่และสารอาหารจากข้อมูลจำลอง หรือทดลองสแกนมื้ออาหารก่อนสมัคร'
+          : 'ดูตัวอย่างแคลอรี่และสารอาหารได้เลย'
+      }
+      onTryScan={() => setTrialOpen(true)}
+      onOpenDemo={startDemo}
+      onLayout={(event) => { previewY.current = event.nativeEvent.layout.y; }}
+    />
+  );
+
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={{ flex: 1 }}
-      >
-        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-          <View style={styles.ambient}>
-            <View style={styles.blobOne} />
-            <View style={styles.blobTwo} />
-            <View style={styles.blobThree} />
-          </View>
-
-          <View style={styles.screen}>
-            <View style={styles.brandWrap}>
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.fill}>
+        <ScrollView ref={scrollRef} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+          <View style={[styles.page, wide && styles.pageWide]}>
+            <View style={styles.header}>
               <View style={styles.brandBadge}>
-                <Ionicons name="nutrition" size={32} color={colors.white} />
+                <Ionicons name="scan-outline" size={24} color={colors.white} />
               </View>
-              <Text style={styles.brandName}>CalTrack</Text>
-              <Text style={styles.brandTagline}>บันทึกอาหารง่าย ๆ เข้าใจโภชนาการของตัวเอง</Text>
-            </View>
-
-            <Text style={styles.eyebrow}>
-              {isSignup ? 'เริ่มต้นเส้นทางสุขภาพ' : isForgot ? 'กู้คืนบัญชี' : 'ยินดีต้อนรับกลับ'}
-            </Text>
-            <Text style={styles.title}>
-              {isSignup ? 'สร้างบัญชีใหม่' : isForgot ? 'ลืมรหัสผ่าน' : 'เข้าสู่ระบบ'}
-            </Text>
-            <Text style={styles.subtitle}>
-              {isSignup
-                ? 'ข้อมูลจะซิงค์กับคลาวด์ ใช้ได้ทุกอุปกรณ์'
-                : isForgot
-                  ? resetStep === 'email'
-                    ? 'กรอกอีเมลที่ใช้สมัคร เราจะส่งรหัสยืนยันไปให้'
-                    : 'กรอกรหัสจากอีเมล แล้วตั้งรหัสผ่านใหม่'
-                  : 'เข้าสู่ระบบเพื่อดูข้อมูลของคุณ'}
-            </Text>
-
-            <View style={styles.formCard}>
-              {isSignup && (
-                <>
-                  <Text style={styles.fieldLabel}>ชื่อที่แสดง</Text>
-                  <TextInput
-                    style={styles.input}
-                    value={displayName}
-                    onChangeText={setDisplayName}
-                    placeholder="เช่น สุรัตน์"
-                    placeholderTextColor={colors.inkFaint}
-                    autoCapitalize="words"
-                    autoComplete="name"
-                    maxLength={40}
-                    accessibilityLabel="ชื่อที่แสดง"
-                  />
-                </>
+              {IS_WEB && <Text style={styles.brandName}>CalTrack</Text>}
+              <View style={styles.fill} />
+              {darkModeAvailable && (
+                <PressableScale
+                  onPress={toggleDark}
+                  accessibilityRole="button"
+                  accessibilityLabel={dark ? 'ใช้โหมดสว่าง' : 'ใช้โหมดมืด'}
+                  style={styles.headerPill}
+                >
+                  <Ionicons name={dark ? 'sunny-outline' : 'moon-outline'} size={16} color={colors.primary} />
+                  {wide && <Text style={styles.headerPillText}>{dark ? 'โหมดสว่าง' : 'โหมดมืด'}</Text>}
+                </PressableScale>
               )}
-
-              <Text style={styles.fieldLabel}>อีเมล</Text>
-              <TextInput
-                style={[styles.input, !!emailError && styles.inputError]}
-                value={email}
-                onChangeText={(text) => {
-                  setEmail(text);
-                  if (error) setError('');
-                }}
-                placeholder="name@example.com"
-                placeholderTextColor={colors.inkFaint}
-                keyboardType="email-address"
-                autoCapitalize="none"
-                autoCorrect={false}
-                autoComplete="email"
-                accessibilityLabel="อีเมล"
-                onSubmitEditing={submit}
-                editable={!(isForgot && resetStep === 'code')}
-              />
-              {!!emailError && <Text style={styles.fieldError}>{emailError}</Text>}
-
-              {isForgot && resetStep === 'code' && (
-                <>
-                  <Text style={styles.fieldLabel}>รหัสยืนยัน 6 หลัก</Text>
-                  <TextInput
-                    style={styles.input}
-                    value={resetCode}
-                    onChangeText={(text) => {
-                      setResetCode(text.replace(/\D/g, '').slice(0, 6));
-                      if (error) setError('');
-                    }}
-                    placeholder="123456"
-                    placeholderTextColor={colors.inkFaint}
-                    keyboardType="number-pad"
-                    maxLength={6}
-                    autoComplete="one-time-code"
-                    textContentType="oneTimeCode"
-                    accessibilityLabel="รหัสยืนยัน 6 หลัก"
-                  />
-                </>
-              )}
-
-              {!(isForgot && resetStep === 'email') && (
-                <>
-                  <Text style={styles.fieldLabel}>{isForgot ? 'รหัสผ่านใหม่' : 'รหัสผ่าน'}</Text>
-                  <View>
-                  <TextInput
-                    style={[styles.input, styles.inputWithButton, !!passwordError && styles.inputError]}
-                    value={password}
-                    onChangeText={(text) => {
-                      setPassword(text);
-                      if (error) setError('');
-                    }}
-                    placeholder="อย่างน้อย 6 ตัวอักษร"
-                    placeholderTextColor={colors.inkFaint}
-                    secureTextEntry={!showPassword}
-                    autoCapitalize="none"
-                    autoCorrect={false}
-                    autoComplete={isLogin ? 'current-password' : 'new-password'}
-                    accessibilityLabel={isForgot ? 'รหัสผ่านใหม่' : 'รหัสผ่าน'}
-                    returnKeyType="go"
-                    onSubmitEditing={submit}
-                  />
-                  <Pressable
-                    onPress={() => setShowPassword((shown) => !shown)}
-                    accessibilityRole="button"
-                    accessibilityLabel={showPassword ? 'ซ่อนรหัสผ่าน' : 'แสดงรหัสผ่าน'}
-                    style={styles.showPassword}
-                  >
-                    <Ionicons name={showPassword ? 'eye-off-outline' : 'eye-outline'} size={20} color={colors.inkMuted} />
-                  </Pressable>
-                  </View>
-                  {!!passwordError && <Text style={styles.fieldError}>{passwordError}</Text>}
-                </>
-              )}
-
-              {isLogin && (
-                <View style={[styles.rowBetween, styles.rowEnd]}>
-                  <Pressable
-                    onPress={() => switchMode('forgot')}
-                    accessibilityRole="button"
-                    accessibilityLabel="ลืมรหัสผ่าน"
-                    hitSlop={8} style={styles.inlineLink}
-                  >
-                    <Text style={styles.linkText}>ลืมรหัสผ่าน?</Text>
-                  </Pressable>
-                </View>
-              )}
-
-              {isForgot && resetStep === 'code' && (
-                <View style={[styles.rowBetween, styles.rowEnd]}>
-                  <Pressable
-                    onPress={resendResetCode}
-                    disabled={submitting}
-                    accessibilityRole="button"
-                    accessibilityLabel="ส่งรหัสยืนยันอีกครั้ง"
-                    hitSlop={8} style={styles.inlineLink}
-                  >
-                    <Text style={styles.linkText}>ส่งรหัสอีกครั้ง</Text>
-                  </Pressable>
-                </View>
-              )}
-
-              {isLogin && !!sessionNotice && !notice && !error && (
-                <View style={styles.errorBox}>
-                  <Banner tone="warning" message={sessionNotice} />
-                </View>
-              )}
-
-              {!!notice && !error && (
-                <View style={styles.errorBox}>
-                  <Banner tone="success" message={notice} />
-                </View>
-              )}
-
-              {!!error && (
-                <View style={styles.errorBox}>
-                  <Banner tone="error" message={error} />
-                </View>
-              )}
-
-              <View style={styles.buttonGroup}>
-                <PrimaryButton
-                  title={
-                    isSignup
-                      ? 'สมัครสมาชิก'
-                      : isForgot
-                        ? resetStep === 'email' ? 'ส่งรหัสยืนยัน' : 'ตั้งรหัสผ่านใหม่'
-                        : 'เข้าสู่ระบบ'
-                  }
-                  onPress={submit}
-                  disabled={!canSubmit}
-                  loading={submitting}
-                />
-              </View>
-
-              {isLogin && (
-                <Text style={styles.helperText}>
-                  ข้อมูลของคุณจะถูกเก็บไว้อย่างปลอดภัย และใช้เพื่อคำนวณเป้าหมายโภชนาการเท่านั้น
-                </Text>
+              {!wide && (
+                <PressableScale
+                  onPress={() => scrollRef.current?.scrollTo({ y: previewY.current, animated: true })}
+                  accessibilityRole="button"
+                  accessibilityHint="เลื่อนลงไปดูตัวอย่างและทดลองสแกน"
+                  style={styles.headerPill}
+                >
+                  <Ionicons name="arrow-down" size={16} color={colors.primary} />
+                  <Text style={styles.headerPillText}>ลองใช้ก่อน</Text>
+                </PressableScale>
               )}
             </View>
 
-            {isLogin && (
-              <View style={styles.dividerRow}>
-                <View style={styles.dividerLine} />
-                <Text style={styles.dividerText}>หรือ</Text>
-                <View style={styles.dividerLine} />
+            {wide ? (
+              // Form first in the tree, so Tab and screen readers reach it before the preview.
+              <View style={styles.columns}>
+                <View style={styles.formColumn}>{form}</View>
+                <View style={styles.previewColumn}>{preview}</View>
+              </View>
+            ) : (
+              <>
+                {form}
+                {preview}
+              </>
+            )}
+
+            {IS_WEB && (
+              <View style={styles.footer}>
+                <Text style={styles.footerText}>© CalTrack</Text>
+                <Text style={styles.footerText}>บันทึกมื้ออาหารในแบบของคุณ</Text>
               </View>
             )}
-
-            {isLogin && (
-              <View style={styles.socialRow}>
-                <Pressable
-                  style={styles.socialButton}
-                  onPress={handleSocialLogin}
-                  accessibilityRole="button"
-                  accessibilityLabel="เข้าสู่ระบบด้วย Google"
-                >
-                  <Ionicons name="logo-google" size={18} color={colors.ink} />
-                  <Text style={styles.socialText}>Google</Text>
-                </Pressable>
-                <Pressable
-                  style={styles.socialButton}
-                  onPress={handleSocialLogin}
-                  accessibilityRole="button"
-                  accessibilityLabel="เข้าสู่ระบบด้วย Apple"
-                >
-                  <Ionicons name="logo-apple" size={18} color={colors.ink} />
-                  <Text style={styles.socialText}>Apple</Text>
-                </Pressable>
-              </View>
-            )}
-
-            {!isForgot && (
-              <Pressable
-                onPress={() => setTrialOpen(true)}
-                accessibilityRole="button"
-                accessibilityLabel="ทดลองสแกนอาหารก่อนสมัคร"
-                style={({ pressed }) => [styles.trialCard, pressed && styles.trialCardPressed]}
-              >
-                <View style={styles.trialIcon}>
-                  <Ionicons name="camera-outline" size={22} color={colors.primary} />
-                </View>
-                <View style={styles.trialTextCol}>
-                  <Text style={styles.trialTitle}>ลองสแกนอาหารก่อนสมัคร</Text>
-                  <Text style={styles.trialSubtitle}>ถ่ายรูป 1 จาน ดูแคลอรี่ได้ทันที ไม่ต้องสมัคร</Text>
-                </View>
-                <Ionicons name="chevron-forward" size={20} color={colors.inkMuted} />
-              </Pressable>
-            )}
-
-            {!isForgot && (
-              <PrimaryButton
-                title="ดูตัวอย่างด้วยข้อมูลจำลอง"
-                variant="outline"
-                icon="eye-outline"
-                onPress={startDemo}
-                accessibilityHint="เปิดแอปด้วยข้อมูลตัวอย่าง โดยไม่ต้องมีบัญชี"
-                style={{ marginTop: 12 }}
-              />
-            )}
-
-            <Pressable
-              onPress={() => switchMode(isLogin ? 'signup' : 'login')}
-              accessibilityRole="button"
-              accessibilityLabel={isLogin ? 'ไปหน้าสมัครสมาชิก' : 'ไปหน้าเข้าสู่ระบบ'}
-              style={{ marginTop: 18 }}
-            >
-              <Text style={styles.footerText}>
-                {isSignup ? 'มีบัญชีอยู่แล้ว? ' : isForgot ? 'จำรหัสผ่านได้แล้ว? ' : 'ยังไม่มีบัญชี? '}
-                <Text style={styles.footerLink}>{isLogin ? 'สมัครสมาชิก' : 'เข้าสู่ระบบ'}</Text>
-              </Text>
-            </Pressable>
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
-
-      {!!toast && (
-        <View
-          pointerEvents="none"
-          style={styles.toastWrap}
-        >
-          <View
-            style={styles.toast}
-          >
-            <Ionicons name="construct-outline" size={16} color={colors.white} />
-            <Text style={styles.toastText}>
-              {toast}
-            </Text>
-          </View>
-        </View>
-      )}
     </SafeAreaView>
   );
 }

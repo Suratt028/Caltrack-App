@@ -29,6 +29,7 @@ export default StyleSheet.create({
     justifyContent: 'center',
   },
   icon: { marginRight: spacing.sm },
+  trailingIcon: { marginLeft: spacing.sm },
   text: { fontSize: fontSize.lg, fontWeight: '600' },
   textSolid: { color: colors.white },
   textOutline: { color: colors.primary },
