@@ -22,14 +22,14 @@ import { isDemoUser } from '../data/demoData';
 import AnnouncementsBanner from '../components/AnnouncementsBanner';
 import { calculateAgeBasedMacroGoals, calculateBMI, getBMICategory, todayKey } from '../utils/calculations';
 import { confirmAction } from '../utils/confirm';
-import { entryClock, entryMinutes, entryServing } from '../utils/logEntry';
+import { compareEntryTimes, entryClock, entryServing } from '../utils/logEntry';
 import { previousDayKey } from '../utils/logDate';
 import { repeatEntry } from '../utils/quickPicks';
 import styles from '../style/screens/HomeScreenStyles';
 
 const formatNumber = (v) => Math.round(Number(v) || 0).toLocaleString('th-TH');
 
-const sortByTime = (a, b) => entryMinutes(a.time) - entryMinutes(b.time);
+const sortByTime = (a, b) => compareEntryTimes(a.time, b.time);
 
 function dateForOffset(offset) {
   const date = new Date();
@@ -52,7 +52,7 @@ export default function HomeScreen({ navigation }) {
   const [editing, setEditing] = useState(null); // { entry, dateKey }
   const [copyingMeal, setCopyingMeal] = useState(null);
   const copying = useRef(false); // blocks a second tap before the next render
-  const [copied, setCopied] = useState(null); // { meal, dateKey, tone, message, undo? }
+  const [copied, setCopied] = useState(null); // { meal, dateKey, tone, message, entryIds, undo? }
 
   const isToday = dayOffset === 0;
   const selectedDate = dateForOffset(dayOffset);
@@ -93,6 +93,12 @@ export default function HomeScreen({ navigation }) {
     noticeTimer.current = setTimeout(() => setNotice(null), 2800);
   }, []);
 
+  // Once a copied entry is edited or removed by hand, undoing the copy would throw
+  // away that change, so the offer goes.
+  const dropCopyUndo = (entryId) => {
+    setCopied((current) => (current?.entryIds.includes(entryId) ? null : current));
+  };
+
   const askRemove = (entry, onConfirmed) => {
     confirmAction({
       title: `ลบรายการนี้ออกจากบันทึก${isToday ? 'วันนี้' : ''}?`,
@@ -102,6 +108,7 @@ export default function HomeScreen({ navigation }) {
         onConfirmed?.();
         try {
           await removeFoodLog(entry.id, selectedKey);
+          dropCopyUndo(entry.id);
           showNotice(`ลบ "${entry.name}" แล้ว`);
         } catch (error) {
           showNotice(error?.message || 'ลบรายการไม่สำเร็จ กรุณาลองใหม่อีกครั้ง', 'error');
@@ -112,6 +119,7 @@ export default function HomeScreen({ navigation }) {
 
   const saveEdit = async (patch) => {
     await updateFoodLog(editing.entry.id, editing.dateKey, patch);
+    dropCopyUndo(editing.entry.id);
     setEditing(null);
     showNotice(`แก้ไข "${patch.name || editing.entry.name}" แล้ว`);
   };
@@ -132,7 +140,14 @@ export default function HomeScreen({ navigation }) {
           savedIds.pop();
         }
       } catch (error) {
-        setCopied({ meal, dateKey, tone: 'error', message: error?.message || 'เลิกทำไม่สำเร็จ ลบทีละรายการได้', undo });
+        setCopied({
+          meal,
+          dateKey,
+          tone: 'error',
+          message: error?.message || 'เลิกทำไม่สำเร็จ ลบทีละรายการได้',
+          entryIds: [...savedIds],
+          undo,
+        });
       }
     };
     try {
@@ -140,7 +155,7 @@ export default function HomeScreen({ navigation }) {
         const saved = await addFoodLog(repeatEntry(entry, meal), dateKey);
         savedIds.push(saved.id);
       }
-      setCopied({ meal, dateKey, tone: 'success', message: `เพิ่ม ${entries.length} รายการแล้ว`, undo });
+      setCopied({ meal, dateKey, tone: 'success', message: `เพิ่ม ${entries.length} รายการแล้ว`, entryIds: [...savedIds], undo });
     } catch (error) {
       const reason = error?.message || 'บันทึกไม่สำเร็จ กรุณาลองใหม่อีกครั้ง';
       setCopied({
@@ -148,6 +163,7 @@ export default function HomeScreen({ navigation }) {
         dateKey,
         tone: 'error',
         message: savedIds.length ? `เพิ่มได้ ${savedIds.length} จาก ${entries.length} รายการ · ${reason}` : reason,
+        entryIds: [...savedIds],
         undo: savedIds.length ? undo : undefined,
       });
     } finally {

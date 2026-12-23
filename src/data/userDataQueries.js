@@ -120,7 +120,12 @@ export async function addFoodLog(queryClient, user, entry, dateKey = todayKey())
 
 export async function removeFoodLog(queryClient, user, entryId, dateKey = todayKey()) {
   if (isRemoteUser(user) && isServerLogId(entryId)) {
-    await deleteLog(user.id, entryId);
+    try {
+      await deleteLog(user.id, entryId);
+    } catch (error) {
+      // Already gone, e.g. removed on another device: still take it out of the cache.
+      if (error?.status !== 404) throw error;
+    }
   }
   updateLogsCache(queryClient, user, (current) => ({
     ...current,
