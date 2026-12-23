@@ -14,13 +14,15 @@ const TEST_ENV = {
   GEMINI_API_KEY: '',
   // Empty so tests use in-process rate-limit counters, never a Redis from a local .env.
   REDIS_URL: '',
+  // Empty so tests never send photos to a classifier from a local .env.
+  SHADOW_SCAN_URL: '',
 };
 
-async function startApiServer() {
+async function startApiServer({ env = {} } = {}) {
   const mongod = await MongoMemoryServer.create();
   // Set before server.js loads: dotenv never overrides existing variables, so
   // values from a local .env (including the real MONGODB_URI) are ignored.
-  Object.assign(process.env, TEST_ENV, { MONGODB_URI: mongod.getUri() });
+  Object.assign(process.env, TEST_ENV, env, { MONGODB_URI: mongod.getUri() });
 
   const mongoose = require('mongoose');
   const { app } = require('../../server');
