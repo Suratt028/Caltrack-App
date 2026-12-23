@@ -32,6 +32,9 @@ describe('food search', () => {
       { foodId: 'ham', nameTh: 'แฮม, หมู, ดิบ', nameEn: 'Ham', ...complete },
       { foodId: 'pork', nameTh: 'หมู, เนื้อ, ดิบ', nameEn: 'Pork, raw', ...complete },
       { foodId: 'mackerel-copy', nameTh: 'ปลาทู, สด, ทอด', nameEn: 'Mackerel, fried', duplicateOf: 'mackerel', ...complete },
+      { foodId: 'bun', nameTh: 'ซาลาเปา, ไส้หมูสับ', nameEn: 'Steamed bun, minced pork', ...complete },
+      { foodId: 'yogurt', nameTh: 'โยเกิร์ต, รสธรรมชาติ', nameEn: 'Yogurt, plain', ...complete },
+      { foodId: 'bun-copy', nameTh: 'ซาลาเปา, ไส้หมูสับ', nameEn: 'Steamed bun', duplicateOf: 'bun', ...complete },
       { foodId: 'kaprao-rice', nameTh: 'ข้าวราดผัดกะเพราไก่', nameEn: 'Rice topped with basil chicken', ...complete },
     ]);
   });
@@ -43,7 +46,8 @@ describe('food search', () => {
   const search = async (q, limit = 5) => {
     const res = await api.request('GET', `/api/foods/search?q=${encodeURIComponent(q)}&limit=${limit}`);
     assert.equal(res.status, 200);
-    return res.body.results.map((food) => food.foodId);
+    // Similar spellings have their own test; here only real matches count.
+    return res.body.results.filter((food) => food.matchType !== 'fuzzy').map((food) => food.foodId);
   };
 
   test('the best match is kept when hits exceed the limit', async () => {
@@ -92,5 +96,43 @@ describe('food search', () => {
     }
     assert.equal((await search('ไข่เจียว', -5)).length, 1);
     assert.equal((await search('ไข่เจียว', 'abc')).length, 20);
+  });
+
+  describe('similar spellings', () => {
+    const raw = async (q, limit = 20) => (await api.request('GET', `/api/foods/search?q=${encodeURIComponent(q)}&limit=${limit}`)).body.results;
+
+    test('a misspelled name finds the food, marked as similar', async () => {
+      for (const [q, id] of [['ซาละเปา', 'bun'], ['โยเกิต', 'yogurt']]) {
+        const [first] = await raw(q);
+        assert.equal(first?.foodId, id, q);
+        assert.equal(first.matchType, 'fuzzy', q);
+      }
+      assert.ok(!(await raw('ซาละเปา')).some((food) => food.foodId === 'bun-copy'));
+    });
+
+    test('real matches stay first, unmarked, and are not repeated', async () => {
+      const foods = await raw('ไข่เจียว', 100);
+      const firstSimilar = foods.findIndex((food) => food.matchType === 'fuzzy');
+      const real = firstSimilar === -1 ? foods : foods.slice(0, firstSimilar);
+      assert.equal(real[0].foodId, 'omelette');
+      assert.ok(foods.slice(real.length).every((food) => food.matchType === 'fuzzy'));
+      assert.equal(new Set(foods.map((food) => food.foodId)).size, foods.length);
+    });
+
+    test('no more than limit, and nothing for words that are not food', async () => {
+      assert.equal((await raw('ซาละเปา', 1)).length, 1);
+      assert.deepEqual(await raw('รถยนต์'), []);
+    });
+
+    test('foods added or deleted in the admin console are found or gone at once', async () => {
+      const login = await api.request('POST', '/api/admin/login', { body: { email: api.env.ADMIN_EMAIL, password: api.env.ADMIN_PASSWORD } });
+      const { token } = login.body;
+      assert.deepEqual(await raw('คาปูชิโน่'), []);
+      const added = await api.request('POST', '/api/admin/foods', { token, body: { foodId: 'capp', nameTh: 'คาปูชิโน, ร้อน', ...complete } });
+      assert.equal(added.status, 201);
+      assert.equal((await raw('คาปูชิโน่'))[0]?.foodId, 'capp');
+      await api.request('DELETE', '/api/admin/foods/capp', { token });
+      assert.deepEqual(await raw('คาปูชิโน่'), []);
+    });
   });
 });

@@ -2,7 +2,7 @@
 
     fuzzy      letters only: finds names sharing many 2-3 letter pieces with the query
     embedding  multilingual-e5-small: finds names with a close meaning
-    current+x  today's results stay on top, x only fills the places below them
+    current+x  results of the search before fuzzy stay on top, x only fills the places below them
 
     python run-variants.py                      # fuzzy only, no download
     python run-variants.py --model ..\\.cache\\e5  # also embedding

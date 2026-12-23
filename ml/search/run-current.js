@@ -1,12 +1,14 @@
 // Records what today's food search returns for every test query, by calling the
 // real GET /api/foods/search on a throwaway in-memory MongoDB with data/foods.json.
 // Never touches the real database. Run from the repo root:
-//   node ml/search/run-current.js
+//   node ml/search/run-current.js [output file, default results-now.json]
+// results-current.json is the search before the fuzzy fallback; run-variants.py builds on it.
 const fs = require('fs');
 const path = require('path');
 const { startApiServer } = require('../../tests/helpers/apiServer');
 
 const TOP = 20; // what the app asks for (useFoodSearch.js)
+const OUTPUT = path.resolve(process.argv[2] || path.join(__dirname, 'results-now.json'));
 const read = (file) => fs.readFileSync(path.join(__dirname, file), 'utf8');
 
 (async () => {
@@ -29,7 +31,7 @@ const read = (file) => fs.readFileSync(path.join(__dirname, file), 'utf8');
     }
     times.sort((a, b) => a - b);
     const medianMs = Math.round(times[Math.floor(times.length / 2)] * 10) / 10;
-    fs.writeFileSync(path.join(__dirname, 'results-current.json'),
+    fs.writeFileSync(OUTPUT,
       `${JSON.stringify({ foods: foods.length, medianMs, results }, null, 1)}\n`);
     console.log(`${queries.length} queries, median ${medianMs} ms`);
   } finally {
