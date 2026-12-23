@@ -3,7 +3,7 @@
 import { API_BASE_URL } from '../config';
 import { fetchWithTimeout } from './atlasService';
 import { getFoodDisplayName } from '../utils/foodDisplayName';
-import { inferServingUnit } from '../utils/foodPortions';
+import { servingUnitFor } from '../utils/dishPortions';
 
 const NUTRIENT_FIELDS = {
   kcal: 'kcal',
@@ -28,7 +28,7 @@ function normalizeNutritionFood(food) {
     name: getFoodDisplayName(food.nameTh || food.nameEn || 'อาหารไม่ทราบชื่อ'),
     nameEn: food.nameEn || '',
     serving: food.servingSize || 'ต่อ 100 กรัม',
-    servingUnit: inferServingUnit(food),
+    servingUnit: servingUnitFor(food),
     per100g,
     // Fields calculated by scripts/clean-foods.js rather than measured (e.g. ['kcal']).
     estimated: Array.isArray(food.estimated) ? food.estimated : [],

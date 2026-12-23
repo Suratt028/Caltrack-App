@@ -91,6 +91,17 @@ const SELECTION = [
   { fdcId: 2710490, nameTh: 'ชาเขียว (ชงจากใบ), ไม่ใส่น้ำตาล', group: 'misc' },
   // FNDDS doesn't say whether this recipe is sweetened (8.7 g sugar per 100 g), so the name doesn't either.
   { fdcId: 2710506, nameTh: 'ชาร้อนใส่นม (สูตรสากล)', group: 'misc' },
+  // Bought often in Thailand but in no Thai table. Bubble tea is left out on purpose: USDA's has
+  // 55 kcal per 100 g, while cups bought in Bangkok averaged 128 (doi.org/10.3390/ijerph20053992).
+  { fdcId: 2710561, nameTh: 'น้ำอัดลม, โคล่า (แต่งกลิ่นผลไม้หรือวานิลลา)', group: 'misc' },
+  { fdcId: 2710551, nameTh: 'น้ำอัดลม, รสผลไม้', group: 'misc' },
+  { fdcId: 2710552, nameTh: 'น้ำอัดลม, รสผลไม้, ไม่มีน้ำตาล', group: 'misc' },
+  { fdcId: 2710616, nameTh: 'เบียร์', group: 'misc' },
+  { fdcId: 2708963, nameTh: 'ซูชิโรล, แซลมอน', group: 'dish' },
+  { fdcId: 2708961, nameTh: 'ซูชิโรล, แคลิฟอร์เนีย', group: 'dish' },
+  { fdcId: 2708971, nameTh: 'ซูชิหน้าทูน่า', group: 'dish' },
+  { fdcId: 2708972, nameTh: 'ซูชิหน้าไข่', group: 'dish' },
+  { fdcId: 2709158, nameTh: 'ราเมง, ใส่เนื้อสัตว์และไข่', group: 'dish' },
 ];
 
 // USDA nutrient number(s) → our field, first number found wins.
