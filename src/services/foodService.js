@@ -32,6 +32,8 @@ function normalizeNutritionFood(food) {
     per100g,
     // Fields calculated by scripts/clean-foods.js rather than measured (e.g. ['kcal']).
     estimated: Array.isArray(food.estimated) ? food.estimated : [],
+    // True when only the spelling is close to what was typed; show it apart from real matches.
+    similar: food.matchType === 'fuzzy',
   };
 }
 

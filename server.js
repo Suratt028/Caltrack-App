@@ -23,6 +23,7 @@ const {
 
 const { reserveScanSlot } = require('./server/scanQuota');
 const { createShadowScanner } = require('./server/shadowScan');
+const { buildFuzzyIndex } = require('./server/fuzzySearch');
 const { FOCUS_MACROS, rankFoodsByFocus } = require('./server/foodFocus');
 const {
   KINDS: ANNOUNCEMENT_KINDS,
@@ -1635,7 +1636,7 @@ app.post('/api/admin/foods', requireAdmin, async (req, res) => {
     const invalid = findInvalidFoodField({ nameTh, nameEn, kcal, protein_g, carbAvailable_g, fat_g });
     if (invalid) return res.status(400).json({ error: invalid });
     const food = await Food.create({ foodId, nameTh, nameEn, kcal, protein_g, carbAvailable_g, fat_g });
-    clearFocusFoodsCache();
+    clearFoodCaches();
     return res.status(201).json({ food });
   } catch (error) {
     if (error.code === 11000) return res.status(409).json({ error: 'foodId already exists' });
@@ -1652,7 +1653,7 @@ app.patch('/api/admin/foods/:foodId', requireAdmin, async (req, res) => {
     if (invalid) return res.status(400).json({ error: invalid });
     const food = await Food.findOneAndUpdate({ foodId: req.params.foodId }, { $set: updates }, { returnDocument: 'after' }).lean();
     if (!food) return res.status(404).json({ error: 'food not found' });
-    clearFocusFoodsCache();
+    clearFoodCaches();
     return res.json({ food });
   } catch (error) {
     return sendServerError(req, res, error);
@@ -1663,7 +1664,7 @@ app.delete('/api/admin/foods/:foodId', requireAdmin, async (req, res) => {
   try {
     const food = await Food.findOneAndDelete({ foodId: req.params.foodId }).lean();
     if (!food) return res.status(404).json({ error: 'food not found' });
-    clearFocusFoodsCache();
+    clearFoodCaches();
     return res.json({ food });
   } catch (error) {
     return sendServerError(req, res, error);
@@ -1895,8 +1896,35 @@ const NOT_DUPLICATE = { duplicateOf: null };
 // under any listed spelling ("กระเพรา" = "กะเพรา") and everyday-name alias
 // ("ข้าวสวย" → "ข้าวเจ้า, นึ่ง"; see server/thaiFoodAliases.js). Rows are ranked in
 // server/foodMatching before `limit` is applied, so the best match is never cut off.
+// Places still free are filled with similar spellings ("ซาละเปา" → "ซาลาเปา"), marked
+// matchType: 'fuzzy' so the app can show them apart from real matches.
 const SEARCH_PREFIX_POOL = 300;
 const SEARCH_CONTAINS_POOL = 600;
+
+// The similar-spelling index holds every food name in memory. The promise is cached, so
+// searches arriving together build it once, and a rebuild after an admin edit can't be
+// overwritten by an older one that is still loading.
+let fuzzyIndexCache = { promise: null, loadedAt: 0 };
+function getFuzzyIndex() {
+  if (!fuzzyIndexCache.promise || Date.now() - fuzzyIndexCache.loadedAt > FOOD_CACHE_MS) {
+    const promise = Food.find(NOT_DUPLICATE, { foodId: 1, nameTh: 1, nameEn: 1 }).lean().then((foods) => buildFuzzyIndex(foods));
+    fuzzyIndexCache = { promise, loadedAt: Date.now() };
+    promise.catch(() => {
+      if (fuzzyIndexCache.promise === promise) fuzzyIndexCache = { promise: null, loadedAt: 0 };
+    });
+  }
+  return fuzzyIndexCache.promise;
+}
+
+async function findSimilarFoods(q, found, limit) {
+  const taken = new Set(found.map((food) => String(food.foodId)));
+  const search = await getFuzzyIndex();
+  const ids = search(q, limit + taken.size).map((hit) => hit.foodId).filter((id) => !taken.has(id)).slice(0, limit);
+  if (!ids.length) return [];
+  const foods = await Food.find({ ...NOT_DUPLICATE, foodId: { $in: ids } }).lean();
+  const byId = new Map(foods.map((food) => [String(food.foodId), food]));
+  return ids.filter((id) => byId.has(id)).map((id) => ({ ...byId.get(id), matchType: 'fuzzy' }));
+}
 
 app.get('/api/foods/search', async (req, res) => {
   try {
@@ -1935,6 +1963,7 @@ app.get('/api/foods/search', async (req, res) => {
       wordHits.forEach((food) => pool.set(String(food._id), food));
     }
     const results = rankSearchResults([...pool.values()], q, limit);
+    if (results.length < limit) results.push(...await findSimilarFoods(q, results, limit - results.length));
 
     res.json({ results, count: results.length });
   } catch (error) {
@@ -1945,10 +1974,12 @@ app.get('/api/foods/search', async (req, res) => {
 // GET /api/foods/focus?macro=protein|carbs|fat&limit=20 — foods whose energy
 // leans on one macro (Log screen "อาหารตามสไตล์มื้อนี้"). Declared before
 // /api/foods/:foodId so "focus" isn't read as a food id.
-const FOCUS_CACHE_MS = 10 * MINUTE_MS;
+const FOOD_CACHE_MS = 10 * MINUTE_MS;
 let focusFoodsCache = { foods: null, loadedAt: 0 };
-// Admin food edits call this so changed or deleted foods don't linger in the picker.
-function clearFocusFoodsCache() {
+// Admin food edits call this so changed or deleted foods don't linger in the picker
+// or in similar-spelling results.
+function clearFoodCaches() {
+  fuzzyIndexCache = { promise: null, loadedAt: 0 };
   focusFoodsCache = { foods: null, loadedAt: 0 };
 }
 app.get('/api/foods/focus', async (req, res) => {
@@ -1959,7 +1990,7 @@ app.get('/api/foods/focus', async (req, res) => {
     }
     const limit = parseLimit(req.query.limit, 20, 50);
     // The food table changes rarely (admin edits); a short cache avoids a full scan per tap.
-    if (!focusFoodsCache.foods || Date.now() - focusFoodsCache.loadedAt > FOCUS_CACHE_MS) {
+    if (!focusFoodsCache.foods || Date.now() - focusFoodsCache.loadedAt > FOOD_CACHE_MS) {
       const foods = await Food.find(
         NOT_DUPLICATE,
         { foodId: 1, nameTh: 1, nameEn: 1, kcal: 1, protein_g: 1, fat_g: 1, carbAvailable_g: 1, fiber_g: 1, sugar_g: 1, sodium_mg: 1, calcium_mg: 1, iron_mg: 1, vitaminC_mg: 1, foodGroupTh: 1, servingSize: 1, estimated: 1 }
