@@ -2,27 +2,31 @@
 
 ## ผลชุดทดสอบอัตโนมัติ
 
-รัน `npm test` เมื่อ 23 ธ.ค. 2569 ที่ commit `7fa4b56` ด้วย Node.js 24.12.0 บน Windows 11
+รัน `npm test` เมื่อ 23 ธ.ค. 2569 ที่ commit `a36ff41` (หลังรวมทุกส่วนยกเว้น scan-model) ด้วย Node.js 24.12.0 บน Windows 11
 
 | รายการ | ผล |
 | --- | --- |
-| ทั้งหมด | 145 |
-| ผ่าน | 145 |
+| ทั้งหมด | 189 |
+| ผ่าน | 189 |
 | ไม่ผ่าน / ข้าม | 0 / 0 |
-| จำนวนไฟล์ | 23 |
+| จำนวนไฟล์ | 28 |
 
 เครื่องมือคือ `node --test` ที่มากับ Node.js และ `mongodb-memory-server` ซึ่งเป็น MongoDB ชั่วคราว จึงไม่แตะฐานข้อมูลจริง GitHub Actions รันชุดเดียวกันทุก pull request และทุก push เข้า `main` (`.github/workflows/test.yml`)
 
 | กลุ่ม | ไฟล์ใน `tests/` | จำนวน |
 | --- | --- | --- |
-| บัญชี สิทธิ์ และแอดมิน | `api`, `passwordReset` | 42 |
-| บันทึกอาหารและข้อมูลผู้ใช้ | `logsApi`, `userData` | 27 |
-| ค้นหาและจับคู่อาหาร | `foodMatching`, `foodSearch`, `thaiFoodAliases`, `foodDisplayName`, `foodFocus`, `foodFocusApi`, `quickPicks` | 31 |
-| สูตรโภชนาการและน้ำหนัก | `profileNutrition`, `nutritionMath`, `weightOutlook` | 15 |
+| บัญชี สิทธิ์ และแอดมิน | `api`, `passwordReset`, `adminFoods` | 46 |
+| บันทึกอาหาร ข้อมูลผู้ใช้ และแนวโน้ม | `logsApi`, `userData`, `trendStats` | 31 |
+| ค้นหาและจับคู่อาหาร | `foodMatching`, `foodSearch`, `thaiFoodAliases`, `foodDisplayName`, `foodFocus`, `foodFocusApi`, `quickPicks` | 36 |
+| ชุดข้อมูลอาหารและตัวดึงข้อมูล | `foodsDataset`, `fetchers` | 22 |
+| สูตรโภชนาการและน้ำหนัก | `profileNutrition`, `nutritionMath`, `weightOutlook` | 16 |
 | สแกน AI | `geminiScanError`, `geminiScanRequest`, `guestTrialScan`, `scanQuota` | 13 |
 | จำกัดความถี่ | `rateLimit`, `apiRateLimit` | 7 |
 | ประกาศและแจ้งเตือน | `announcements`, `announcementsApi`, `noticeReminders` | 10 |
-| **รวม** | **23 ไฟล์** | **145** |
+| สี ความคมชัด และธีม | `themeTokens` | 8 |
+| **รวม** | **28 ไฟล์** | **189** |
+
+ก่อนรวมงาน (`7fa4b56`) มี 145 รายการใน 23 ไฟล์ และผ่านครบเช่นกัน
 
 ## ตัวอย่างสำหรับตาราง test case
 
@@ -38,6 +42,8 @@
 | AT-08 | เกณฑ์ BMI ที่จุดตัด | จัดกลุ่มถูกต้อง | ผ่าน |
 | AT-09 | ค้น "กระเพราไก่" ที่สะกดต่าง | พบเมนูกะเพรา | ผ่าน |
 | AT-10 | เปิดโหมดปิดปรับปรุง | API ผู้ใช้ตอบ HTTP 503 แอดมินยังใช้ได้ | ผ่าน |
+| AT-11 | ข้อมูลในไฟล์อาหารหลักตรงกับข้อมูลต้นทาง และ `foodId` ไม่ซ้ำ | ตรงและไม่ซ้ำ | ผ่าน |
+| AT-12 | แอดมินใส่สารอาหารเป็นข้อความ | HTTP 400 | ผ่าน |
 
 ## สิ่งที่ชุดทดสอบไม่ครอบคลุม
 
