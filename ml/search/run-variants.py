@@ -7,7 +7,8 @@
     python run-variants.py                      # fuzzy only, no download
     python run-variants.py --model ..\\.cache\\e5  # also embedding
 
-The fuzzy cut-off is chosen on the 'dev' half of the queries. Judge by 'test'.
+The fuzzy cut-offs are chosen on the 'dev' half of the queries. Judge by 'test'.
+not-food.txt shows what each cut-off costs: a food search should answer those with nothing.
 """
 import argparse
 import json
@@ -63,21 +64,20 @@ class Fuzzy:
 class Embedding:
     def __init__(self, foods, folder):
         import onnxruntime as ort
-        from tokenizers import Tokenizer
+        from tokenizers import Padding, Tokenizer, Truncation
         options = ort.SessionOptions()
         options.intra_op_num_threads = 4  # other programs share this computer
         self.session = ort.InferenceSession(str(folder / "model.onnx"), options, providers=["CPUExecutionProvider"])
         self.inputs = {i.name for i in self.session.get_inputs()}
-        self.tokenizer = Tokenizer.from_file(str(folder / "tokenizer.json"))
-        self.tokenizer.enable_truncation(128)
-        self.tokenizer.enable_padding(pad_id=1, pad_token="<pad>")
+        self.tokenizer = Tokenizer.from_file(str(folder / "tokenizer.json")).compile()
+        self.options = {"padding": Padding(pad_id=1, pad_token="<pad>"), "truncation": Truncation(max_length=128)}
         self.ids = [str(f["foodId"]) for f in foods]
         # The model card requires the "passage: " / "query: " prefixes.
         texts = [f"passage: {f['nameTh']} ({f['nameEn']}) {f['foodGroupTh']}" for f in foods]
         self.vectors = np.concatenate([self.encode(texts[i:i + 32]) for i in range(0, len(texts), 32)])
 
     def encode(self, texts):
-        encoded = self.tokenizer.encode_batch(texts)
+        encoded = self.tokenizer.encode_batch(texts, **self.options)
         ids = np.array([e.ids for e in encoded], dtype=np.int64)
         mask = np.array([e.attention_mask for e in encoded], dtype=np.int64)
         feed = {"input_ids": ids, "attention_mask": mask, "token_type_ids": np.zeros_like(ids)}
@@ -116,7 +116,11 @@ def main():
     current = json.loads((HERE / "results-current.json").read_text(encoding="utf-8"))["results"]
     variants, info = {"current": current}, {}
 
-    found, info["fuzzy_ms"] = run(Fuzzy(foods), queries)
+    nonsense = [{"q": line.strip()} for line in (HERE / "not-food.txt").read_text(encoding="utf-8").splitlines()
+                if line.strip() and not line.startswith("#")]
+    fuzzy_engine = Fuzzy(foods)
+    found, info["fuzzy_ms"] = run(fuzzy_engine, queries)
+    junk = [hits[0][0] for hits in run(fuzzy_engine, nonsense)[0].values()]
 
     def fuzzy(cut):
         return {q: [food_id for s, food_id in hits if s >= cut] for q, hits in found.items()}
@@ -124,6 +128,11 @@ def main():
     def with_fuzzy(cut):
         kept = fuzzy(cut)
         return {q: fill(current[q], kept[q]) for q in current}
+
+    print("fuzzy cut-off: hit@5 on dev and test, share of non-food queries that still show foods")
+    for c in np.arange(0.2, 0.81, 0.05).tolist():
+        halves = [score([x for x in queries if x["half"] == h], with_fuzzy(c))["hit@5"] for h in ("dev", "test")]
+        print(f"  {c:.2f} {halves[0]:>5.0%} {halves[1]:>5.0%} {np.mean([s >= c for s in junk]):>5.0%}")
 
     # Highest cut-off that is as good as any on dev: shows fewer unrelated foods.
     cuts = [round(c, 2) for c in np.arange(0.2, 0.81, 0.05).tolist()]
@@ -139,7 +148,18 @@ def main():
         embedding = {q: [food_id for _, food_id in hits] for q, hits in found_e.items()}
         variants["embedding"] = embedding
         variants["current+embedding"] = {q: fill(current[q], embedding[q]) for q in current}
-        variants["current+fuzzy+embedding"] = {q: fill(variants["current+fuzzy"][q], embedding[q]) for q in current}
+        # Fuzzy hits go above meaning hits, so here only close spellings may count as fuzzy hits.
+        def all_three(cut):
+            kept = with_fuzzy(cut)
+            return {q: fill(kept[q], embedding[q]) for q in current}
+
+        info["fuzzy_cut_with_embedding"] = max(
+            cuts, key=lambda c: (round(score(dev, all_three(c))["MRR@10"], 4), c))
+        variants["current+fuzzy+embedding"] = all_three(info["fuzzy_cut_with_embedding"])
+        real = [hits[0][0] for hits in found_e.values()]
+        fake = [hits[0][0] for hits in run(engine, nonsense)[0].values()]
+        info["embedding_top_score_food"] = [round(float(v), 3) for v in np.percentile(real, [0, 10, 50, 100])]
+        info["embedding_top_score_not_food"] = [round(float(v), 3) for v in np.percentile(fake, [0, 50, 90, 100])]
 
     for name, results in variants.items():
         report(name, queries, results)
