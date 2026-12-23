@@ -24,8 +24,8 @@ const {
 const { reserveScanSlot } = require('./server/scanQuota');
 const { createShadowScanner } = require('./server/shadowScan');
 const { buildFuzzyIndex } = require('./server/fuzzySearch');
-const { DEFAULT_SCAN_PROMPT, SCAN_RESPONSE_SCHEMA } = require('./server/scanPrompt');
-const { GROQ_SCAN_MODEL, canGroqHelp, requestGroqScan } = require('./server/groqScan');
+const { DEFAULT_SCAN_PROMPT, SCAN_RESPONSE_SCHEMA, parseScanJson } = require('./server/scanPrompt');
+const { backupProviders, canBackupHelp, scanWithBackups } = require('./server/backupScan');
 const { FOCUS_MACROS, rankFoodsByFocus } = require('./server/foodFocus');
 const {
   KINDS: ANNOUNCEMENT_KINDS,
@@ -112,9 +112,11 @@ const appleRedirectUri = process.env.APPLE_REDIRECT_URI;
 const googleOAuthClient = new OAuth2Client();
 // Server-only. Never read an EXPO_PUBLIC_* key here: those are bundled into the app.
 const geminiApiKey = process.env.GEMINI_API_KEY || '';
-// Optional second provider, asked only after every Gemini model failed. Needs both
-// settings, so adding the key for scripts/measure-groq-scan.js doesn't switch it on for users.
-const groqApiKey = process.env.GROQ_SCAN_BACKUP === 'true' ? process.env.GROQ_API_KEY || '' : '';
+// Optional other providers, asked in this order only after every Gemini model failed.
+// Keys alone don't switch them on: scripts/measure-backup-scan.js uses the same ones.
+const scanBackups = backupProviders(process.env);
+// The app gives up on a scan after 90 s (src/services/aiVisionService.js).
+const SCAN_BUDGET_MS = 85_000;
 const configuredGeminiScanModels = [...new Set(
   (process.env.GEMINI_SCAN_MODELS || 'gemini-3.6-flash,gemini-3.5-flash-lite')
     .split(',')
@@ -136,17 +138,6 @@ if (!uri) {
 }
 
 let isMongoReady = false;
-
-function parseGeminiJson(text) {
-  const cleaned = String(text || '')
-    .replace(/^```(?:json)?\s*/i, '')
-    .replace(/\s*```$/i, '')
-    .trim();
-  const start = cleaned.indexOf('{');
-  const end = cleaned.lastIndexOf('}');
-  if (start < 0 || end <= start) throw new Error('Gemini returned invalid JSON');
-  return JSON.parse(cleaned.slice(start, end + 1));
-}
 
 async function requestGemini(url, body) {
   const controller = new AbortController();
@@ -2387,17 +2378,20 @@ async function handleScan(req, res, { guest = false } = {}) {
             },
           }
         ).catch(async (geminiError) => {
-          if (!groqApiKey || !canGroqHelp(geminiError)) throw geminiError;
-          console.warn('Gemini scan failed, asking Groq:', { status: geminiError.status || null, code: geminiError.code || null });
-          try {
-            const answer = await requestGroqScan({ apiKey: groqApiKey, prompt: promptText, base64: cleanBase64, mimeType });
-            usedModel = `groq/${GROQ_SCAN_MODEL}`;
-            return answer;
-          } catch (groqError) {
-            // Gemini's error is the one worth showing: it is the main service.
-            console.error('Groq scan failed:', { status: groqError.status || null, message: groqError.message });
-            throw geminiError;
-          }
+          if (!scanBackups.length || !canBackupHelp(geminiError)) throw geminiError;
+          console.warn('Gemini scan failed, asking the backups:', { status: geminiError.status || null, code: geminiError.code || null });
+          const answer = await scanWithBackups(scanBackups, {
+            env: process.env,
+            prompt: promptText,
+            base64: cleanBase64,
+            mimeType,
+            deadline: startedAt + SCAN_BUDGET_MS,
+            onError: (name, error) => console.error('Backup scan failed:', { name, status: error.status || null, message: error.message }),
+          });
+          // Gemini's error is the one worth showing: it is the main service.
+          if (!answer) throw geminiError;
+          usedModel = answer.model;
+          return answer.data;
         });
       } catch (geminiError) {
         const details = getGeminiScanError(geminiError);
@@ -2418,7 +2412,7 @@ async function handleScan(req, res, { guest = false } = {}) {
 
       let parsed;
       try {
-        parsed = parseGeminiJson(responseText);
+        parsed = parseScanJson(responseText);
       } catch (parseError) {
         console.warn('Gemini returned malformed scan JSON:', parseError.message);
         logScan('failed', { error: 'malformed Gemini JSON' });

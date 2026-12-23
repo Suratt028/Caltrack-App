@@ -68,4 +68,13 @@ const SCAN_RESPONSE_SCHEMA = {
   required: ['items', 'reference_object'],
 };
 
-module.exports = { DEFAULT_SCAN_PROMPT, SCAN_RESPONSE_SCHEMA };
+/** The JSON object in a model's answer, also when it is wrapped in a code block or text. */
+function parseScanJson(text) {
+  const answer = String(text || '');
+  const start = answer.indexOf('{');
+  const end = answer.lastIndexOf('}');
+  if (start < 0 || end <= start) throw new SyntaxError('the answer has no JSON object');
+  return JSON.parse(answer.slice(start, end + 1));
+}
+
+module.exports = { DEFAULT_SCAN_PROMPT, SCAN_RESPONSE_SCHEMA, parseScanJson };
