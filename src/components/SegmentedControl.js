@@ -3,6 +3,7 @@ import { Animated, View, Pressable } from 'react-native';
 import { Text } from './AppText';
 import { spacing } from '../theme/colors';
 import { animateTo, springs } from '../theme/motion';
+import { hapticSelect } from '../utils/haptics';
 import styles from '../style/components/SegmentedControlStyles';
 
 /**
@@ -42,7 +43,10 @@ export default function SegmentedControl({ options = [], value, onChange, label,
         return (
           <Pressable
             key={String(option.value)}
-            onPress={() => onChange(option.value)}
+            onPress={() => {
+              if (!selected) hapticSelect();
+              onChange(option.value);
+            }}
             accessibilityRole="radio"
             accessibilityState={{ selected }}
             accessibilityLabel={option.label}

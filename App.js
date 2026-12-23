@@ -12,6 +12,7 @@ import AuthScreen from './src/screens/AuthScreen';
 import OnboardingScreen from './src/screens/OnboardingScreen';
 import OfflineState from './src/components/OfflineState';
 import PrimaryButton from './src/components/PrimaryButton';
+import AlertHost from './src/components/AlertHost';
 import RootNavigator from './src/navigation/RootNavigator';
 import AdminScreen from './src/screens/Admin/AdminScreen';
 import { colors } from './src/theme/colors';
@@ -99,6 +100,7 @@ export default function App() {
         <AppProvider>
           <StatusBar style="dark" />
           <Gate />
+          {Platform.OS === 'web' && <AlertHost />}
         </AppProvider>
       </PersistQueryClientProvider>
     </SafeAreaProvider>

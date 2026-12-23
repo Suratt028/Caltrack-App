@@ -9,6 +9,7 @@ import { useApp } from '../context/AppContext';
 import { useFoodLogs, useProfile, useWeights } from '../data/useUserData';
 import CalorieRing from '../components/CalorieRing';
 import MacroBar from '../components/MacroBar';
+import ScreenScroll from '../components/ScreenScroll';
 import Card from '../components/Card';
 import PrimaryButton from '../components/PrimaryButton';
 import Banner from '../components/Banner';
@@ -92,12 +93,13 @@ export default function HomeScreen({ navigation }) {
     noticeTimer.current = setTimeout(() => setNotice(null), 2800);
   }, []);
 
-  const askRemove = (entry) => {
+  const askRemove = (entry, onConfirmed) => {
     confirmAction({
       title: `ลบรายการนี้ออกจากบันทึก${isToday ? 'วันนี้' : ''}?`,
       message: `${entry.name} · ${Math.round(Number(entry.kcal) || 0)} kcal`,
       confirmLabel: 'ลบรายการ',
       onConfirm: async () => {
+        onConfirmed?.();
         try {
           await removeFoodLog(entry.id, selectedKey);
           showNotice(`ลบ "${entry.name}" แล้ว`);
@@ -424,9 +426,13 @@ export default function HomeScreen({ navigation }) {
                   </Text>
                 </PressableScale>
               ) : null}
-              {group.entries.map((entry) => (
+              {group.entries.length > 0 ? (
+              <View style={styles.mealList}>
+              {group.entries.map((entry, index) => (
                 <MealEntryCard
                   key={entry.id}
+                  first={index === 0}
+                  showRemove={isDesktop}
                   meal={entry.meal}
                   mealLabel={group.key === 'other' ? group.label : undefined}
                   name={entry.name}
@@ -439,6 +445,8 @@ export default function HomeScreen({ navigation }) {
                   onRemove={() => askRemove(entry)}
                 />
               ))}
+              </View>
+              ) : null}
             </View>
           );
         })}
@@ -446,8 +454,14 @@ export default function HomeScreen({ navigation }) {
     </>
   );
 
+  // Compact bar: the one number that matters stays in view while scrolling.
+  const kcalLeft = Math.round(calorieGoal - totals.kcal);
+  const barTitle = !hasGoal
+    ? dayTitle
+    : `${dayTitle} · ${kcalLeft >= 0 ? 'เหลือ' : 'เกินเป้า'} ${formatNumber(Math.abs(kcalLeft))} kcal`;
+
   const editSheet = (
-    <EntryEditSheet entry={editing?.entry ?? null} onClose={() => setEditing(null)} onSave={saveEdit} />
+    <EntryEditSheet entry={editing?.entry ?? null} onClose={() => setEditing(null)} onSave={saveEdit} onRemove={() => askRemove(editing.entry, () => setEditing(null))} />
   );
 
   const reflectBlock = isToday && todayEntries.length > 0 ? (
@@ -575,7 +589,7 @@ export default function HomeScreen({ navigation }) {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScreenScroll title={barTitle} contentContainerStyle={styles.content}>
         {/* Header */}
         <Text style={styles.greetingSmall} numberOfLines={1}>สวัสดี {greetingName}</Text>
         {dayNav}
@@ -588,7 +602,7 @@ export default function HomeScreen({ navigation }) {
         {healthBlock}
         {/* Reflective card — today only. Logging lives in the tab bar (Log / Scan). */}
         {reflectBlock}
-      </ScrollView>
+      </ScreenScroll>
       {editSheet}
     </SafeAreaView>
   );

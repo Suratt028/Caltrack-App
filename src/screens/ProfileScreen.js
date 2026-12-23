@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { View, ScrollView, Pressable, Modal, Platform, Switch } from 'react-native';
+import { View, Pressable, Modal, Platform, Switch } from 'react-native';
 import { Text } from '../components/AppText';
 import { TextInput } from '../components/AppTextInput';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -25,6 +25,7 @@ import Card from '../components/Card';
 import PrimaryButton from '../components/PrimaryButton';
 import Banner from '../components/Banner';
 import ScreenHeader from '../components/ScreenHeader';
+import ScreenScroll from '../components/ScreenScroll';
 import GoalPresetButton from '../components/GoalPresetButton';
 import BmiReferenceCard from '../components/BmiReferenceCard';
 import ReminderSettingsCard from '../components/ReminderSettingsCard';
@@ -582,7 +583,7 @@ export default function ProfileScreen() {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      <ScrollView
+      <ScreenScroll title="โปรไฟล์และเป้าหมาย"
         contentContainerStyle={[styles.content, isDesktop && styles.contentDesktop]}
         keyboardShouldPersistTaps="handled"
       >
@@ -623,7 +624,7 @@ export default function ProfileScreen() {
             {footerActions}
           </>
         )}
-      </ScrollView>
+      </ScreenScroll>
 
       <Modal visible={showReport} animationType="slide" onRequestClose={() => setShowReport(false)}>
         <ReportScreen onClose={() => setShowReport(false)} />

@@ -60,4 +60,7 @@ export default StyleSheet.create({
   action: {
     flex: 1,
   },
+  remove: { minHeight: size.control, marginTop: spacing.sm, alignItems: 'center', justifyContent: 'center' },
+  removePressed: { opacity: 0.6 },
+  removeText: { fontSize: fontSize.lg, fontWeight: '600', color: colors.danger },
 });

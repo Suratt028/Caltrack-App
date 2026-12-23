@@ -43,6 +43,8 @@
   --ct-protein: #7FA8CF;
   --ct-carbs: #D9A752;
   --ct-fat: #D2917F;
+  --ct-barTint: rgba(18, 32, 26, 0.78);
+  --ct-tabTint: rgba(26, 43, 35, 0.82);
   --ct-thumb: #3B5A4B;
   --ct-handle: #4A6457;
   --ct-chiliSoftStrong: #4C322B;

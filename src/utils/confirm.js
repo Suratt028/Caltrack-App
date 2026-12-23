@@ -1,6 +1,13 @@
 // Shared confirmation helper so destructive actions behave the same on
-// iOS, Android and Web (Alert on native, window.confirm on web).
+// iOS, Android and Web (Alert on native, AlertHost on web).
 import { Alert, Platform } from 'react-native';
+import { hapticWarning } from './haptics';
+
+// Set by AlertHost while it is mounted; until then web falls back to window.confirm.
+let presentConfirm = null;
+export function setConfirmPresenter(presenter) {
+  presentConfirm = presenter;
+}
 
 /**
  * Ask the user to confirm an action that is hard to undo.
@@ -15,6 +22,11 @@ export function confirmAction({
   onConfirm,
   onCancel,
 }) {
+  if (Platform.OS === 'web' && presentConfirm) {
+    presentConfirm({ title, message, confirmLabel, cancelLabel, destructive, onConfirm, onCancel });
+    return;
+  }
+
   if (Platform.OS === 'web') {
     const text = message ? `${title}\n\n${message}` : title;
     const ok = typeof window !== 'undefined' && typeof window.confirm === 'function'
@@ -25,6 +37,7 @@ export function confirmAction({
     return;
   }
 
+  if (destructive) hapticWarning();
   Alert.alert(
     title,
     message,

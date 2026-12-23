@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { View, Pressable, ActivityIndicator, ScrollView } from 'react-native';
+import { View, Pressable, ActivityIndicator } from 'react-native';
 import { Text } from '../components/AppText';
 import PressableScale from '../components/PressableScale';
 import { TextInput } from '../components/AppTextInput';
@@ -19,6 +19,7 @@ import EmptyState from '../components/EmptyState';
 import Banner from '../components/Banner';
 import OfflineState from '../components/OfflineState';
 import ScreenHeader from '../components/ScreenHeader';
+import ScreenScroll from '../components/ScreenScroll';
 import SegmentedControl from '../components/SegmentedControl';
 import { POPULAR_FOODS, recentFoods, repeatEntry } from '../utils/quickPicks';
 import { dayLabel, pastDayParam } from '../utils/logDate';
@@ -246,7 +247,7 @@ export default function LogScreen({ navigation, route }) {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      <ScrollView
+      <ScreenScroll title="บันทึกอาหาร"
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
@@ -499,7 +500,7 @@ export default function LogScreen({ navigation, route }) {
             <Text style={styles.noticeSub}>ข้อมูลโภชนาการอาจต่างกันตามสูตรและวัตถุดิบ</Text>
           </View>
         </View>
-      </ScrollView>
+      </ScreenScroll>
     </SafeAreaView>
   );
 }

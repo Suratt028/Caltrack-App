@@ -97,7 +97,7 @@ test('style files take colours, font sizes, line heights and shadows from the th
 
 test('every style file loads and every token it names exists', () => {
   const absoluteFill = { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 };
-  const reactNative = { StyleSheet: { create: (styles) => styles, absoluteFill, hairlineWidth: 1 } };
+  const reactNative = { Platform: { OS: 'ios' }, StyleSheet: { create: (styles) => styles, absoluteFill, hairlineWidth: 1 } };
   for (const file of styleFiles) {
     const styles = loadModule(file, { 'react-native': reactNative, colors: theme }).default;
     for (const [name, style] of Object.entries(styles)) {
