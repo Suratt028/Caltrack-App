@@ -16,6 +16,9 @@ const TEST_ENV = {
   REDIS_URL: '',
   // Empty so tests never send photos to a classifier from a local .env.
   SHADOW_SCAN_URL: '',
+  // Empty so tests never reach Groq.
+  GROQ_API_KEY: '',
+  GROQ_SCAN_BACKUP: '',
 };
 
 async function startApiServer({ env = {} } = {}) {

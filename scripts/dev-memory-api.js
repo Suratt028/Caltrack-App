@@ -10,6 +10,7 @@ const { MongoMemoryServer } = require('mongodb-memory-server');
     MONGODB_DB_NAME: 'caltrack-dev-memory',
     SMTP_HOST: '',
     GEMINI_API_KEY: '',
+    GROQ_API_KEY: '',
   });
   const port = Number(process.env.DEV_MEMORY_API_PORT) || 3099;
   const mongoose = require('mongoose');
