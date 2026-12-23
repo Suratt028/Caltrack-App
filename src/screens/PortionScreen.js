@@ -19,6 +19,7 @@ import {
   formatApproxGrams,
   nutritionForGrams,
 } from '../utils/foodPortions';
+import { dayLabel, pastDayParam } from '../utils/logDate';
 import styles from '../style/screens/PortionScreenStyles';
 
 // The food database is per 100 g with no per-dish weights, so household units
@@ -32,7 +33,8 @@ const roundToHalf = (value) => Math.round(value * 2) / 2;
 /**
  * Portion screen (mirrors the web PortionScreen): pick the meal, adjust the
  * amount with the stepper, see a live calculation, then save the entry.
- * Receives `{ navigation, route }` with `route.params = { food, meal }`.
+ * Receives `{ navigation, route }` with `route.params = { food, meal, dateKey }`;
+ * `dateKey` is set only when adding to an earlier day.
  */
 export default function PortionScreen({ navigation, route }) {
   const { addFoodLog } = useFoodLogActions();
@@ -43,6 +45,10 @@ export default function PortionScreen({ navigation, route }) {
   const [food, setFood] = useState(routeFood);
   const [foodLoading, setFoodLoading] = useState(false);
   const [foodError, setFoodError] = useState('');
+
+  const pastDay = pastDayParam(route?.params?.dateKey);
+  const pastDayText = pastDay ? dayLabel(pastDay) : '';
+  const subtitle = pastDay ? `จะบันทึกลง${pastDayText}` : 'ตรวจสอบก่อนเพิ่มในบันทึก';
 
   const [meal, setMeal] = useState(route?.params?.meal || defaultMealForNow());
   const [amount, setAmount] = useState(1);
@@ -169,13 +175,15 @@ export default function PortionScreen({ navigation, route }) {
         protein: scaled.protein,
         carbs: scaled.carbs,
         fat: scaled.fat,
-        servings: amount,
+        // Weighed food is one serving; the weight itself is in `grams`.
+        servings: isGrams ? 1 : amount,
         unit,
         grams,
         foodId: food.foodId,
         source: 'portion',
-      });
-      navigation.navigate('Tabs', { screen: 'Home' });
+      }, pastDay || undefined);
+      // Back to the tabs already open below, so Home still shows the day being filled in.
+      navigation.popTo('Tabs', { screen: 'Home' });
     } catch (error) {
       // Keep the screen open (values intact) so the user can retry saving.
       setSaveError(error?.message || 'บันทึกไม่สำเร็จ กรุณาลองใหม่อีกครั้ง');
@@ -190,7 +198,7 @@ export default function PortionScreen({ navigation, route }) {
         <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
           <ScreenHeader
             title="ปรับปริมาณอาหาร"
-            subtitle="ตรวจสอบก่อนเพิ่มในบันทึก"
+            subtitle={subtitle}
             right={backRight}
           />
           {foodLoading ? (
@@ -228,7 +236,7 @@ export default function PortionScreen({ navigation, route }) {
       >
         <ScreenHeader
           title="ปรับปริมาณอาหาร"
-          subtitle="ตรวจสอบก่อนเพิ่มในบันทึก"
+          subtitle={subtitle}
           right={backRight}
         />
 
@@ -327,13 +335,13 @@ export default function PortionScreen({ navigation, route }) {
         </View>
 
         <Text style={styles.hint}>
-          เป็นตัวอย่างก่อนบันทึก ยังไม่รวมในยอดวันนี้ ย้อนกลับได้โดยไม่บันทึกการเปลี่ยนแปลง
+          {`เป็นตัวอย่างก่อนบันทึก ยังไม่รวมในยอด${pastDay ? 'ของวันนั้น' : 'วันนี้'} ย้อนกลับได้โดยไม่บันทึกการเปลี่ยนแปลง`}
         </Text>
 
         {!!saveError && <Banner tone="error" message={saveError} onDismiss={() => setSaveError('')} />}
 
         <PrimaryButton
-          title={`บันทึก ${amount} ${unit} · ${shown('kcal', scaled.kcal)} kcal`}
+          title={`บันทึก${pastDay ? `ลง${pastDayText}` : ''} ${amount} ${unit} · ${shown('kcal', scaled.kcal)} kcal`}
           icon="checkmark"
           onPress={confirmSave}
           loading={saving}

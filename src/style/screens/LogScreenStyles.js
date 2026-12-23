@@ -11,6 +11,9 @@ export default StyleSheet.create({
     paddingTop: spacing.ml,
     paddingBottom: spacing.xxl,
   },
+  pastDay: {
+    marginBottom: spacing.md,
+  },
   mealWrap: {
     maxWidth: 340,
     marginBottom: spacing.md,
@@ -112,12 +115,8 @@ export default StyleSheet.create({
   },
 
   // Quick picks (recent / popular) before typing
-  quickPickTitle: {
-    fontSize: fontSize.sm,
-    fontWeight: '600',
-    color: colors.inkMuted,
+  repeatNotice: {
     marginBottom: spacing.sm,
-    paddingHorizontal: spacing.xs,
   },
   chipRow: {
     flexDirection: 'row',

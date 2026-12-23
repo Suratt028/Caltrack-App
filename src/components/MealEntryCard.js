@@ -21,6 +21,7 @@ const formatNumber = (value) => Math.round(Number(value) || 0).toLocaleString('t
 /**
  * A single logged food entry for the Home screen: mint meal tile, meal label +
  * time, name, serving line, kcal on the right, and an optional remove button.
+ * With `onEdit` the entry itself is a button that opens it for editing.
  */
 export default function MealEntryCard({
   meal,
@@ -31,6 +32,7 @@ export default function MealEntryCard({
   unit,
   grams,
   kcal,
+  onEdit,
   onRemove,
 }) {
   const label = mealLabel || MEAL_LABEL[meal] || 'อาหาร';
@@ -49,24 +51,35 @@ export default function MealEntryCard({
     .join(' ');
 
   return (
-    <View style={styles.card} accessible accessibilityLabel={accessibilityLabel}>
-      <View style={styles.iconTile}>
-        <Ionicons name={iconName} size={20} color={colors.primary} />
-      </View>
-      <View style={styles.main}>
-        <Text style={styles.meta} numberOfLines={1}>
-          {label}
-          {timeLabel ? ` · ${timeLabel}` : ''}
+    <View style={styles.card}>
+      <Pressable
+        onPress={onEdit}
+        disabled={!onEdit}
+        accessible
+        accessibilityRole={onEdit ? 'button' : undefined}
+        accessibilityLabel={accessibilityLabel}
+        accessibilityHint={onEdit ? 'แก้ไขมื้อหรือปริมาณ' : undefined}
+        style={({ pressed }) => [styles.entry, pressed && styles.entryPressed]}
+      >
+        <View style={styles.iconTile}>
+          <Ionicons name={iconName} size={20} color={colors.primary} />
+        </View>
+        <View style={styles.main}>
+          <Text style={styles.meta} numberOfLines={1}>
+            {label}
+            {timeLabel ? ` · ${timeLabel}` : ''}
+          </Text>
+          <Text style={styles.name} numberOfLines={1}>{name}</Text>
+          {servingLabel ? (
+            <Text style={styles.subtitle} numberOfLines={1}>{servingLabel}</Text>
+          ) : null}
+        </View>
+        <Text style={styles.kcal}>
+          {formatNumber(calories)}
+          <Text style={styles.kcalUnit}> kcal</Text>
         </Text>
-        <Text style={styles.name} numberOfLines={1}>{name}</Text>
-        {servingLabel ? (
-          <Text style={styles.subtitle} numberOfLines={1}>{servingLabel}</Text>
-        ) : null}
-      </View>
-      <Text style={styles.kcal}>
-        {formatNumber(calories)}
-        <Text style={styles.kcalUnit}> kcal</Text>
-      </Text>
+        {onEdit ? <Ionicons name="create-outline" size={18} color={colors.inkMuted} style={styles.editIcon} /> : null}
+      </Pressable>
       {!!onRemove && (
         <Pressable
           onPress={onRemove}

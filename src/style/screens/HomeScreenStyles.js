@@ -232,6 +232,23 @@ export default StyleSheet.create({
     ...typography.label,
     color: colors.inkMuted,
   },
+  copyMeal: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    minHeight: size.touch,
+    paddingHorizontal: spacing.md,
+    borderRadius: radius.md,
+    backgroundColor: colors.mint,
+  },
+  copyMealText: {
+    ...typography.label,
+    flex: 1,
+    color: colors.primary,
+  },
+  mealNotice: {
+    marginBottom: spacing.sm,
+  },
   mealAddBtn: {
     width: size.touch,
     height: size.touch,

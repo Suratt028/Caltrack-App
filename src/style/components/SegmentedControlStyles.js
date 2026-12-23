@@ -9,6 +9,8 @@ export default StyleSheet.create({
     borderRadius: radius.button,
     backgroundColor: colors.mint,
   },
+  // Grey track, for a control inside a white card.
+  trackMuted: { backgroundColor: colors.surfaceMuted },
   segment: {
     flex: 1,
     minHeight: size.touch,

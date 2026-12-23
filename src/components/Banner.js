@@ -16,8 +16,9 @@ const TONES = {
 /**
  * Inline feedback banner for loading / success / error messages.
  * Always paired with text (never colour alone) and screen-reader friendly.
+ * `actionTitle` + `onAction` add one text button, e.g. "เลิกทำ".
  */
-export default function Banner({ tone = 'info', message, icon, onDismiss, style }) {
+export default function Banner({ tone = 'info', message, icon, actionTitle, onAction, onDismiss, style }) {
   const drop = useRef(new Animated.Value(0)).current;
 
   // Drops in from above each time there is something new to say.
@@ -43,6 +44,16 @@ export default function Banner({ tone = 'info', message, icon, onDismiss, style 
     >
       <Ionicons name={icon || preset.icon} size={20} color={preset.color} style={styles.icon} />
       <Text style={[styles.message, { color: preset.color }]}>{message}</Text>
+      {!!onAction && (
+        <Pressable
+          onPress={onAction}
+          accessibilityRole="button"
+          accessibilityLabel={actionTitle}
+          style={({ pressed }) => [styles.action, pressed && styles.actionPressed]}
+        >
+          <Text style={[styles.actionText, { color: preset.color }]}>{actionTitle}</Text>
+        </Pressable>
+      )}
       {!!onDismiss && (
         <Pressable onPress={onDismiss} hitSlop={12} accessibilityRole="button" accessibilityLabel="ปิดข้อความ">
           <Ionicons name="close" size={18} color={preset.color} />

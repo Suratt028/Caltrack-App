@@ -94,3 +94,35 @@ test('retries only network failures, timeouts, 5xx and 429 — at most twice', (
   assert.equal(shouldRetry(0, { status: 404 }), false);
   assert.equal(shouldRetry(2, offline), false);
 });
+
+test('adding food returns the saved entry; an earlier day gets no made-up time', async () => {
+  const sent = [];
+  const cache = {};
+  const queries = loadModule('src/data/userDataQueries.js', {
+    '@react-native-async-storage/async-storage': {},
+    '@tanstack/react-query': { queryOptions: (options) => options },
+    '../utils/calculations': calculations,
+    '../services/atlasService': {
+      saveLog: async (_userId, log) => {
+        sent.push(log);
+        return { _id: 'd'.repeat(24), entry: log.entry };
+      },
+    },
+    './userDataTransforms': transforms,
+  });
+  const queryClient = {
+    setQueryData: (key, update) => {
+      cache[key.join('/')] = update(cache[key.join('/')]);
+    },
+  };
+
+  const saved = await queries.addFoodLog(queryClient, { id: 'u1' }, { name: 'ข้าวผัด' }, '2026-01-05');
+  await queries.addFoodLog(queryClient, { id: 'u1' }, { name: 'ส้มตำ' });
+
+  assert.equal(saved.id, 'd'.repeat(24));
+  assert.equal(sent[0].dateKey, '2026-01-05');
+  assert.equal(sent[0].entry.time, undefined);
+  assert.equal(sent[1].dateKey, calculations.todayKey());
+  assert.ok(sent[1].entry.time);
+  assert.deepEqual(cache['user/u1/logs']['2026-01-05'].map((entry) => entry.name), ['ข้าวผัด']);
+});
