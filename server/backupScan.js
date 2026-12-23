@@ -3,24 +3,12 @@
 // return Gemini's response shape, so the scan route handles every answer the same way.
 // Keys, free limits and test results: docs/backup-scan.md
 
-const { SCAN_RESPONSE_SCHEMA } = require('./scanPrompt');
+const { SCAN_RESPONSE_SCHEMA, toJsonSchema } = require('./scanPrompt');
 
 // Cloudflare took 13 s for half of 30 test photos and up to 45 s. The scan's own
 // deadline still applies, so a slow Gemini failure leaves less.
 const TIMEOUT_MS = 45_000;
 const MAX_OUTPUT_TOKENS = 2500;
-
-/** Gemini's schema ("OBJECT", "STRING") as standard JSON Schema. */
-function toJsonSchema(schema) {
-  const out = { ...schema, type: schema.type.toLowerCase() };
-  if (schema.items) out.items = toJsonSchema(schema.items);
-  if (schema.properties) {
-    out.properties = Object.fromEntries(Object.entries(schema.properties).map(([key, value]) => [key, toJsonSchema(value)]));
-    out.additionalProperties = false;
-  }
-  return out;
-}
-const JSON_SCHEMA = toJsonSchema(SCAN_RESPONSE_SCHEMA);
 
 // `env` lists the .env names that must all be set. `body` holds what differs between them:
 // how to switch thinking off, and how to ask for JSON. Models that can't take a schema
@@ -39,7 +27,6 @@ const PROVIDERS = {
       presence_penalty: 1.5,
       // The free plan refuses requests that may write more than 1,000 tokens a minute.
       max_completion_tokens: 950,
-      response_format: { type: 'json_schema', json_schema: { name: 'food_scan', schema: JSON_SCHEMA } },
     },
   },
   cloudflare: {
@@ -78,10 +65,11 @@ function backupProviders(env, { setting = 'SCAN_BACKUP', warn = console.warn } =
 }
 
 /** Asks one provider. Errors carry `status` and `retryAfterSeconds` when known. */
-async function requestScan(name, { env, prompt, base64, mimeType, timeoutMs = TIMEOUT_MS, fetchImpl }) {
+async function requestScan(name, { env, prompt, schema = SCAN_RESPONSE_SCHEMA, base64, mimeType, timeoutMs = TIMEOUT_MS, fetchImpl }) {
   const provider = PROVIDERS[name];
+  const jsonSchema = toJsonSchema(schema);
   const instructions = provider.schemaInPrompt
-    ? `${prompt}\n\nตอบเป็น JSON อย่างเดียว ไม่มีข้อความอื่น ตาม JSON Schema นี้:\n${JSON.stringify(JSON_SCHEMA)}`
+    ? `${prompt}\n\nตอบเป็น JSON อย่างเดียว ไม่มีข้อความอื่น ตาม JSON Schema นี้:\n${JSON.stringify(jsonSchema)}`
     : prompt;
   const response = await (fetchImpl || fetch)(provider.url(env), {
     method: 'POST',
@@ -99,6 +87,7 @@ async function requestScan(name, { env, prompt, base64, mimeType, timeoutMs = TI
       temperature: 0.2,
       max_completion_tokens: MAX_OUTPUT_TOKENS,
       ...provider.body,
+      ...(provider.schemaInPrompt ? {} : { response_format: { type: 'json_schema', json_schema: { name: 'food_scan', schema: jsonSchema } } }),
     }),
     signal: AbortSignal.timeout(timeoutMs),
   });
@@ -143,4 +132,4 @@ async function scanWithBackups(names, { deadline, onError = () => {}, ...request
   return null;
 }
 
-module.exports = { PROVIDERS, backupProviders, canBackupHelp, isSetUp, requestScan, scanWithBackups, toJsonSchema };
+module.exports = { PROVIDERS, backupProviders, canBackupHelp, isSetUp, requestScan, scanWithBackups };

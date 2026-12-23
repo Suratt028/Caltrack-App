@@ -24,7 +24,7 @@ const {
 const { reserveScanSlot } = require('./server/scanQuota');
 const { createShadowScanner } = require('./server/shadowScan');
 const { buildFuzzyIndex } = require('./server/fuzzySearch');
-const { DEFAULT_SCAN_PROMPT, geminiScanBody, parseScanJson } = require('./server/scanPrompt');
+const { DEFAULT_SCAN_PROMPT, SHORT_RESPONSE_SCHEMA, SHORT_SCAN_PROMPT, geminiScanBody, parseScanJson } = require('./server/scanPrompt');
 const { backupProviders, canBackupHelp, requestScan, scanWithBackups } = require('./server/backupScan');
 const { createScanTeam, teamSettings } = require('./server/scanTeam');
 const { FOCUS_MACROS, rankFoodsByFocus } = require('./server/foodFocus');
@@ -116,8 +116,12 @@ const geminiApiKey = process.env.GEMINI_API_KEY || '';
 // Optional other providers, asked in this order only after every Gemini model failed.
 // Keys alone don't switch them on: scripts/measure-backup-scan.js uses the same ones.
 const scanBackups = backupProviders(process.env);
+const BACKUP_TASK = { prompt: SHORT_SCAN_PROMPT, schema: SHORT_RESPONSE_SCHEMA };
 // The app gives up on a scan after 90 s (src/services/aiVisionService.js).
 const SCAN_BUDGET_MS = 85_000;
+// Gemini 3.6 Flash took 34 s for half of the test photos (docs/backup-scan.md). One slow
+// model must still leave the next one time to answer.
+const GEMINI_TIMEOUT_MS = 45_000;
 const configuredGeminiScanModels = [...new Set(
   (process.env.GEMINI_SCAN_MODELS || 'gemini-3.6-flash,gemini-3.5-flash-lite')
     .split(',')
@@ -140,9 +144,9 @@ if (!uri) {
 
 let isMongoReady = false;
 
-async function requestGemini(url, body) {
+async function requestGemini(url, body, timeoutMs) {
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 25000);
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const response = await fetch(url, {
       method: 'POST',
@@ -2268,8 +2272,8 @@ const scanTeam = teamSettings(process.env);
 const runScanTeam = createScanTeam({
   mode: scanTeam.mode,
   providers: scanTeam.mode === 'off' ? [] : backupProviders(process.env, { setting: 'SCAN_TEAM_PROVIDERS' }),
-  ask: async (provider, { prompt, base64, mimeType }) => {
-    const answer = await requestScan(provider, { env: process.env, prompt, base64, mimeType });
+  ask: async (provider, { base64, mimeType }) => {
+    const answer = await requestScan(provider, { env: process.env, ...BACKUP_TASK, base64, mimeType });
     const [first] = parseScanJson(answer.candidates[0].content.parts[0].text).items || [];
     const nameTh = String(first?.name_th || '').trim().slice(0, 120);
     if (!nameTh) throw new Error('no food in the answer');
@@ -2342,7 +2346,7 @@ async function handleScan(req, res, { guest = false } = {}) {
         const tester = scanTeam.mode !== 'off' && !guest && scanTeam.users.has(req.user?.email);
         // Backup answers are named "groq/…"; the comparison is about Gemini's own.
         if (tester && fields.items?.length && !usedModel.includes('/')) {
-          const team = await runScanTeam(fields.items, shadow, { prompt: promptText, base64: cleanBase64, mimeType });
+          const team = await runScanTeam(fields.items, shadow, { base64: cleanBase64, mimeType });
           await ScanLog.updateOne({ _id: scanLogId }, { $set: { team } });
         }
       }).catch((logError) => console.warn('Scan audit log could not be saved:', logError.message));
@@ -2371,7 +2375,8 @@ async function handleScan(req, res, { guest = false } = {}) {
             usedModel = model;
             return requestGemini(
               `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${apiKey}`,
-              requestBody
+              requestBody,
+              Math.max(1000, Math.min(GEMINI_TIMEOUT_MS, startedAt + SCAN_BUDGET_MS - Date.now()))
             );
           },
           {
@@ -2389,7 +2394,7 @@ async function handleScan(req, res, { guest = false } = {}) {
           console.warn('Gemini scan failed, asking the backups:', { status: geminiError.status || null, code: geminiError.code || null });
           const answer = await scanWithBackups(scanBackups, {
             env: process.env,
-            prompt: promptText,
+            ...BACKUP_TASK,
             base64: cleanBase64,
             mimeType,
             deadline: startedAt + SCAN_BUDGET_MS,

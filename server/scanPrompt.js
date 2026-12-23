@@ -68,6 +68,52 @@ const SCAN_RESPONSE_SCHEMA = {
   required: ['items', 'reference_object'],
 };
 
+// The backup models get this shorter task. On 60 photos it was as accurate as the full
+// instructions and almost three times as fast (docs/backup-scan.md).
+const SHORT_RESPONSE_SCHEMA = {
+  type: 'OBJECT',
+  properties: {
+    items: {
+      type: 'ARRAY',
+      items: {
+        type: 'OBJECT',
+        properties: {
+          name_th: { type: 'STRING' },
+          name_en: { type: 'STRING' },
+          confidence: { type: 'NUMBER' },
+          estimated_grams: SCAN_RESPONSE_SCHEMA.properties.items.items.properties.estimated_grams,
+          estimated_nutrition: {
+            type: 'OBJECT',
+            properties: { kcal: { type: 'NUMBER' }, protein: { type: 'NUMBER' }, carbs: { type: 'NUMBER' }, fat: { type: 'NUMBER' } },
+          },
+        },
+        required: ['name_th', 'name_en', 'confidence', 'estimated_grams', 'estimated_nutrition'],
+      },
+    },
+  },
+  required: ['items'],
+};
+
+const SHORT_SCAN_PROMPT = `
+ดูรูปแล้วบอกว่าเป็นอาหารอะไร ส่วนใหญ่เป็นอาหารไทย
+- จานเดียวหรือชามเดียวคือ 1 รายการ เรียงจานหลักไว้ก่อน ไม่ต้องแยกผักแนม เครื่องโรย หรือน้ำจิ้ม
+- name_th คือชื่อเมนูสั้นๆ ที่คนไทยใช้เรียก ไม่ใช่รายการส่วนผสม
+- name_en คือชื่อภาษาอังกฤษสั้นๆ
+- estimated_grams และ estimated_nutrition เป็นค่าประมาณของทั้งรายการ
+- confidence 0-1 ถ้าไม่แน่ใจให้ใส่ค่าต่ำ
+`.trim();
+
+/** Gemini's schema ("OBJECT", "STRING") as standard JSON Schema. */
+function toJsonSchema(schema) {
+  const out = { ...schema, type: schema.type.toLowerCase() };
+  if (schema.items) out.items = toJsonSchema(schema.items);
+  if (schema.properties) {
+    out.properties = Object.fromEntries(Object.entries(schema.properties).map(([key, value]) => [key, toJsonSchema(value)]));
+    out.additionalProperties = false;
+  }
+  return out;
+}
+
 /** The generateContent request for one photo. */
 function geminiScanBody(prompt, base64, mimeType) {
   return {
@@ -85,4 +131,6 @@ function parseScanJson(text) {
   return JSON.parse(answer.slice(start, end + 1));
 }
 
-module.exports = { DEFAULT_SCAN_PROMPT, SCAN_RESPONSE_SCHEMA, geminiScanBody, parseScanJson };
+module.exports = {
+  DEFAULT_SCAN_PROMPT, SCAN_RESPONSE_SCHEMA, SHORT_RESPONSE_SCHEMA, SHORT_SCAN_PROMPT, geminiScanBody, parseScanJson, toJsonSchema,
+};

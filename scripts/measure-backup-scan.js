@@ -3,8 +3,10 @@
 // right dish. Users see nothing, and the database isn't touched.
 //
 //   node scripts/measure-backup-scan.js --provider groq --photos <folder> [--count 30]
-//        [--classifier http://127.0.0.1:8500]
+//        [--skip 30] [--prompt full|short] [--classifier http://127.0.0.1:8500]
 //
+// --prompt picks the full instructions Gemini gets or the short ones the backups get
+// (the default follows the provider). --skip leaves out the first photos, for a second set.
 // --provider is groq, cloudflare, openrouter, or gemini (the app's main model, to compare
 // with; uses your Gemini quota). Its keys must be in .env (docs/backup-scan.md).
 // <folder> is ml/data (with prepared/manifest.csv and raw/, see ml/README.md); only its
@@ -15,13 +17,13 @@ require('dotenv').config();
 const fs = require('fs');
 const path = require('path');
 const { PROVIDERS, requestScan } = require('../server/backupScan');
-const { DEFAULT_SCAN_PROMPT, geminiScanBody, parseScanJson } = require('../server/scanPrompt');
+const { DEFAULT_SCAN_PROMPT, SHORT_RESPONSE_SCHEMA, SHORT_SCAN_PROMPT, geminiScanBody, parseScanJson } = require('../server/scanPrompt');
 const { canonicalSpelling, rankFoodCandidates } = require('../server/foodMatching');
 const { createShadowScanner } = require('../server/shadowScan');
 const { sleep, writeJson } = require('./fetch-utils');
 
 const ROOT = path.join(__dirname, '..');
-const outFile = (provider) => path.join(ROOT, '.cache', `measure-scan-${provider}.json`);
+const outFile = (provider, prompt) => path.join(ROOT, '.cache', `measure-scan-${provider}${prompt === 'full' ? '' : `-${prompt}`}.json`);
 // Free-plan pace: seconds to wait after a photo that used this many tokens.
 const PAUSE_SECONDS = {
   groq: () => 60, // 1,000 output tokens a minute: about one photo
@@ -110,13 +112,13 @@ function report(rows, labels, model) {
   ].join('\n');
 }
 
-async function ask(provider, base64) {
+async function ask(provider, base64, { prompt, schema }) {
   let failures = 0;
   let waits = 0;
   for (;;) {
     try {
       const startedAt = Date.now();
-      const photo = { env: process.env, prompt: DEFAULT_SCAN_PROMPT, base64, mimeType: 'image/jpeg', timeoutMs: TEST_TIMEOUT_MS };
+      const photo = { env: process.env, prompt, schema, base64, mimeType: 'image/jpeg', timeoutMs: TEST_TIMEOUT_MS };
       const answer = provider === 'gemini' ? await requestGemini(photo) : await requestScan(provider, photo);
       const ms = Date.now() - startedAt;
       const parsed = parseScanJson(answer.candidates[0].content.parts[0].text);
@@ -146,8 +148,11 @@ async function main(argv = process.argv.slice(2)) {
   const value = (flag, fallback) => (argv.includes(flag) ? argv[argv.indexOf(flag) + 1] : fallback);
   const folder = value('--photos');
   const count = Number(value('--count', 30));
+  const skip = Number(value('--skip', 0));
   const provider = value('--provider');
   if (!Object.hasOwn(SOURCES, provider || '')) throw new Error(`--provider must be ${Object.keys(SOURCES).join(', ')}`);
+  const style = value('--prompt', provider === 'gemini' ? 'full' : 'short');
+  if (!['full', 'short'].includes(style)) throw new Error('--prompt must be full or short');
   const { model, env: keys } = SOURCES[provider];
   if (!folder) throw new Error('--photos <folder> is required');
   if (!Number.isInteger(count) || count < 1) throw new Error('--count needs a whole number of 1 or more');
@@ -155,9 +160,10 @@ async function main(argv = process.argv.slice(2)) {
 
   const { labels } = JSON.parse(fs.readFileSync(path.join(ROOT, 'ml', 'label-map.json'), 'utf8'));
   const foods = JSON.parse(fs.readFileSync(path.join(ROOT, 'data', 'foods.json'), 'utf8')).filter((food) => !food.duplicateOf);
-  const photos = pickPhotos(fs.readFileSync(path.join(folder, 'prepared', 'manifest.csv'), 'utf8'), labels, count);
+  const photos = pickPhotos(fs.readFileSync(path.join(folder, 'prepared', 'manifest.csv'), 'utf8'), labels, skip + count).slice(skip);
+  const task = style === 'full' ? { prompt: DEFAULT_SCAN_PROMPT } : { prompt: SHORT_SCAN_PROMPT, schema: SHORT_RESPONSE_SCHEMA };
   const askOurs = createShadowScanner({ url: value('--classifier', ''), timeoutMs: TEST_TIMEOUT_MS });
-  const out = outFile(provider);
+  const out = outFile(provider, style);
   const saved = fs.existsSync(out) ? JSON.parse(fs.readFileSync(out, 'utf8')) : {};
   const done = saved.model === model ? saved.rows : {};
 
@@ -165,7 +171,7 @@ async function main(argv = process.argv.slice(2)) {
     if (done[photo.file]) continue;
     // The original photo: the prepared copies are shrunk for our own model.
     const base64 = fs.readFileSync(path.join(folder, 'raw', photo.source)).toString('base64');
-    const { items, tokens, ms, error } = await ask(provider, base64);
+    const { items, tokens, ms, error } = await ask(provider, base64, task);
     const verdict = judge(items[0], labels[photo.label], foods);
     const ours = await askOurs(base64, 'image/jpeg');
     done[photo.file] = {

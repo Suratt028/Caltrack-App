@@ -3,7 +3,7 @@ const { describe, test, before, after, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
 const { startApiServer } = require('./helpers/apiServer');
 const { PROVIDERS, backupProviders, canBackupHelp, requestScan, scanWithBackups } = require('../server/backupScan');
-const { parseScanJson } = require('../server/scanPrompt');
+const { SHORT_SCAN_PROMPT, parseScanJson } = require('../server/scanPrompt');
 const { judge, pickPhotos, report } = require('../scripts/measure-backup-scan');
 
 const KEYS = { GROQ_API_KEY: 'gk', CLOUDFLARE_API_TOKEN: 'ct', CLOUDFLARE_ACCOUNT_ID: 'acc', OPENROUTER_API_KEY: 'ok' };
@@ -88,6 +88,7 @@ describe('POST /api/ai/scan with backups on', () => {
   let gemini;
   let replies;
   let asked;
+  let lastPrompt;
   const realFetch = globalThis.fetch;
   const hosts = { 'https://api.groq.com/': 'groq', 'https://openrouter.ai/': 'openrouter', 'https://api.cloudflare.com/': 'cloudflare' };
 
@@ -97,7 +98,7 @@ describe('POST /api/ai/scan with backups on', () => {
       const target = String(url);
       if (target.startsWith('https://generativelanguage.googleapis.com/')) return gemini();
       const host = Object.keys(hosts).find((start) => target.startsWith(start));
-      if (host) { asked.push(hosts[host]); return replies[hosts[host]](); }
+      if (host) { asked.push(hosts[host]); lastPrompt = JSON.parse(options.body).messages[0].content[0].text; return replies[hosts[host]](); }
       return realFetch(url, options);
     };
     const reg = await api.request('POST', '/api/auth/register', { body: { email: 'backup@caltrack.test', password: 'secret123' } });
@@ -124,6 +125,7 @@ describe('POST /api/ai/scan with backups on', () => {
 
   test('Gemini out of quota: the first backup answers in the same shape and is logged', async () => {
     const res = await scan();
+    assert.ok(lastPrompt.startsWith(SHORT_SCAN_PROMPT));
     assert.equal(res.status, 200);
     assert.equal(res.body.source, 'gemini_vision'); // the app's marker for "answered by AI"
     assert.equal(res.body.result.items[0].name_th, 'ผัดไทย');
