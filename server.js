@@ -24,7 +24,7 @@ const {
 const { reserveScanSlot } = require('./server/scanQuota');
 const { createShadowScanner } = require('./server/shadowScan');
 const { buildFuzzyIndex } = require('./server/fuzzySearch');
-const { DEFAULT_SCAN_PROMPT, SCAN_RESPONSE_SCHEMA, parseScanJson } = require('./server/scanPrompt');
+const { DEFAULT_SCAN_PROMPT, geminiScanBody, parseScanJson } = require('./server/scanPrompt');
 const { backupProviders, canBackupHelp, requestScan, scanWithBackups } = require('./server/backupScan');
 const { createScanTeam, teamSettings } = require('./server/scanTeam');
 const { FOCUS_MACROS, rankFoodsByFocus } = require('./server/foodFocus');
@@ -2364,25 +2364,7 @@ async function handleScan(req, res, { guest = false } = {}) {
 
       let data;
       try {
-        const requestBody = {
-          generationConfig: {
-            responseMimeType: 'application/json',
-            responseSchema: SCAN_RESPONSE_SCHEMA,
-          },
-          contents: [
-            {
-              parts: [
-                { text: promptText },
-                {
-                  inline_data: {
-                    mime_type: mimeType,
-                    data: cleanBase64,
-                  },
-                },
-              ],
-            },
-          ],
-        };
+        const requestBody = geminiScanBody(promptText, cleanBase64, mimeType);
         data = await requestWithGeminiFallback(
           scanModels,
           (model) => {

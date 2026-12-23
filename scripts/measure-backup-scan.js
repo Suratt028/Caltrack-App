@@ -5,7 +5,8 @@
 //   node scripts/measure-backup-scan.js --provider groq --photos <folder> [--count 30]
 //        [--classifier http://127.0.0.1:8500]
 //
-// --provider is groq, cloudflare or openrouter; its keys must be in .env (docs/backup-scan.md).
+// --provider is groq, cloudflare, openrouter, or gemini (the app's main model, to compare
+// with; uses your Gemini quota). Its keys must be in .env (docs/backup-scan.md).
 // <folder> is ml/data (with prepared/manifest.csv and raw/, see ml/README.md); only its
 // test split is used. --classifier also asks our own model (ml/serve.py) about the same
 // photos. Answers are saved after each photo; run it again to continue.
@@ -13,8 +14,8 @@
 require('dotenv').config();
 const fs = require('fs');
 const path = require('path');
-const { PROVIDERS, isSetUp, requestScan } = require('../server/backupScan');
-const { DEFAULT_SCAN_PROMPT, parseScanJson } = require('../server/scanPrompt');
+const { PROVIDERS, requestScan } = require('../server/backupScan');
+const { DEFAULT_SCAN_PROMPT, geminiScanBody, parseScanJson } = require('../server/scanPrompt');
 const { canonicalSpelling, rankFoodCandidates } = require('../server/foodMatching');
 const { createShadowScanner } = require('../server/shadowScan');
 const { sleep, writeJson } = require('./fetch-utils');
@@ -26,7 +27,29 @@ const PAUSE_SECONDS = {
   groq: () => 60, // 1,000 output tokens a minute: about one photo
   cloudflare: () => 1,
   openrouter: () => 4, // 20 requests a minute
+  gemini: () => 7,
 };
+const GEMINI_MODEL = String(process.env.GEMINI_SCAN_MODELS || 'gemini-3.6-flash').split(',')[0].trim();
+const SOURCES = { ...PROVIDERS, gemini: { env: ['GEMINI_API_KEY'], model: GEMINI_MODEL } };
+
+/** The same request the scan route sends, once, without the fallback model. */
+async function requestGemini({ env, prompt, base64, mimeType, timeoutMs }) {
+  const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(GEMINI_MODEL)}:generateContent`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY },
+    body: JSON.stringify(geminiScanBody(prompt, base64, mimeType)),
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+  const data = await response.json().catch(() => null);
+  if (!response.ok) {
+    const delay = data?.error?.details?.find((detail) => detail.retryDelay)?.retryDelay;
+    throw Object.assign(new Error(data?.error?.message || `Gemini HTTP ${response.status}`), {
+      status: response.status, retryAfterSeconds: parseFloat(delay) || null,
+    });
+  }
+  if (!data?.candidates?.[0]?.content?.parts?.[0]?.text) throw new Error('gemini: empty answer');
+  return data;
+}
 const TEST_TIMEOUT_MS = 60_000;
 const MAX_WAIT_SECONDS = 180; // a longer wait means the daily limit is used up
 const MAX_TRIES = 4; // connection trouble
@@ -57,7 +80,7 @@ function judge(item, label, foods) {
   const right = new Set(label.foods.filter((food) => food.match === 'exact').map((food) => String(food.foodId)));
   const [first] = rankFoodCandidates(foods, names[0], item.name_en || '', 1, { aliases: names.slice(1) });
   const sameFood = Boolean(first) && right.has(String(first.foodId));
-  return { right: sameFood || names.some((name) => bare(name) === bare(label.nameTh)), food: first?.nameTh || null };
+  return { right: sameFood || names.some((name) => bare(name) === bare(label.nameTh)), food: first?.nameTh || null, foodId: first ? String(first.foodId) : null };
 }
 
 /** The first name is the labelled dish plus details ("ผัดไทย, กุ้ง" for ผัดไทย): right dish, other variant. */
@@ -93,19 +116,18 @@ async function ask(provider, base64) {
   for (;;) {
     try {
       const startedAt = Date.now();
-      const answer = await requestScan(provider, {
-        env: process.env, prompt: DEFAULT_SCAN_PROMPT, base64, mimeType: 'image/jpeg', timeoutMs: TEST_TIMEOUT_MS,
-      });
+      const photo = { env: process.env, prompt: DEFAULT_SCAN_PROMPT, base64, mimeType: 'image/jpeg', timeoutMs: TEST_TIMEOUT_MS };
+      const answer = provider === 'gemini' ? await requestGemini(photo) : await requestScan(provider, photo);
       const ms = Date.now() - startedAt;
       const parsed = parseScanJson(answer.candidates[0].content.parts[0].text);
-      return { items: Array.isArray(parsed.items) ? parsed.items : [], tokens: answer.usageMetadata.totalTokenCount || 0, ms };
+      return { items: Array.isArray(parsed.items) ? parsed.items : [], tokens: answer.usageMetadata?.totalTokenCount || 0, ms };
     } catch (error) {
       // An answer the app couldn't use is a wrong answer. It isn't asked again: users
       // get the first one, so a second chance would flatter the model.
       const unusable = error instanceof SyntaxError || /empty answer|cut off/.test(error.message)
         || (error.status === 400 && /json/i.test(error.message));
       if (unusable) return { items: [], tokens: 0, error: `คำตอบใช้ไม่ได้ (${error.message.slice(0, 60)})` };
-      if ([401, 403].includes(error.status)) throw new Error(`${provider} ไม่รับ key นี้ ตรวจ ${PROVIDERS[provider].env.join(' และ ')} ใน .env`);
+      if ([401, 403].includes(error.status)) throw new Error(`${provider} ไม่รับ key นี้ ตรวจ ${SOURCES[provider].env.join(' และ ')} ใน .env`);
       if (error.status === 429) {
         const usedUp = error.retryAfterSeconds > MAX_WAIT_SECONDS || /daily|per day/i.test(error.message);
         waits += 1;
@@ -125,11 +147,11 @@ async function main(argv = process.argv.slice(2)) {
   const folder = value('--photos');
   const count = Number(value('--count', 30));
   const provider = value('--provider');
-  if (!Object.hasOwn(PROVIDERS, provider || '')) throw new Error(`--provider must be ${Object.keys(PROVIDERS).join(', ')}`);
-  const { model, env: keys } = PROVIDERS[provider];
+  if (!Object.hasOwn(SOURCES, provider || '')) throw new Error(`--provider must be ${Object.keys(SOURCES).join(', ')}`);
+  const { model, env: keys } = SOURCES[provider];
   if (!folder) throw new Error('--photos <folder> is required');
   if (!Number.isInteger(count) || count < 1) throw new Error('--count needs a whole number of 1 or more');
-  if (!isSetUp(provider, process.env)) throw new Error(`ยังไม่มี ${keys.join(' และ ')} ใน .env`);
+  if (!keys.every((key) => process.env[key])) throw new Error(`ยังไม่มี ${keys.join(' และ ')} ใน .env`);
 
   const { labels } = JSON.parse(fs.readFileSync(path.join(ROOT, 'ml', 'label-map.json'), 'utf8'));
   const foods = JSON.parse(fs.readFileSync(path.join(ROOT, 'data', 'foods.json'), 'utf8')).filter((food) => !food.duplicateOf);

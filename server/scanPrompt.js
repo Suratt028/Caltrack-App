@@ -68,6 +68,14 @@ const SCAN_RESPONSE_SCHEMA = {
   required: ['items', 'reference_object'],
 };
 
+/** The generateContent request for one photo. */
+function geminiScanBody(prompt, base64, mimeType) {
+  return {
+    generationConfig: { responseMimeType: 'application/json', responseSchema: SCAN_RESPONSE_SCHEMA },
+    contents: [{ parts: [{ text: prompt }, { inline_data: { mime_type: mimeType, data: base64 } }] }],
+  };
+}
+
 /** The JSON object in a model's answer, also when it is wrapped in a code block or text. */
 function parseScanJson(text) {
   const answer = String(text || '');
@@ -77,4 +85,4 @@ function parseScanJson(text) {
   return JSON.parse(answer.slice(start, end + 1));
 }
 
-module.exports = { DEFAULT_SCAN_PROMPT, SCAN_RESPONSE_SCHEMA, parseScanJson };
+module.exports = { DEFAULT_SCAN_PROMPT, SCAN_RESPONSE_SCHEMA, geminiScanBody, parseScanJson };
