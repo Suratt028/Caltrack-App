@@ -12,6 +12,9 @@ export default function FoodResultList({ foods, renderFood, headingStyle }) {
   return (
     <>
       {matches.map(renderFood)}
+      {similar.length > 0 && matches.length === 0 && (
+        <Text style={[styles.noMatch, headingStyle]}>ไม่พบชื่อที่ตรงกับคำค้น</Text>
+      )}
       {similar.length > 0 && (
         <Text style={[styles.heading, headingStyle]} accessibilityRole="header">ใกล้เคียงกับคำค้น</Text>
       )}
