@@ -6,7 +6,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../theme/colors';
 import { searchNutritionFoods } from '../services/foodService';
 import { calculateNutrition } from '../services/nutritionService';
-import { formatServingUnit, inferServingUnit } from '../utils/foodPortions';
+import { formatServingUnit } from '../utils/foodPortions';
+import { servingUnitFor } from '../utils/dishPortions';
 import { getFoodDisplayName } from '../utils/foodDisplayName';
 import PrimaryButton from './PrimaryButton';
 import Banner from './Banner';
@@ -78,7 +79,7 @@ function toCandidate(candidate) {
     foodId: String(candidate.foodId),
     name: getFoodDisplayName(candidate.nameTh || candidate.nameEn || 'อาหารไม่ทราบชื่อ'),
     nameEn: candidate.nameEn || '',
-    servingUnit: inferServingUnit(candidate),
+    servingUnit: servingUnitFor(candidate),
     confident: Boolean(candidate.confident),
     estimated: Array.isArray(candidate.estimated) ? candidate.estimated : [],
     per100g: {
@@ -110,7 +111,7 @@ function initialItem(item, index) {
         foodId: String(item.foodId),
         name: aiName,
         nameEn: item.name_en || '',
-        servingUnit: inferServingUnit({ nameTh: aiName, nameEn: item.name_en }),
+        servingUnit: servingUnitFor({ foodId: item.foodId, nameTh: aiName, nameEn: item.name_en }),
         per100g: item.per100g || null,
         estimated: [],
       }

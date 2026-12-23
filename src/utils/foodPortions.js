@@ -161,6 +161,12 @@ export const COUNT_UNIT_PORTIONS = [
   { id: 'sausage', th: /^ไส้กรอก/, en: /^sausages?\b/i, unit: 'ชิ้น', grams: 30, source: 'estimate', note: 'one regular sausage' },
   { id: 'satay', th: /^(?:หมู|ไก่)?สะเต๊ะ/, en: /satay/i, unit: 'ไม้', grams: 15, source: 'estimate', note: 'meat on one stick' },
   { id: 'moo-ping', th: /^หมูปิ้ง/, en: /^grilled pork skewer/i, unit: 'ไม้', grams: 30, source: 'estimate', note: 'meat on one stick' },
+  { id: 'sushi-roll', th: /^ซูชิ ?โรล/, en: /^sushi roll/i, unit: 'ชิ้น', grams: 30, source: 'usda', note: 'sushi roll, 1 piece 30 g' },
+  { id: 'sushi-egg', th: /^ซูชิ ?หน้าไข่/, en: /^sushi topped with egg/i, unit: 'ชิ้น', grams: 50, source: 'usda', note: 'sushi topped with egg, 1 piece 50 g' },
+  { id: 'sushi-topped', th: /^ซูชิ ?หน้า/, en: /^sushi topped/i, unit: 'ชิ้น', grams: 35, source: 'usda', note: 'sushi topped with tuna, 1 piece 35 g' },
+  { id: 'ramen', th: /^ราเมง/, en: /^ramen bowl/i, unit: 'ถ้วย', grams: 245, source: 'usda', note: 'ramen bowl, 1 cup 245 g; a restaurant bowl holds more' },
+  { id: 'soft-drink', th: /^น้ำอัดลม/, en: /^soft drink/i, unit: 'กระป๋อง', grams: 341, source: 'estimate', note: 'Thai 325 mL can; USDA: 1 fl oz (29.6 mL) weighs 31 g' },
+  { id: 'beer', th: /^เบียร์/, en: /^beer\b/i, unit: 'กระป๋อง', grams: 335, source: 'estimate', note: '330 mL can; USDA: 1 fl oz (29.6 mL) weighs 30 g' },
   { id: 'fried-mackerel', th: /^ปลาทู (?:สด )?ทอด|^ปลาทูทอด/, en: /^(?:fried mackerel|short mackerel fried)/i, unit: 'ตัว', grams: 60, source: 'estimate', note: 'flesh of one ปลาทู without head and bones' },
   { id: 'fried-shrimp', th: /^กุ้ง (?:ชุบแป้ง ?)?ทอด|^กุ้งทอด|^กุ้งชุบแป้งทอด/, en: /^(?:fried|battered) shrimp/i, unit: 'ตัว', grams: 20, source: 'estimate', note: 'one battered shrimp' },
 ];

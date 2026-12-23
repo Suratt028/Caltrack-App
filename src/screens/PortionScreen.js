@@ -21,11 +21,12 @@ import {
 } from '../utils/foodPortions';
 import { dayLabel, pastDayParam } from '../utils/logDate';
 import { hapticSuccess } from '../utils/haptics';
+import { servingNote } from '../utils/dishPortions';
 import styles from '../style/screens/PortionScreenStyles';
 
-// The food database is per 100 g with no per-dish weights, so household units
-// use standard approximations and count units (ผล, ฟอง, ลูก, ชิ้น ...) use the
-// per-piece weights in utils/foodPortions. The gram total is always shown.
+// The food database is per 100 g. Known dishes use their weighed plate, bowl or
+// cup (utils/dishPortions), foods eaten by the piece use utils/foodPortions, and
+// the household units are general approximations. The gram total is always shown.
 const UNIT_GRAMS = HOUSEHOLD_UNIT_GRAMS;
 const UNIT_OPTIONS = Object.keys(UNIT_GRAMS).map((unit) => ({ value: unit, label: unit }));
 const UNIT_HINT = 'โดยประมาณ: 1 จาน ≈ 250 ก. · 1 ถ้วย ≈ 240 ก. · 1 ช้อนโต๊ะ ≈ 15 ก. เลือก “กรัม” หากชั่งได้';
@@ -128,11 +129,12 @@ export default function PortionScreen({ navigation, route }) {
   const unitGrams = food?.servingUnit
     ? { ...UNIT_GRAMS, [food.servingUnit.unit]: servingGrams }
     : UNIT_GRAMS;
-  // Count units carry their weight in the label, e.g. "ลูก ≈130 ก.".
+  // The food's own unit comes first and replaces the general one of the same name.
+  // Its weight is shown beside the amount: in these narrow buttons it was cut off.
   const unitOptions = food?.servingUnit
     ? [
-      { value: food.servingUnit.unit, label: `${food.servingUnit.unit} ${formatApproxGrams(servingGrams)}` },
-      ...UNIT_OPTIONS,
+      { value: food.servingUnit.unit, label: food.servingUnit.unit },
+      ...UNIT_OPTIONS.filter((option) => option.value !== food.servingUnit.unit),
     ]
     : UNIT_OPTIONS;
   const base = {
@@ -220,7 +222,7 @@ export default function PortionScreen({ navigation, route }) {
   }
 
   const servingLine = food.servingUnit
-    ? `1 ${food.servingUnit.unit} ≈ ${servingGrams} กรัม (ส่วนที่กินได้)`
+    ? `1 ${food.servingUnit.unit} ≈ ${servingGrams} กรัม (${servingNote(food.servingUnit)})`
     : 'เลือกปริมาณด้านล่างเพื่อดูค่าตามที่รับประทาน';
   const servingKcal = isMissing('kcal')
     ? '—'
@@ -316,7 +318,7 @@ export default function PortionScreen({ navigation, route }) {
           <SegmentedControl options={unitOptions} value={unit} onChange={changeUnit} label="หน่วย" size="sm" />
           <Text style={styles.hint}>
             {food.servingUnit
-              ? `1 ${food.servingUnit.unit} ${formatApproxGrams(servingGrams)} (ส่วนที่กินได้) เป็นค่าประมาณ ขนาดจริงอาจต่างกัน เลือก “กรัม” หากชั่งได้`
+              ? `1 ${food.servingUnit.unit} ${formatApproxGrams(servingGrams)} (${servingNote(food.servingUnit)}) เป็นค่าประมาณ แต่ละร้านอาจต่างกัน เลือก “กรัม” หากชั่งได้`
               : UNIT_HINT}
           </Text>
         </Card>
