@@ -64,10 +64,12 @@ test('dishes nobody weighed by name use the typical weight of their kind', () =>
   assert.deepEqual(portion('ผัดกะเพราไก่'), { unit: 'จาน', grams: 140, source: 'dish-type' });
 });
 
-test('packaged food, pastes, ingredients and unknown dishes get no made-up serving', () => {
+test('packaged food, pastes, ingredients and unknown dishes are not passed off as weighed', () => {
   for (const nameTh of ['แกงเขียวหวาน, ไก่/เนื้อ, บรรจุกระป๋อง', 'ก๋วยเตี๋ยว, ผัดไทย, กึ่งสำเร็จรูป', 'น้ำพริกแกงเขียวหวาน', 'ข้าวมัน (เฉพาะข้าว)', 'ข้าวต้มหมู']) {
-    assert.ok(byName(nameTh), nameTh);
-    assert.equal(dishes.servingUnitFor(byName(nameTh)), null, nameTh);
+    // The dish tables know nothing about them; the dataset gives a unit marked as an estimate.
+    const { servingUnit, ...food } = byName(nameTh);
+    assert.equal(dishes.servingUnitFor(food), null, nameTh);
+    assert.equal(servingUnit.source, 'estimate', nameTh);
   }
   // Without the food group (an AI name, an ingredient) a dish-like name is not enough.
   assert.equal(dishes.servingUnitFor({ nameTh: 'แกงเลียง' }), null);

@@ -8,6 +8,9 @@ const mongoose = require('mongoose');
 //   node seed-foods.js                              upsert by foodId: updates dataset rows,
 //                                                   keeps foods added from the admin console
 //   node seed-foods.js --file other.json            same, from another file
+//   node seed-foods.js --units-only                 set only servingUnit on foods already there;
+//                                                   nutrients, admin edits and other foods stay as they are
+//                                                   (add --dry-run to count without writing)
 //   node seed-foods.js --replace --yes              delete EVERY food first, then insert
 //   node seed-foods.js --collection foods_v2
 //                                                   write to another collection, leaving
@@ -35,12 +38,16 @@ if (!/^[A-Za-z][\w-]{0,63}$/.test(COLLECTION_NAME)) {
 
 const args = new Set(argv);
 const replaceAll = args.has('--replace');
+const unitsOnly = args.has('--units-only');
+const dryRun = args.has('--dry-run');
 
 const foodSchema = new mongoose.Schema({}, { strict: false }); // accept any shape
 const Food = mongoose.model('Food', foodSchema, COLLECTION_NAME);
 
 (async () => {
   try {
+    if (dryRun && !unitsOnly) throw new Error('--dry-run works only with --units-only.');
+    if (unitsOnly && replaceAll) throw new Error('--units-only and --replace cannot be combined.');
     if (replaceAll && !args.has('--yes')) {
       throw new Error('--replace deletes every food, including ones added in the admin console. Re-run with --replace --yes to confirm.');
     }
@@ -64,7 +71,20 @@ const Food = mongoose.model('Food', foodSchema, COLLECTION_NAME);
     });
     console.log('✅ Connected');
 
-    if (replaceAll) {
+    if (unitsOnly) {
+      const units = data.filter((food) => food.servingUnit);
+      const existing = await Food.find({}, { foodId: 1, servingUnit: 1 }).lean();
+      const byId = new Map(existing.map((food) => [String(food.foodId), food]));
+      const present = units.filter((food) => byId.has(String(food.foodId)));
+      const changed = present.filter((food) => JSON.stringify(byId.get(String(food.foodId)).servingUnit) !== JSON.stringify(food.servingUnit));
+      console.log(`"${COLLECTION_NAME}": ${existing.length} foods, ${present.length} in the dataset, ${changed.length} need a new servingUnit, ${units.length - present.length} dataset foods are not in the database`);
+      if (!dryRun && changed.length) {
+        const result = await Food.bulkWrite(changed.map((food) => ({
+          updateOne: { filter: { foodId: String(food.foodId) }, update: { $set: { servingUnit: food.servingUnit } } },
+        })), { ordered: false });
+        console.log(`✅ servingUnit set on ${result.modifiedCount} foods`);
+      }
+    } else if (replaceAll) {
       const deleted = await Food.deleteMany({});
       console.log(`Cleared ${deleted.deletedCount} existing records in "${COLLECTION_NAME}"`);
       const result = await Food.insertMany(data, { ordered: false });

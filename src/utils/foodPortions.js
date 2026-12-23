@@ -216,15 +216,16 @@ export function inferServingUnit(food) {
   return { unit: row.unit, grams: row.grams };
 }
 
-/** "≈130 ก." */
+/** "≈ 130 กรัม" */
 export function formatApproxGrams(grams) {
-  return `≈${Math.round(Number(grams) || 0)} ก.`;
+  return `≈ ${Math.round(Number(grams) || 0).toLocaleString('en-US')} กรัม`;
 }
 
-/** "1 ลูก (≈130 ก.)" for a servingUnit, or '' when there is none. */
+/** "1 ลูก ≈ 130 กรัม", hen eggs "1 ฟอง (เบอร์ 3) ≈ 50 กรัม"; '' when there is no unit. */
 export function formatServingUnit(servingUnit, amount = 1) {
   if (!servingUnit?.unit || !servingUnit?.grams) return '';
-  return `${amount} ${servingUnit.unit} (${formatApproxGrams(servingUnit.grams * amount)})`;
+  const size = servingUnit.eggSize ? ` (เบอร์ ${servingUnit.eggSize})` : '';
+  return `${amount} ${servingUnit.unit}${size} ${formatApproxGrams(servingUnit.grams * amount)}`;
 }
 
 const round1 = (value) => Math.round(value * 10) / 10;

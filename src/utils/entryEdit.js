@@ -23,7 +23,7 @@ export function entryAmount(entry = {}) {
   if (entry.unit === 'กรัม' && grams > 0) {
     return { amount: grams, unit: 'กรัม', isGrams: true, step: 10, min: 1, max: 2000 };
   }
-  return { amount: Number(entry.servings) || 1, unit: entry.unit || 'ที่', isGrams: false, step: 0.5, min: 0.5, max: 20 };
+  return { amount: Number(entry.servings) || 1, unit: entry.unit || 'ที่', isGrams: false, step: 0.5, min: 0.5, max: 100 };
 }
 
 /** Typed in by hand (a name and kcal, no other nutrients), so those two can be corrected directly. */

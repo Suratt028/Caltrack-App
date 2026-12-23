@@ -43,6 +43,7 @@ node seed-foods.js
 | `calcium_mg`, `phosphorus_mg`, `magnesium_mg`, `sodium_mg`, `potassium_mg`, `iron_mg`, `copper_mg`, `zinc_mg`, `cholesterol_mg` | number | | |
 | `iodine_ug`, `betacarotene_ug`, `retinol_ug`, `vitaminA_RAE_ug`, `folate_ug` | number | | |
 | `thiamin_mg`, `riboflavin_mg`, `niacin_mg`, `vitaminC_mg`, `vitaminE_mg` | number | | |
+| `servingUnit` | object | ใช่ | หน่วยที่คนนับจริงและน้ำหนักโดยประมาณของ 1 หน่วย (ส่วนที่กินได้) เช่น `{"unit":"ผล","grams":118,"source":"usda"}` ไข่ไก่มี `eggSize` (เบอร์เริ่มต้น) และ `sizes` (กรัมของเบอร์ 0–6) เพิ่ม |
 | `servingSize`, `servingGrams` | string, number | | ขนาดหน่วยบริโภคจากต้นทาง |
 | `density_g_per_ml`, `ediblePortion_pct` | number | | จาก INMU |
 | `source`, `sourceRef` | string, object | `source` | แหล่งหลักของแถว |
@@ -54,6 +55,10 @@ node seed-foods.js
 | `mergedFrom` | string[] | | `INMU-…` ที่รวมเข้าแถวนี้ |
 
 `flags`: `incomplete` ขาดค่าหลัก, `kcal-macros-disagree` พลังงานไม่ตรงกับโปรตีน/ไขมัน/คาร์บ, `kcal-too-high` เกิน 902 kcal, `mass-over-100g` ส่วนประกอบรวมเกิน 105 กรัม, `fiber-over-carbs`, `same-name` ชื่อเดียวกันแต่ค่าต่างกัน, `per-100ml` ยังเป็นค่าต่อ 100 มล. เพราะไม่รู้ความหนาแน่น
+
+`servingUnit.source`: `health-dept` และ `delivery` ชั่งจริง, `food-table` ขนาดแก้วจากตารางอาหาร, `dish-type` น้ำหนักทั่วไปของอาหารประเภทนั้น, `usda` น้ำหนักต่อหน่วยของ USDA, `egg-size` ตามเบอร์ไข่, `guide` หน่วยครัวเรือนของธงโภชนาการ, `estimate` **ค่าประมาณที่ทีมตั้งเอง ยังไม่ได้ชั่ง**
+
+แก้หน่วยหรือกรัมได้ที่ `scripts/foods/serving-units.js` (หรือตารางใน `src/utils/foodPortions.js`, `src/utils/dishPortions.js`) แล้วรัน build ใหม่ ถ้าต้องการปรับเฉพาะหน่วยในฐานข้อมูลโดยไม่แตะค่าอื่น ใช้ `node seed-foods.js --units-only`
 
 ## เพิ่มแหล่งข้อมูลใหม่
 

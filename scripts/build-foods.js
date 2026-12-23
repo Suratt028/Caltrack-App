@@ -29,6 +29,7 @@ const { cleanThaiTable } = require('./foods/clean-thai-table');
 const { applyReviewedUpdates, UNRESOLVED } = require('./foods/reviewed-updates');
 const { mergeSources, macroAgreement } = require('./foods/merge-sources');
 const { prepareInmu, nameKey } = require('./foods/prepare-inmu');
+const { servingUnitOf } = require('./foods/serving-units');
 const { cleanMicronutrients, checkRow } = require('./foods/quality-rules');
 
 const ROOT = path.join(__dirname, '..');
@@ -76,6 +77,7 @@ function publish(row) {
     foodGroupTh: row.foodGroupTh,
     foodGroupEn: row.foodGroupEn,
     ...Object.fromEntries(NUTRIENTS.map((k) => [k, row[k]])),
+    servingUnit: servingUnitOf(row),
     servingSize: row.servingSize,
     servingGrams: row.servingGrams,
     density_g_per_ml: row.density_g_per_ml,
@@ -241,6 +243,10 @@ function report({ rows, rowLog, valueLog, inputs, inmu }) {
     ...table(['foodId', 'nameTh', 'flags', 'kcal / P / F / C'], flagged.map((r) => [r.foodId, r.nameTh, r.flags.join(', '), CORE.map((k) => r[k] ?? '—').join(' / ')])), '',
     ...table(['known open question', 'note'], UNRESOLVED.map((u) => [u.ref, u.note])), '',
     '## Coverage', '', ...table(['nutrient', 'rows with a value', '%'], coverage.map(([k, n]) => [k, n, ((n / rows.length) * 100).toFixed(1)])), '',
+    '## Serving units', '',
+    'What one unit of each food is counted in (`servingUnit`), and where its weight comes from. Rules: `scripts/foods/serving-units.js`.', '',
+    ...table(['weight from', 'rows'], Object.entries(count(rows, (r) => r.servingUnit.source)).sort((a, b) => b[1] - a[1])), '',
+    ...table(['unit', 'rows'], Object.entries(count(rows, (r) => r.servingUnit.unit)).sort((a, b) => b[1] - a[1])), '',
     '## Food groups', '', ...table(['group', 'rows'], Object.entries(count(rows, (r) => r.foodGroupTh)).sort((a, b) => b[1] - a[1])), '',
   ].join('\n');
 }

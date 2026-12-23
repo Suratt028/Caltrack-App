@@ -1993,7 +1993,7 @@ app.get('/api/foods/focus', async (req, res) => {
     if (!focusFoodsCache.foods || Date.now() - focusFoodsCache.loadedAt > FOOD_CACHE_MS) {
       const foods = await Food.find(
         NOT_DUPLICATE,
-        { foodId: 1, nameTh: 1, nameEn: 1, kcal: 1, protein_g: 1, fat_g: 1, carbAvailable_g: 1, fiber_g: 1, sugar_g: 1, sodium_mg: 1, calcium_mg: 1, iron_mg: 1, vitaminC_mg: 1, foodGroupTh: 1, servingSize: 1, estimated: 1 }
+        { foodId: 1, nameTh: 1, nameEn: 1, kcal: 1, protein_g: 1, fat_g: 1, carbAvailable_g: 1, fiber_g: 1, sugar_g: 1, sodium_mg: 1, calcium_mg: 1, iron_mg: 1, vitaminC_mg: 1, foodGroupTh: 1, servingUnit: 1, servingSize: 1, estimated: 1 }
       ).lean();
       focusFoodsCache = { foods, loadedAt: Date.now() };
     }
@@ -2528,6 +2528,7 @@ async function handleScan(req, res, { guest = false } = {}) {
             // The app pre-selects this candidate instead of the AI's own estimate.
             confident: isConfidentMatch(food),
             estimated: Array.isArray(food.estimated) ? food.estimated : [],
+            servingUnit: food.servingUnit || null,
             per100g: {
               kcal: food.kcal,
               protein_g: food.protein_g,

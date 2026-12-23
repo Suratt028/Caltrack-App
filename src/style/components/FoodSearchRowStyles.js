@@ -23,6 +23,12 @@ export default StyleSheet.create({
     color: colors.ink,
     lineHeight: lineHeight.base,
   },
+  serving: {
+    fontSize: fontSize.sm,
+    fontWeight: '600',
+    color: colors.primaryDark,
+    marginTop: spacing.xxs,
+  },
   subtitle: {
     fontSize: fontSize.xs,
     fontWeight: '400',

@@ -8,10 +8,10 @@ import styles from '../style/components/FoodSearchRowStyles';
 
 /**
  * Search result row for the "บันทึกอาหาร" flow (mirrors the web Log search row):
- * name + serving label on the left, kcal on the right, and a mint 44dp round
+ * name + what one unit is ("1 ผล ≈ 118 กรัม") on the left, kcal on the right, and a mint 44dp round
  * "+" button that opens the portion screen before saving.
  */
-export default function FoodSearchRow({ name, subtitle, kcal, kcalEstimated = false, onPress, badge = null }) {
+export default function FoodSearchRow({ name, serving, subtitle, kcal, kcalEstimated = false, onPress, badge = null }) {
   // Missing energy shows "—", not 0; calculated (not measured) energy gets "≈".
   const hasKcal = kcal != null && Number.isFinite(Number(kcal));
   const calories = hasKcal ? `${kcalEstimated ? '≈' : ''}${Math.round(Number(kcal))}` : '—';
@@ -22,6 +22,11 @@ export default function FoodSearchRow({ name, subtitle, kcal, kcalEstimated = fa
         <Text style={styles.name} numberOfLines={1}>
           {name}
         </Text>
+        {!!serving && (
+          <Text style={styles.serving} numberOfLines={1}>
+            {serving}
+          </Text>
+        )}
         {!!subtitle && (
           <Text style={styles.subtitle} numberOfLines={1}>
             {subtitle}
@@ -49,7 +54,7 @@ export default function FoodSearchRow({ name, subtitle, kcal, kcalEstimated = fa
         onPress={onPress}
         disabled={!onPress}
         accessibilityRole="button"
-        accessibilityLabel={`บันทึก ${name}`}
+        accessibilityLabel={`บันทึก ${name}${serving ? ` ${serving}` : ''} ${calories} แคลอรี่`}
         accessibilityHint="ปรับปริมาณก่อนบันทึกลงบันทึกอาหาร"
         style={({ pressed }) => [styles.addBtn, pressed && styles.addBtnPressed]}
         hitSlop={6}

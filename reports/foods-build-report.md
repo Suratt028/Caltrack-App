@@ -232,6 +232,65 @@ Nothing was guessed: a value is either calculated from the row itself (listed in
 | cholesterol_mg | 601 | 24.1 |
 | saturatedFat_g | 476 | 19.1 |
 
+## Serving units
+
+What one unit of each food is counted in (`servingUnit`), and where its weight comes from. Rules: `scripts/foods/serving-units.js`.
+
+| weight from | rows |
+|---|---|
+| estimate | 1779 |
+| guide | 392 |
+| dish-type | 104 |
+| health-dept | 102 |
+| usda | 84 |
+| delivery | 16 |
+| food-table | 13 |
+| egg-size | 7 |
+
+| unit | rows |
+|---|---|
+| ชิ้น | 538 |
+| ช้อนโต๊ะ | 384 |
+| ทัพพี | 366 |
+| ผล | 197 |
+| จาน | 177 |
+| ถ้วย | 109 |
+| ตัว | 93 |
+| แก้ว | 64 |
+| ลูก | 64 |
+| ชาม | 64 |
+| เม็ด | 60 |
+| กำมือ | 44 |
+| กระป๋อง | 40 |
+| ช้อนชา | 39 |
+| แผ่น | 37 |
+| ห่อ | 33 |
+| ฟอง | 29 |
+| ขวด | 19 |
+| ฝัก | 18 |
+| ซอง | 15 |
+| กล่อง | 15 |
+| ดอก | 13 |
+| ก้อน | 10 |
+| หัว | 10 |
+| กำ | 9 |
+| กลีบ | 8 |
+| ยวง | 7 |
+| น่อง | 6 |
+| ปีก | 5 |
+| ไม้ | 4 |
+| จับ | 3 |
+| หลอด | 3 |
+| ใบ | 2 |
+| ชุด | 2 |
+| หน่อ | 2 |
+| ช้อนตวง | 2 |
+| คู่ | 2 |
+| ต้น | 1 |
+| กระทง | 1 |
+| แพ | 1 |
+| ช็อต | 1 |
+
 ## Food groups
 
 | group | rows |

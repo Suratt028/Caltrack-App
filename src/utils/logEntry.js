@@ -28,11 +28,11 @@ export function entryClock(time) {
   return `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
 }
 
-/** "2 จาน (≈500 ก.)", "150 กรัม", "2 ที่"; '' for a plain single serving. */
+/** "2 จาน ≈ 500 กรัม", "150 กรัม", "2 ที่"; '' for a plain single serving. */
 export function entryServing({ servings, unit, grams } = {}) {
   const count = Number(servings) || 0;
   const gramCount = Math.round(Number(grams) || 0);
   if (unit === 'กรัม' && gramCount > 0) return `${gramCount.toLocaleString('th-TH')} กรัม`;
-  if (unit && count > 0) return `${count} ${unit}${gramCount > 0 ? ` (≈${gramCount} ก.)` : ''}`;
+  if (unit && count > 0) return `${count} ${unit}${gramCount > 0 ? ` ≈ ${gramCount.toLocaleString('th-TH')} กรัม` : ''}`;
   return count > 0 && count !== 1 ? `${count} ที่` : '';
 }
