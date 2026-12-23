@@ -14,6 +14,7 @@ export default function PrimaryButton({
   disabled = false,
   style,
   icon,
+  trailingIcon,
   accessibilityHint,
   compact = false,
 }) {
@@ -46,6 +47,7 @@ export default function PrimaryButton({
           <Text style={[styles.text, isSolid ? styles.textSolid : styles.textOutline]} numberOfLines={1}>
             {title}
           </Text>
+          {!!trailingIcon && <Ionicons name={trailingIcon} size={18} color={iconColor} style={styles.trailingIcon} />}
         </View>
       )}
     </PressableScale>

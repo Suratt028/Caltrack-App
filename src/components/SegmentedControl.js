@@ -9,7 +9,7 @@ import styles from '../style/components/SegmentedControlStyles';
  * iOS-style segmented control (meals, trends ranges) with a sliding thumb.
  * Radio semantics so screen readers announce the selected option.
  */
-export default function SegmentedControl({ options = [], value, onChange, label, size = 'md' }) {
+export default function SegmentedControl({ options = [], value, onChange, label, size = 'md', muted = false }) {
   const [trackWidth, setTrackWidth] = useState(0);
   const thumbX = useRef(new Animated.Value(0)).current;
   const placed = useRef(false);
@@ -29,7 +29,7 @@ export default function SegmentedControl({ options = [], value, onChange, label,
 
   return (
     <View
-      style={styles.track}
+      style={[styles.track, muted && styles.trackMuted]}
       onLayout={(event) => setTrackWidth(event.nativeEvent.layout.width)}
       accessibilityRole="radiogroup"
       accessibilityLabel={label}
