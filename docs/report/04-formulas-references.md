@@ -84,6 +84,13 @@ W = กก., H = ซม., A = ปี
 | 6 | Hall, K. D. (2008). What is the required energy deficit per unit weight loss? *International Journal of Obesity, 32*(3), 573–576. https://doi.org/10.1038/sj.ijo.0803720 | ตรวจบรรณานุกรมแล้ว บทความกล่าวถึงกฎ 3,500 kcal/ปอนด์ (ประมาณ 7,700 kcal/กก.) ต้องอ่านข้อจำกัดก่อนอ้าง |
 | 7 | Food and Agriculture Organization, World Health Organization, & United Nations University. (2004). *Human energy requirements*. https://www.fao.org/4/y5686e/y5686e07.htm | เปิดตาราง 5.3 แล้ว ใช้อธิบาย PAL ได้: 1.40–1.69, 1.70–1.99, 2.00–2.40 |
 
+อ้างอิงของโมเดลจำแนกอาหาร ([08 ข้อ 1.3](08-gaps.md)) คัดจาก `docs/scan-model.md` ยังไม่ได้เปิดต้นฉบับ:
+
+| # | รายการ | ใช้เมื่อ |
+| --- | --- | --- |
+| 8 | Termritthikun, C., & Kanprachar, S. (2017). Accuracy improvement of Thai food image recognition using deep convolutional neural networks. *iEECON 2017*. https://ieeexplore.ieee.org/abstract/document/8075874/ | **ต้องอ้าง**เมื่อใช้ชุดภาพ THFOOD-50 |
+| 9 | Theera-Ampornpunt, N., & Treepong, P. (2024). Thai food recognition using deep learning with cyclical learning rates. *IEEE Access, 12*. https://doi.org/10.1109/ACCESS.2024.3503672 | วิธีฝึกและข้อจำกัดของชุดภาพ ต้องเติมเลขหน้า |
+
 ## 4. ค่าที่ยังไม่มีแหล่งอ้างอิง
 
 อย่าใส่อ้างอิงให้ค่าเหล่านี้จนกว่าจะพบต้นฉบับ ถ้าไม่พบให้เขียนว่าเป็น "ค่าที่ผู้พัฒนากำหนด"
