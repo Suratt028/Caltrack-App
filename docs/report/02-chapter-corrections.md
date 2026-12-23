@@ -1,6 +1,6 @@
 # จุดที่ต้องแก้ในบทที่ 1–4
 
-เทียบ `docs/CalTrack_Chapter1-4.md` (แก้ล่าสุด 17 ต.ค. 2569) กับโค้ดที่ `e2b947d` (หลังรวมงานทุกส่วน 23 ธ.ค. 2569) คอลัมน์ "บรรทัด" คือบรรทัดในไฟล์บทเดิม
+เทียบ `docs/CalTrack_Chapter1-4.md` (แก้ล่าสุด 17 ต.ค. 2569) กับโค้ดที่ `ea840ed` (23 ธ.ค. 2569) คอลัมน์ "บรรทัด" คือบรรทัดในไฟล์บทเดิม
 
 ## ต้องแก้ก่อน
 
@@ -19,7 +19,7 @@
 | 11 | สร้างแอปมือถือ | Android, iOS และเว็บจากโค้ด Expo ชุดเดียว | `index.js`, `index.web.js`, `App.js` |
 | 15 | offline-first มี fallback dataset | เปิดดูข้อมูลที่ซิงก์ล่าสุดได้เมื่อออฟไลน์ แต่การค้นหา สแกน และบันทึกต้องต่อเซิร์ฟเวอร์ | `src/data/queryClient.js`, `src/data/userDataQueries.js`, `src/services/foodService.js` |
 | 19–25 | รายการฟังก์ชันหลัก | ถูกแต่ไม่ครบ เพิ่มลืมรหัสผ่าน ทดลองสแกนก่อนสมัคร BMI การแจ้งเตือน แจ้งปัญหา และระบบแอดมิน | `src/screens/`, `src/services/reminderService.js` |
-| 26 | เก็บผู้ใช้ โปรไฟล์ และบันทึกอาหาร | มี 14 คอลเลกชัน รวมอาหาร น้ำหนัก ประวัติสแกน ประกาศ และตั๋วแจ้งปัญหา | `server.js:211-412`, `server/scanQuota.js:15` |
+| 26 | เก็บผู้ใช้ โปรไฟล์ และบันทึกอาหาร | มี 14 คอลเลกชัน รวมอาหาร น้ำหนัก ประวัติสแกน ประกาศ และตั๋วแจ้งปัญหา | `server.js:213-417`, `server/scanQuota.js:15` |
 | 27 | ไม่รวม auth token และ sync ข้ามอุปกรณ์ | มี token ลงลายมือชื่อ HMAC-SHA256 อายุ 30 วัน (แอดมิน 8 ชม.) ข้อมูลอยู่บนเซิร์ฟเวอร์จึงเปิดจากอุปกรณ์อื่นได้ ยังไม่มี refresh token | `server.js` (`signToken`, `USER_TOKEN_TTL_MS`) |
 
 ## บทที่ 2
@@ -33,8 +33,8 @@
 | 70 | รองรับ Android, iOS | เพิ่มเว็บ เวอร์ชัน Expo 58, React Native 0.88.1, React 19.3 | `package.json` |
 | 72 | AsyncStorage เก็บสถานะผู้ใช้ | เก็บ session และ cache ส่วน token บนมือถืออยู่ใน SecureStore บนเว็บยังใช้ AsyncStorage | `src/services/authStorage.js` |
 | 69–76 | ไม่กล่าวถึง TanStack Query | ใช้โหลด cache และซิงก์ข้อมูลผู้ใช้ | `src/data/` |
-| 78 | ใช้ Atlas Data API ค้นอาหาร | ใช้ `GET /api/foods/search` ผ่าน Express | `server.js:1897` |
-| 79 | Gemini 1.5 Flash | ดูข้อ 4 ด้านบน ลำดับโมเดลตั้งได้ใน `GEMINI_SCAN_MODELS` | `server.js:111-119` |
+| 78 | ใช้ Atlas Data API ค้นอาหาร | ใช้ `GET /api/foods/search` ผ่าน Express | `server.js:1929` |
+| 79 | Gemini 1.5 Flash | ดูข้อ 4 ด้านบน ลำดับโมเดลตั้งได้ใน `GEMINI_SCAN_MODELS` | `server.js:113-121` |
 | 80 | Fallback dataset | ไม่มีแล้ว | `src/services/foodService.js` |
 
 สูตร BMR (บรรทัด 39–43), การปรับ −500/0/+300 (53–55) และ 4/4/9 kcal ต่อกรัม (63–66) ตรงกับโค้ด
@@ -48,29 +48,29 @@
 | 91–95 | ขั้นตอนเข้าแอป | เพิ่มเส้นทางแอดมิน และการทดลองสแกนจากหน้าเข้าสู่ระบบ | `App.js`, `src/screens/AuthScreen.js` |
 | 107–108 | `foodService` ใช้ Atlas และข้อมูลในเครื่อง | เรียก Express อย่างเดียว | `src/services/foodService.js` |
 | 114 | `aiVisionService` มีเมนูตัวอย่างสำรอง | ไม่มี ลองซ้ำ 1 ครั้งแล้วแจ้งข้อผิดพลาด | `src/services/aiVisionService.js` |
-| 117, 137 | เลือกปริมาณใน modal ของ `LogScreen` | เปิดหน้า `PortionScreen` แยก | `src/screens/LogScreen.js:120` |
+| 117, 137 | เลือกปริมาณใน modal ของ `LogScreen` | เปิดหน้า `PortionScreen` แยก | `src/screens/LogScreen.js:172` |
 | 119 | กราฟแคลอรี่ 7 วัน | เลือก 7, 14, 30 วัน หรือกำหนดเอง มีกราฟสารอาหาร BMI น้ำหนัก และคาดการณ์ 4 สัปดาห์ | `src/screens/TrendsScreen.js` |
-| 124 | ฟิลด์ของ `users` | เพิ่ม `googleId`, `appleId`, `role` | `server.js:211` |
+| 124 | ฟิลด์ของ `users` | เพิ่ม `googleId`, `appleId`, `role` | `server.js:213` |
 | 125 | hash ด้วย HMAC-SHA256 | scrypt พร้อม salt บัญชีเก่าที่เป็น HMAC จะอัปเกรดเมื่อเข้าสู่ระบบสำเร็จ | `server.js` (`hashPassword`) |
-| 127 | ฟิลด์ของ `profiles` | เพิ่ม `name`, `workActivityLevel`, `exerciseDaysPerWeek`, `exerciseMinutes`, `exerciseIntensity` | `server.js:221` |
-| 129 | ฟิลด์ของ `logs` | เพิ่ม `clientId` กันบันทึกซ้ำเมื่อส่งใหม่ | `server.js:242` |
+| 127 | ฟิลด์ของ `profiles` | เพิ่ม `name`, `workActivityLevel`, `exerciseDaysPerWeek`, `exerciseMinutes`, `exerciseIntensity` | `server.js:223` |
+| 129 | ฟิลด์ของ `logs` | เพิ่ม `clientId` กันบันทึกซ้ำเมื่อส่งใหม่ | `server.js:244` |
 | 122–130 | มี 3 คอลเลกชัน | มี 14 คอลเลกชัน | [03 ข้อ 2](03-system-facts.md) |
-| 138 | ป้าย Vision AI กับโหมด Demo | ป้าย "วิเคราะห์โดย Vision AI" กับ "เลือกจากฐานข้อมูล" | `src/screens/ScanScreen.js:428` |
+| 138 | ป้าย Vision AI กับโหมด Demo | ป้าย "วิเคราะห์โดย Vision AI" กับ "เลือกจากฐานข้อมูล" | `src/screens/ScanScreen.js:435` |
 
 ## บทที่ 4
 
 | บรรทัด | ข้อความเดิม | ที่ถูกต้อง | หลักฐาน |
 | --- | --- | --- | --- |
-| 143–164 | รายการวิธีทดสอบ | มีชุดทดสอบอัตโนมัติ 189 รายการแล้ว ส่วนการทดสอบด้วยคนไม่มีบันทึกผล | [05](05-test-summary.md) |
-| 151 | ทดสอบ `/api/ai/scan` | ต้องส่ง token ผู้ใช้ ผู้ไม่มีบัญชีใช้ `/api/ai/scan/trial` ได้ 3 ครั้งต่อ IP ต่อวัน | `server.js:2240-2247` |
+| 143–164 | รายการวิธีทดสอบ | มีชุดทดสอบอัตโนมัติ 220 รายการแล้ว ส่วนการทดสอบด้วยคนไม่มีบันทึกผล | [05](05-test-summary.md) |
+| 151 | ทดสอบ `/api/ai/scan` | ต้องส่ง token ผู้ใช้ ผู้ไม่มีบัญชีใช้ `/api/ai/scan/trial` ได้ 3 ครั้งต่อ IP ต่อวัน | `server.js:2275-2282` |
 | 153, 177 | ไม่มี key ได้เมนูตัวอย่าง `fallback_no_key` | ได้ HTTP 503 ไม่มีค่า `fallback_no_key` ในโค้ด | `server.js` (`handleScan`) |
 | 158 | ทดสอบการเรนเดอร์หน้าจอ | ไม่มีเทสต์อัตโนมัติของหน้าจอ | `tests/` |
 | 161 | ทดสอบ fallback ของ Atlas Data API | ตัดออก | ไม่มีการใช้งาน |
 | 176 | ค่าจาก AI ไม่อ้างอิงฐานข้อมูลอาหารไทย | ระบบจับคู่ชื่อกับฐานข้อมูล ถ้ามั่นใจจะใช้ค่าต่อ 100 กรัมจากฐานข้อมูล แต่น้ำหนักยังเป็นค่าที่ AI ประมาณ | `server/foodMatching.js`, `src/components/FoodScanReview.js` |
-| 178 | พึ่งพา fallback dataset | ไม่มีแล้ว ไฟล์ข้อมูลหลักมี 2,488 รายการ | [08](08-gaps.md) |
+| 178 | พึ่งพา fallback dataset | ไม่มีแล้ว ฐานข้อมูลมี 2,488 รายการ | [08](08-gaps.md) |
 | 179–180 | ไม่มี token และ sync ไม่สมบูรณ์ | ดูบทที่ 1 บรรทัด 27 | `server.js` |
 | 183–187 | แผน: เชื่อมฐานข้อมูลอาหาร cross-check ผล AI | ทำแล้ว | `server/foodMatching.js` |
-| 188 | แผน: เก็บ feedback เมื่อผู้ใช้แก้ผล | เก็บผล AI เดิม (`aiPredictions`) ไว้กับรายการแล้ว ยังไม่ได้นำไปปรับ prompt หรือโมเดล | `src/screens/ScanScreen.js:190` |
+| 188 | แผน: เก็บ feedback เมื่อผู้ใช้แก้ผล | เก็บผล AI เดิม (`aiPredictions`) ไว้กับรายการแล้ว ยังไม่ได้นำไปปรับ prompt หรือโมเดล | `src/screens/ScanScreen.js:193` |
 | 190 | แผน: token หรือ OAuth | token ทำแล้ว OAuth มีเฉพาะฝั่งเซิร์ฟเวอร์ | ดูหัวข้อถัดไป |
 | 191 | แผน: refresh token และวันหมดอายุ | มีวันหมดอายุแล้ว ยังไม่มี refresh token | `server.js` |
 | 193 | แผน: ซิงก์ผ่าน cloud | ทำแล้ว backup/restore ยังไม่มี | `src/data/` |
@@ -82,10 +82,10 @@
 
 | ข้อความเดิม | ปัจจุบัน | หลักฐาน |
 | --- | --- | --- |
-| เข้าสู่ระบบด้วย Google และ Apple ได้ | เซิร์ฟเวอร์มี API แต่ปุ่มในแอปขึ้น "อยู่ในส่วนที่กำลังพัฒนา" ห้ามเขียนว่าใช้งานได้ | `src/screens/AuthScreen.js:115` |
+| เข้าสู่ระบบด้วย Google และ Apple ได้ | มีเฉพาะ API ฝั่งเซิร์ฟเวอร์ หน้าเข้าสู่ระบบไม่มีปุ่ม Google/Apple แล้ว ห้ามเขียนว่าใช้งานได้ | `src/screens/AuthScreen.js`, `server.js` |
 | ใช้ปัจจัยกิจกรรม 5 ระดับและสัดส่วน 25/45/30 | เปลี่ยนสูตรแล้ว | `src/utils/calculations.js` |
 | ไม่มีการแจ้งเตือน | มีบนมือถือ เวลา 20:00 เมื่อยังไม่บันทึกอาหาร และ 30 นาทีก่อนประกาศเริ่ม | `src/services/reminderService.js`, `src/utils/noticeReminders.js` |
 | แอดมินมี 7 เมนู | มี 8 เมนู เพิ่ม Announcements | `src/screens/Admin/AdminScreen.js:27` |
 | 11 คอลเลกชัน | 14 เพิ่ม `passwordResets`, `announcements`, `scanQuotas` | `server.js`, `server/scanQuota.js` |
-| ประมาณ 39 test case ใน 6 ไฟล์ | 189 รายการใน 28 ไฟล์ | `tests/` |
+| ประมาณ 39 test case ใน 6 ไฟล์ | 220 รายการใน 31 ไฟล์ | `tests/` |
 | React Native 0.86, Expo 57 | React Native 0.88.1, Expo 58 | `package.json` |

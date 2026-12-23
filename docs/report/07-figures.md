@@ -15,6 +15,7 @@
 | ขั้นตอนฝึกโมเดล | 3 | มี Mermaid ใน [08 ข้อ 1.3](08-gaps.md) |
 | กราฟการเรียนรู้ของโมเดล | 4 | ข้อมูลพร้อมใน `ml/results/thfood50-baseline/history.csv` ยังไม่ได้วาด |
 | Confusion matrix 50 ประเภท | 4 หรือภาคผนวก | ข้อมูลพร้อมใน `ml/results/thfood50-baseline/confusion-matrix.csv` ยังไม่ได้วาด |
+| กราฟผลการค้นหาก่อนและหลังเพิ่ม fuzzy | 4 | ตัวเลขใน [10 ข้อ 3](10-models-and-search.md) ยังไม่ได้วาด |
 | กราฟเทียบโมเดลกับ Gemini | 4 | `[รอ: รูปถ่ายเองและอนุมัติโควตา Gemini]` |
 | กราฟความพึงพอใจ 6 ด้าน | 4 | ทำได้จาก [06](06-survey-results.md) แกนต้องเริ่มที่ 1 |
 
@@ -32,6 +33,9 @@
 | หน้าหลัก | `HomeScreen` | มือถือ และ desktop |
 | dark mode | `HomeScreen` | เว็บ |
 | ค้นหาอาหาร | `LogScreen` | มือถือ |
+| ผล "ใกล้เคียงกับคำค้น" เมื่อพิมพ์ผิด | `LogScreen` | มือถือ |
+| บันทึกซ้ำ และบันทึกย้อนหลัง | `LogScreen` | มือถือ |
+| แก้ไขรายการ | `EntryEditSheet` | มือถือ |
 | เลือกปริมาณ | `PortionScreen` | มือถือ |
 | เลือกรูปและสวิตช์ยินยอม | `ScanScreen` | มือถือ |
 | ตรวจและแก้ผลสแกน | `FoodScanReview` | มือถือ ต้องมี Gemini key |
