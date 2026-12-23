@@ -12,27 +12,39 @@ function loadEsModule(relativePath) {
   return mod.exports;
 }
 
-const { recentFoodNames, POPULAR_FOODS } = loadEsModule('src/utils/quickPicks.js');
+const { recentFoods, repeatEntry, POPULAR_FOODS } = loadEsModule('src/utils/quickPicks.js');
 const { summarizeScanItems } = loadEsModule('src/utils/trialScan.js');
 
-test('recent names are unique and newest first', () => {
+test('recent foods keep the latest entry of each name, newest first', () => {
   const logs = {
     '2026-11-12': [
-      { name: 'ผัดไทย', time: '2026-11-12T05:00:00Z' },
+      { name: 'ผัดไทย', time: '2026-11-12T05:00:00Z', kcal: 400 },
       { name: 'ข้าวมันไก่', time: '2026-11-12T12:00:00Z' },
     ],
     '2026-11-13': [
-      { name: 'ผัดไทย', time: '2026-11-13T05:00:00Z' },
+      { name: 'ผัดไทย', time: '2026-11-13T05:00:00Z', kcal: 600 },
       { name: '  ' },
     ],
   };
-  assert.deepEqual(recentFoodNames(logs), ['ผัดไทย', 'ข้าวมันไก่']);
-  assert.deepEqual(recentFoodNames(logs, 1), ['ผัดไทย']);
+  assert.deepEqual(recentFoods(logs).map(({ name, kcal }) => [name, kcal]), [['ผัดไทย', 600], ['ข้าวมันไก่', undefined]]);
+  assert.equal(recentFoods(logs, 1).length, 1);
 });
 
-test('no logs means no recent names, so the screen falls back to popular foods', () => {
-  assert.deepEqual(recentFoodNames({}), []);
-  assert.deepEqual(recentFoodNames(undefined), []);
+test('repeating copies the food and amount, not the old id, day, time or scan details', () => {
+  const old = {
+    id: 'a'.repeat(24), date: '2026-11-12', time: '2026-11-12T05:00:00Z', meal: 'lunch', source: 'gemini_vision',
+    name: 'ผัดไทย', kcal: 600, protein: 24, carbs: 80, fat: 0, servings: 1.5, unit: 'จาน', grams: 375, foodId: 'F1',
+    scanId: 's1', items: [{ name: 'ผัดไทย' }], aiPredictions: [{}], macros: { protein: 24 },
+  };
+  assert.deepEqual(repeatEntry(old, 'dinner'), {
+    name: 'ผัดไทย', kcal: 600, protein: 24, carbs: 80, fat: 0, servings: 1.5, unit: 'จาน', grams: 375, foodId: 'F1',
+    meal: 'dinner', source: 'repeat',
+  });
+});
+
+test('no logs means no recent foods, so the screen falls back to popular foods', () => {
+  assert.deepEqual(recentFoods({}), []);
+  assert.deepEqual(recentFoods(undefined), []);
   assert.ok(POPULAR_FOODS.length >= 6);
 });
 

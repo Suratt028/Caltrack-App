@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { View, ScrollView, Pressable, Platform } from 'react-native';
+import { ActivityIndicator, View, ScrollView, Pressable, Platform } from 'react-native';
 import { Text } from '../components/AppText';
 import PressableScale from '../components/PressableScale';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -11,8 +11,8 @@ import CalorieRing from '../components/CalorieRing';
 import MacroBar from '../components/MacroBar';
 import Card from '../components/Card';
 import PrimaryButton from '../components/PrimaryButton';
-import EmptyState from '../components/EmptyState';
 import Banner from '../components/Banner';
+import EntryEditSheet from '../components/EntryEditSheet';
 import MealEntryCard from '../components/MealEntryCard';
 import { MEALS, MEAL_LABEL, defaultMealForNow } from '../components/MealChips';
 import useDeviceLayout from '../utils/useDeviceLayout';
@@ -22,6 +22,8 @@ import AnnouncementsBanner from '../components/AnnouncementsBanner';
 import { calculateAgeBasedMacroGoals, calculateBMI, getBMICategory, todayKey } from '../utils/calculations';
 import { confirmAction } from '../utils/confirm';
 import { entryClock, entryMinutes, entryServing } from '../utils/logEntry';
+import { previousDayKey } from '../utils/logDate';
+import { repeatEntry } from '../utils/quickPicks';
 import styles from '../style/screens/HomeScreenStyles';
 
 const formatNumber = (v) => Math.round(Number(v) || 0).toLocaleString('th-TH');
@@ -40,12 +42,16 @@ export default function HomeScreen({ navigation }) {
   const { isDesktop: wide } = useDeviceLayout();
   const isDesktop = Platform.OS === 'web' && wide;
   const { profile } = useProfile();
-  const { getDayTotals, logsByDay, removeFoodLog } = useFoodLogs();
+  const { getDayTotals, logsByDay, addFoodLog, removeFoodLog, updateFoodLog } = useFoodLogs();
   const { weightsByDay } = useWeights();
   const [notice, setNotice] = useState(null);
   // 0 = today, -1 = yesterday, …; the header arrows move between days.
   const [dayOffset, setDayOffset] = useState(0);
   const noticeTimer = useRef(null);
+  const [editing, setEditing] = useState(null); // { entry, dateKey }
+  const [copyingMeal, setCopyingMeal] = useState(null);
+  const copying = useRef(false); // blocks a second tap before the next render
+  const [copied, setCopied] = useState(null); // { meal, dateKey, tone, message, undo? }
 
   const isToday = dayOffset === 0;
   const selectedDate = dateForOffset(dayOffset);
@@ -102,6 +108,52 @@ export default function HomeScreen({ navigation }) {
     });
   };
 
+  const saveEdit = async (patch) => {
+    await updateFoodLog(editing.entry.id, editing.dateKey, patch);
+    setEditing(null);
+    showNotice(`แก้ไข "${patch.name || editing.entry.name}" แล้ว`);
+  };
+
+  // Logs a meal from the day before again, on the day being viewed.
+  const copyMeal = async (meal, entries) => {
+    if (copying.current) return;
+    copying.current = true;
+    const dateKey = selectedKey;
+    const savedIds = [];
+    setCopyingMeal(meal);
+    setCopied(null);
+    const undo = async () => {
+      setCopied(null);
+      try {
+        while (savedIds.length) {
+          await removeFoodLog(savedIds[savedIds.length - 1], dateKey);
+          savedIds.pop();
+        }
+      } catch (error) {
+        setCopied({ meal, dateKey, tone: 'error', message: error?.message || 'เลิกทำไม่สำเร็จ ลบทีละรายการได้', undo });
+      }
+    };
+    try {
+      for (const entry of entries) {
+        const saved = await addFoodLog(repeatEntry(entry, meal), dateKey);
+        savedIds.push(saved.id);
+      }
+      setCopied({ meal, dateKey, tone: 'success', message: `เพิ่ม ${entries.length} รายการแล้ว`, undo });
+    } catch (error) {
+      const reason = error?.message || 'บันทึกไม่สำเร็จ กรุณาลองใหม่อีกครั้ง';
+      setCopied({
+        meal,
+        dateKey,
+        tone: 'error',
+        message: savedIds.length ? `เพิ่มได้ ${savedIds.length} จาก ${entries.length} รายการ · ${reason}` : reason,
+        undo: savedIds.length ? undo : undefined,
+      });
+    } finally {
+      copying.current = false;
+      setCopyingMeal(null);
+    }
+  };
+
   // Group today's entries by meal, in the shared MEALS order (web HOME_ORDER).
   const mealGroups = MEALS.map((meal) => ({
     key: meal.key,
@@ -116,8 +168,7 @@ export default function HomeScreen({ navigation }) {
     todayEntries.some((entry) => entry.meal === meal.key)
   ).length;
   const dinnerEmpty = !todayEntries.some((entry) => entry.meal === 'dinner');
-  // Today shows every meal so each has its own "+"; past days only what was logged.
-  const visibleGroups = mealGroups.filter((group) => isToday || group.entries.length > 0);
+  const dayBeforeEntries = [...(logsByDay[previousDayKey(selectedKey)] || [])].sort(sortByTime);
   // Most recently eaten entry of the selected day (for the desktop "latest" card).
   const latestEntry = [...todayEntries].sort((a, b) => sortByTime(b, a))[0] || null;
 
@@ -312,54 +363,91 @@ export default function HomeScreen({ navigation }) {
       </View>
 
       {!isToday && todayEntries.length === 0 ? (
-        <Card style={styles.block}>
-          <EmptyState icon="calendar-outline" title="วันนั้นไม่มีบันทึก" message="วันที่ไม่ได้บันทึกจะไม่ถูกนับในแนวโน้ม" />
-        </Card>
-      ) : (
-        <View style={styles.block}>
-          {visibleGroups.map((group) => {
-            const groupKcal = group.entries.reduce((sum, entry) => sum + (Number(entry.kcal) || 0), 0);
-            return (
-              <View key={group.key} style={styles.mealGroup}>
-                <View style={styles.mealGroupHeader}>
-                  <Text style={styles.mealGroupTitle}>
-                    {group.label}
-                    {group.entries.length === 0 ? <Text style={styles.mealGroupEmpty}>  ยังไม่มีรายการ</Text> : null}
-                  </Text>
-                  {group.entries.length > 0 ? (
-                    <Text style={styles.mealGroupKcal}>{formatNumber(groupKcal)} kcal</Text>
-                  ) : null}
-                  {isToday && group.key !== 'other' ? (
-                    <PressableScale
-                      onPress={() => navigation.navigate('Log', { meal: group.key, requestedAt: Date.now() })}
-                      accessibilityRole="button"
-                      accessibilityLabel={`เพิ่มอาหาร${group.label}`}
-                      style={({ pressed }) => [styles.mealAddBtn, pressed && styles.leafBtnPressed]}
-                    >
-                      <Ionicons name="add" size={20} color={colors.primary} />
-                    </PressableScale>
-                  ) : null}
-                </View>
-                {group.entries.map((entry) => (
-                  <MealEntryCard
-                    key={entry.id}
-                    meal={entry.meal}
-                    mealLabel={group.key === 'other' ? group.label : undefined}
-                    name={entry.name}
-                    time={entry.time}
-                    servings={entry.servings}
-                    unit={entry.unit}
-                    grams={entry.grams}
-                    kcal={entry.kcal}
-                    onRemove={() => askRemove(entry)}
-                  />
-                ))}
+        <Text style={styles.explainText}>วันนั้นไม่มีบันทึก และจะไม่ถูกนับในแนวโน้ม เพิ่มย้อนหลังได้จากปุ่ม + ของแต่ละมื้อ</Text>
+      ) : null}
+      <View style={styles.block}>
+        {mealGroups.map((group) => {
+          const copyable = group.entries.length ? [] : dayBeforeEntries.filter((entry) => entry.meal === group.key);
+          const copyNotice = copied?.meal === group.key && copied.dateKey === selectedKey ? copied : null;
+          const groupKcal = group.entries.reduce((sum, entry) => sum + (Number(entry.kcal) || 0), 0);
+          return (
+            <View key={group.key} style={styles.mealGroup}>
+              <View style={styles.mealGroupHeader}>
+                <Text style={styles.mealGroupTitle}>
+                  {group.label}
+                  {group.entries.length === 0 ? <Text style={styles.mealGroupEmpty}>  ยังไม่มีรายการ</Text> : null}
+                </Text>
+                {group.entries.length > 0 ? (
+                  <Text style={styles.mealGroupKcal}>{formatNumber(groupKcal)} kcal</Text>
+                ) : null}
+                {group.key !== 'other' ? (
+                  <PressableScale
+                    onPress={() => navigation.navigate('Log', {
+                      meal: group.key,
+                      requestedAt: Date.now(),
+                      ...(!isToday && { dateKey: selectedKey }),
+                    })}
+                    accessibilityRole="button"
+                    accessibilityLabel={`เพิ่มอาหาร${group.label}`}
+                    style={({ pressed }) => [styles.mealAddBtn, pressed && styles.leafBtnPressed]}
+                  >
+                    <Ionicons name="add" size={20} color={colors.primary} />
+                  </PressableScale>
+                ) : null}
               </View>
-            );
-          })}
-        </View>
-      )}
+              {copyNotice ? (
+                <Banner
+                  tone={copyNotice.tone}
+                  message={copyNotice.message}
+                  actionTitle="เลิกทำ"
+                  onAction={copyNotice.undo}
+                  onDismiss={() => setCopied(null)}
+                  style={styles.mealNotice}
+                />
+              ) : null}
+              {copyable.length > 0 ? (
+                <PressableScale
+                  onPress={() => copyMeal(group.key, copyable)}
+                  disabled={!!copyingMeal}
+                  accessibilityRole="button"
+                  accessibilityLabel={`เพิ่ม${group.label}เหมือน${isToday ? 'เมื่อวาน' : 'วันก่อนหน้า'} ${copyable.map((entry) => entry.name).join(' ')}`}
+                  accessibilityState={{ disabled: !!copyingMeal, busy: copyingMeal === group.key }}
+                  style={({ pressed }) => [styles.copyMeal, pressed && styles.leafBtnPressed]}
+                >
+                  {copyingMeal === group.key ? (
+                    <ActivityIndicator size="small" color={colors.primary} />
+                  ) : (
+                    <Ionicons name="repeat" size={18} color={colors.primary} />
+                  )}
+                  <Text style={styles.copyMealText} numberOfLines={1}>
+                    {`เหมือน${isToday ? 'เมื่อวาน' : 'วันก่อนหน้า'}: ${copyable.map((entry) => entry.name).join(', ')}`}
+                  </Text>
+                </PressableScale>
+              ) : null}
+              {group.entries.map((entry) => (
+                <MealEntryCard
+                  key={entry.id}
+                  meal={entry.meal}
+                  mealLabel={group.key === 'other' ? group.label : undefined}
+                  name={entry.name}
+                  time={entry.time}
+                  servings={entry.servings}
+                  unit={entry.unit}
+                  grams={entry.grams}
+                  kcal={entry.kcal}
+                  onEdit={() => setEditing({ entry, dateKey: selectedKey })}
+                  onRemove={() => askRemove(entry)}
+                />
+              ))}
+            </View>
+          );
+        })}
+      </View>
     </>
+  );
+
+  const editSheet = (
+    <EntryEditSheet entry={editing?.entry ?? null} onClose={() => setEditing(null)} onSave={saveEdit} />
   );
 
   const reflectBlock = isToday && todayEntries.length > 0 ? (
@@ -480,6 +568,7 @@ export default function HomeScreen({ navigation }) {
             </View>
           </View>
         </ScrollView>
+        {editSheet}
       </SafeAreaView>
     );
   }
@@ -500,6 +589,7 @@ export default function HomeScreen({ navigation }) {
         {/* Reflective card — today only. Logging lives in the tab bar (Log / Scan). */}
         {reflectBlock}
       </ScrollView>
+      {editSheet}
     </SafeAreaView>
   );
 }

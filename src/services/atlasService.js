@@ -211,7 +211,8 @@ export async function clearUserData(userId) {
   return requestJson(`/users/${userId}/data`, { method: 'DELETE' });
 }
 
-// patch: any of name, meal, time, servings, unit, grams, kcal, protein, carbs, fat, fiber, sugar, sodium.
+// patch: any of name, meal, time, servings, unit, grams, kcal, protein, carbs, fat, fiber, sugar,
+// sodium, calcium, iron, vitaminC.
 export async function updateLog(userId, logId, patch) {
   const payload = await requestJson(`/logs/${userId}/${logId}`, {
     method: 'PATCH',

@@ -1,15 +1,17 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { View, Pressable, ActivityIndicator, ScrollView } from 'react-native';
 import { Text } from '../components/AppText';
 import PressableScale from '../components/PressableScale';
 import { TextInput } from '../components/AppTextInput';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../theme/colors';
 import { fetchFocusFoods, macroEnergyShares } from '../services/foodService';
 import FoodFocusPicker, { focusByKey } from '../components/FoodFocusPicker';
 import { useFoodLogs } from '../data/useUserData';
 import FoodSearchRow from '../components/FoodSearchRow';
+import RecentFoodRow from '../components/RecentFoodRow';
 import Card from '../components/Card';
 import PrimaryButton from '../components/PrimaryButton';
 import { MEAL_LABEL, MEAL_SEGMENTS, defaultMealForNow } from '../components/MealChips';
@@ -18,7 +20,8 @@ import Banner from '../components/Banner';
 import OfflineState from '../components/OfflineState';
 import ScreenHeader from '../components/ScreenHeader';
 import SegmentedControl from '../components/SegmentedControl';
-import { POPULAR_FOODS, recentFoodNames } from '../utils/quickPicks';
+import { POPULAR_FOODS, recentFoods, repeatEntry } from '../utils/quickPicks';
+import { dayLabel, pastDayParam } from '../utils/logDate';
 import useFoodSearch from '../utils/useFoodSearch';
 import { formatServingUnit } from '../utils/foodPortions';
 import styles from '../style/screens/LogScreenStyles';
@@ -29,10 +32,20 @@ const MAX_KCAL = 10000;
 /**
  * Log search screen (mirrors the web LogSearchScreen): pick a meal, search the
  * real food service, jump to the portion screen with "+", or add a food manually.
+ * Before searching, foods logged earlier can be logged again in one tap.
  */
 export default function LogScreen({ navigation, route }) {
-  const { addFoodLog, logsByDay } = useFoodLogs();
-  const recentNames = useMemo(() => recentFoodNames(logsByDay), [logsByDay]);
+  const { addFoodLog, removeFoodLog, logsByDay } = useFoodLogs();
+
+  // Rebuilt when the screen opens, not after each save: the list must not move
+  // under the user's finger between two taps.
+  const [recents, setRecents] = useState(() => recentFoods(logsByDay));
+  const latestLogs = useRef(logsByDay);
+  latestLogs.current = logsByDay;
+  useEffect(() => {
+    setRecents((current) => (current.length ? current : recentFoods(logsByDay)));
+  }, [logsByDay]);
+
   const requestedMeal = route?.params?.meal;
   const [meal, setMeal] = useState(() => requestedMeal || defaultMealForNow());
 
@@ -40,7 +53,39 @@ export default function LogScreen({ navigation, route }) {
   useEffect(() => {
     if (requestedMeal) setMeal(requestedMeal);
   }, [requestedMeal, route?.params?.requestedAt]);
+
+  // Home's "+" on an earlier day adds to that day. Opening this tab from the tab
+  // bar always means today, so an old choice can't send food to the wrong day.
+  const pastDay = pastDayParam(route?.params?.dateKey);
+  const pastDayText = pastDay ? dayLabel(pastDay) : '';
+  const switchToToday = useCallback(
+    () => navigation.navigate('Log', { meal: defaultMealForNow(), requestedAt: Date.now() }),
+    [navigation]
+  );
+  useEffect(() => {
+    if (!pastDay) return undefined;
+    return navigation.addListener('tabPress', (event) => {
+      event.preventDefault();
+      switchToToday();
+    });
+  }, [navigation, pastDay, switchToToday]);
   const [query, setQuery] = useState('');
+
+  // This screen stays open under the portion screen. Once something is saved
+  // there, start fresh instead of keeping the finished search.
+  const logsBeforePortion = useRef(null);
+  useFocusEffect(useCallback(() => {
+    logsBeforePortion.current = null;
+    setRecents(recentFoods(latestLogs.current));
+    setRepeated(null);
+  }, []));
+  useEffect(() => {
+    if (!logsBeforePortion.current || logsBeforePortion.current === logsByDay) return;
+    logsBeforePortion.current = null;
+    setQuery('');
+    setFocus(null);
+    setMeal(defaultMealForNow());
+  }, [logsByDay]);
   const {
     results,
     searching,
@@ -54,6 +99,9 @@ export default function LogScreen({ navigation, route }) {
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
   const [savedNotice, setSavedNotice] = useState('');
+  const [repeatingName, setRepeatingName] = useState('');
+  const repeating = useRef(false); // blocks a second tap before the next render
+  const [repeated, setRepeated] = useState(null); // { message, tone, undo? }
 
   // "เลือกตามสไตล์มื้อนี้": foods whose energy leans on protein / carbs / fat.
   const [focus, setFocus] = useState(null);
@@ -116,13 +164,51 @@ export default function LogScreen({ navigation, route }) {
     />
   );
 
-  const goToPortion = (food) => {
+  // Without `food` the portion screen loads it by id.
+  const openPortion = (foodId, food) => {
+    logsBeforePortion.current = logsByDay;
     navigation.navigate('Portion', {
-      food,
-      foodId: String(food.foodId || food.id),
+      ...(food && { food }),
+      foodId: String(foodId),
       meal,
+      ...(pastDay && { dateKey: pastDay }),
     });
   };
+  const goToPortion = (food) => openPortion(food.foodId || food.id, food);
+
+  const savedTo = `${MEAL_LABEL[meal]}${pastDay ? ` (${pastDayText})` : ''}`;
+
+  const repeatFood = async (entry) => {
+    if (repeating.current) return;
+    repeating.current = true;
+    setRepeatingName(entry.name);
+    setRepeated(null);
+    try {
+      const dateKey = pastDay || undefined;
+      const savedEntry = await addFoodLog(repeatEntry(entry, meal), dateKey);
+      setRepeated({
+        tone: 'success',
+        message: `บันทึก "${entry.name}" ใน${savedTo}แล้ว`,
+        undo: async () => {
+          setRepeated(null);
+          try {
+            await removeFoodLog(savedEntry.id, dateKey);
+          } catch (error) {
+            setRepeated({ tone: 'error', message: error?.message || 'เลิกทำไม่สำเร็จ ลบรายการได้ที่หน้าหลัก' });
+          }
+        },
+      });
+    } catch (error) {
+      setRepeated({ tone: 'error', message: error?.message || 'บันทึกไม่สำเร็จ กรุณาลองใหม่อีกครั้ง' });
+    } finally {
+      repeating.current = false;
+      setRepeatingName('');
+    }
+  };
+
+  // A different amount this time: the portion screen when the food is in the
+  // database, otherwise search for the name.
+  const adjustRecent = (entry) => (entry.foodId ? openPortion(entry.foodId) : setQuery(entry.name));
 
   const saveManual = async () => {
     const name = manualName.trim();
@@ -145,11 +231,11 @@ export default function LogScreen({ navigation, route }) {
         fat: 0,
         servings: 1,
         source: 'manual',
-      });
+      }, pastDay || undefined);
       setManualName('');
       setManualKcal('');
       setManualOpen(false);
-      setSavedNotice(`บันทึก "${name}" ใน${MEAL_LABEL[meal]}แล้ว`);
+      setSavedNotice(`บันทึก "${name}" ใน${savedTo}แล้ว`);
     } catch (error) {
       // Keep the form open (with the typed values) so the user can retry.
       setSaveError(error?.message || 'บันทึกไม่สำเร็จ กรุณาลองใหม่อีกครั้ง');
@@ -166,6 +252,17 @@ export default function LogScreen({ navigation, route }) {
         showsVerticalScrollIndicator={false}
       >
         <ScreenHeader title="บันทึกอาหาร" subtitle="เลือกมื้อ แล้วค้นหาอาหารที่ทาน" />
+
+        {pastDay ? (
+          <Banner
+            tone="warning"
+            icon="calendar-outline"
+            message={`กำลังบันทึกลง${pastDayText}`}
+            actionTitle="เปลี่ยนเป็นวันนี้"
+            onAction={switchToToday}
+            style={styles.pastDay}
+          />
+        ) : null}
 
         {/* Meal */}
         <View style={styles.mealWrap}>
@@ -206,7 +303,7 @@ export default function LogScreen({ navigation, route }) {
         {/* Results */}
         <View style={styles.resultsHeader}>
           <Text style={styles.resultsTitle}>
-            {!query.trim() && focusInfo ? focusInfo.listTitle : 'อาหารที่พบ'}
+            {query.trim() ? 'อาหารที่พบ' : focusInfo ? focusInfo.listTitle : recents.length ? 'ทานล่าสุด' : 'เมนูยอดนิยม'}
           </Text>
           {!!query.trim() && !searching && !searchError && (
             <Text style={styles.resultsCount}>{results.length} รายการ</Text>
@@ -246,22 +343,46 @@ export default function LogScreen({ navigation, route }) {
           )
         ) : !query.trim() ? (
           <View>
-            <Text style={styles.quickPickTitle}>{recentNames.length ? 'ทานล่าสุด' : 'เมนูยอดนิยม'}</Text>
-            <View style={styles.chipRow}>
-              {(recentNames.length ? recentNames : POPULAR_FOODS).map((name) => (
-                <PressableScale
-                  key={name}
-                  onPress={() => setQuery(name)}
-                  accessibilityRole="button"
-                  accessibilityLabel={`ค้นหา ${name}`}
-                  style={({ pressed }) => [styles.chip, pressed && styles.chipPressed]}
-                >
-                  <Text style={styles.chipText} numberOfLines={1}>{name}</Text>
-                </PressableScale>
-              ))}
-            </View>
+            {repeated ? (
+              <Banner
+                tone={repeated.tone}
+                message={repeated.message}
+                actionTitle="เลิกทำ"
+                onAction={repeated.undo}
+                onDismiss={() => setRepeated(null)}
+                style={styles.repeatNotice}
+              />
+            ) : null}
+            {recents.length ? (
+              recents.map((entry) => (
+                <RecentFoodRow
+                  key={entry.name}
+                  entry={entry}
+                  busy={repeatingName === entry.name}
+                  disabled={!!repeatingName}
+                  onRepeat={() => repeatFood(entry)}
+                  onAdjust={() => adjustRecent(entry)}
+                />
+              ))
+            ) : (
+              <View style={styles.chipRow}>
+                {POPULAR_FOODS.map((name) => (
+                  <PressableScale
+                    key={name}
+                    onPress={() => setQuery(name)}
+                    accessibilityRole="button"
+                    accessibilityLabel={`ค้นหา ${name}`}
+                    style={({ pressed }) => [styles.chip, pressed && styles.chipPressed]}
+                  >
+                    <Text style={styles.chipText} numberOfLines={1}>{name}</Text>
+                  </PressableScale>
+                ))}
+              </View>
+            )}
             <Text style={styles.quickPickHint}>
-              แตะเพื่อค้นหา หรือพิมพ์ชื่ออาหารได้ทั้งไทยและอังกฤษ
+              {recents.length
+                ? `"ซ้ำ" บันทึกปริมาณเดิมลง${savedTo}ทันที หรือแตะชื่อเพื่อเปลี่ยนปริมาณ`
+                : 'แตะเพื่อค้นหา หรือพิมพ์ชื่ออาหารได้ทั้งไทยและอังกฤษ'}
             </Text>
           </View>
         ) : searching ? (

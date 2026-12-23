@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Animated, Modal, PanResponder, Pressable, View, useWindowDimensions } from 'react-native';
+import { Animated, KeyboardAvoidingView, Modal, PanResponder, Pressable, View, useWindowDimensions } from 'react-native';
 import { animateTo, springs } from '../theme/motion';
 import styles from '../style/components/BottomSheetStyles';
 
@@ -51,14 +51,15 @@ export default function BottomSheet({ visible, onClose, children }) {
       >
         <Pressable style={styles.backdropPress} onPress={onClose} accessibilityLabel="ปิด" accessibilityRole="button" />
       </Animated.View>
-      <View style={styles.sheetWrap} pointerEvents="box-none">
+      {/* Keeps fields in the sheet above the phone keyboard. */}
+      <KeyboardAvoidingView behavior="padding" style={styles.sheetWrap} pointerEvents="box-none">
         <Animated.View style={[styles.sheet, { transform: [{ translateY: offset }] }]} accessibilityViewIsModal>
           <View style={styles.grabber} {...pan.panHandlers}>
             <View style={styles.handle} />
           </View>
           {children}
         </Animated.View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }
