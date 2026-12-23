@@ -193,6 +193,17 @@ describe('PATCH /api/logs/:userId/:logId', () => {
     assert.equal(mirror.protein, 4);
   });
 
+  test('changing the amount also updates the minerals and vitamins of a scanned meal', async () => {
+    const created = await createLog(alice, { dateKey: '2026-10-20', entry: { name: 'ต้มจืด', kcal: 100, calcium: 40, iron: 1, vitaminC: 8 } });
+    const res = await request('PATCH', `/api/logs/${alice.id}/${created.body.log._id}`, {
+      token: alice.token,
+      body: { servings: 2, kcal: 200, calcium: 80, iron: 2, vitaminC: 16 },
+    });
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    const { kcal, calcium, iron, vitaminC } = res.body.log.entry;
+    assert.deepEqual({ kcal, calcium, iron, vitaminC }, { kcal: 200, calcium: 80, iron: 2, vitaminC: 16 });
+  });
+
   test('cannot move a log to another user or touch non-whitelisted fields', async () => {
     const res = await request('PATCH', `/api/logs/${alice.id}/${logId}`, {
       token: alice.token,

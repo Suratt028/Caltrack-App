@@ -479,7 +479,7 @@ const LOG_NUMBER_CAPS = {
   servings: 100,
   grams: 10000,
 };
-const LOG_PATCH_NUMBER_FIELDS = ['servings', 'grams', 'kcal', 'protein', 'carbs', 'fat', 'fiber', 'sugar', 'sodium'];
+const LOG_PATCH_NUMBER_FIELDS = Object.keys(LOG_NUMBER_CAPS);
 const LOG_PATCH_STRING_FIELDS = { name: 200, meal: 30, time: 40, unit: 30 };
 const LOG_MAX_ITEMS = 20;
 const LOG_MAX_ENTRY_BYTES = 32 * 1024;

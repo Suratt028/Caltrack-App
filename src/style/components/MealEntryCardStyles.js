@@ -11,6 +11,18 @@ export default StyleSheet.create({
     marginBottom: spacing.sm,
     ...shadows.soft,
   },
+  entry: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  entryPressed: {
+    opacity: 0.7,
+  },
+  editIcon: {
+    marginLeft: spacing.sm,
+  },
   iconTile: {
     width: size.touch,
     height: size.touch,
@@ -58,7 +70,7 @@ export default StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: colors.surfaceMuted,
-    marginLeft: spacing.xs,
+    marginLeft: spacing.sm,
   },
   removeBtnPressed: {
     opacity: 0.7,

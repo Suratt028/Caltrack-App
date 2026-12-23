@@ -97,11 +97,13 @@ function updateLogsCache(queryClient, user, update) {
   queryClient.setQueryData(userDataKeys.logs(user?.id), (current) => update(current || {}));
 }
 
+// Returns the saved entry, so the caller can offer to undo it. An entry added to an
+// earlier day gets no time: the clock now says nothing about when it was eaten.
 export async function addFoodLog(queryClient, user, entry, dateKey = todayKey()) {
   const nextEntry = {
     ...entry,
     id: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-    time: new Date().toISOString(),
+    ...(dateKey === todayKey() && { time: new Date().toISOString() }),
   };
   let savedEntry = nextEntry;
   if (isRemoteUser(user)) {
@@ -113,6 +115,7 @@ export async function addFoodLog(queryClient, user, entry, dateKey = todayKey())
     ...current,
     [dateKey]: [...(current[dateKey] || []), savedEntry],
   }));
+  return savedEntry;
 }
 
 export async function removeFoodLog(queryClient, user, entryId, dateKey = todayKey()) {
@@ -125,7 +128,7 @@ export async function removeFoodLog(queryClient, user, entryId, dateKey = todayK
   }));
 }
 
-// patch: any of name, meal, time, servings, unit, grams, kcal, protein, carbs, fat, fiber, sugar, sodium.
+// patch: see updateLog in services/atlasService.js for the fields it may hold.
 export async function updateFoodLog(queryClient, user, entryId, dateKey = todayKey(), patch = {}) {
   let serverEntry = null;
   if (isRemoteUser(user) && isServerLogId(entryId)) {
