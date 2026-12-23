@@ -10,6 +10,7 @@ import { formatServingUnit, inferServingUnit } from '../utils/foodPortions';
 import { getFoodDisplayName } from '../utils/foodDisplayName';
 import PrimaryButton from './PrimaryButton';
 import Banner from './Banner';
+import FoodResultList from './FoodResultList';
 import styles from '../style/components/FoodScanReviewStyles';
 
 const MAX_GRAMS = 5000;
@@ -475,30 +476,33 @@ export default function FoodScanReview({ analysis, onConfirm, onReset }) {
                         )}
                       </Pressable>
                     </View>
-                    {(searchResults[item.id] || []).map((food) => (
-                      <Pressable
-                        key={food.foodId}
-                        onPress={() => chooseFood(item, food)}
-                        accessibilityRole="button"
-                        accessibilityLabel={`เลือก ${food.name}`}
-                        style={({ pressed }) => [styles.searchResult, pressed && styles.pressed]}
-                      >
-                        <Text style={styles.searchResultName}>{food.name}</Text>
-                        <Text style={styles.searchResultMeta}>
-                          {food.estimated?.includes('kcal') || food.servingUnit ? '≈' : ''}
-                          {food.per100g.kcal == null
-                            ? '—'
-                            : Math.round(
-                                Number(food.per100g.kcal) *
-                                  (food.servingUnit?.grams || 100) /
-                                  100
-                              )}{' '}
-                          kcal {food.servingUnit
-                            ? `/ ${formatServingUnit(food.servingUnit)}`
-                            : '/ 100 กรัม'}
-                        </Text>
-                      </Pressable>
-                    ))}
+                    <FoodResultList
+                      foods={searchResults[item.id] || []}
+                      renderFood={(food) => (
+                        <Pressable
+                          key={food.foodId}
+                          onPress={() => chooseFood(item, food)}
+                          accessibilityRole="button"
+                          accessibilityLabel={`เลือก ${food.name}`}
+                          style={({ pressed }) => [styles.searchResult, pressed && styles.pressed]}
+                        >
+                          <Text style={styles.searchResultName}>{food.name}</Text>
+                          <Text style={styles.searchResultMeta}>
+                            {food.estimated?.includes('kcal') || food.servingUnit ? '≈' : ''}
+                            {food.per100g.kcal == null
+                              ? '—'
+                              : Math.round(
+                                  Number(food.per100g.kcal) *
+                                    (food.servingUnit?.grams || 100) /
+                                    100
+                                )}{' '}
+                            kcal {food.servingUnit
+                              ? `/ ${formatServingUnit(food.servingUnit)}`
+                              : '/ 100 กรัม'}
+                          </Text>
+                        </Pressable>
+                      )}
+                    />
                     {!!searchErrors[item.id] && (
                       <Text style={styles.searchError}>{searchErrors[item.id]}</Text>
                     )}

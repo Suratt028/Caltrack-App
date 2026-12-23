@@ -83,6 +83,9 @@ export default StyleSheet.create({
     fontWeight: '700',
     color: colors.ink,
   },
+  similarHeading: {
+    paddingHorizontal: spacing.xs,
+  },
   resultsCount: {
     fontSize: fontSize.xs,
     fontWeight: '600',
