@@ -23,13 +23,14 @@ const ROOT = path.join(__dirname, '..');
 const outFile = (provider) => path.join(ROOT, '.cache', `measure-scan-${provider}.json`);
 // Free-plan pace: seconds to wait after a photo that used this many tokens.
 const PAUSE_SECONDS = {
-  groq: (tokens) => (tokens / 8000) * 60, // 8,000 tokens a minute
+  groq: () => 60, // 1,000 output tokens a minute: about one photo
   cloudflare: () => 1,
   openrouter: () => 4, // 20 requests a minute
 };
 const TEST_TIMEOUT_MS = 60_000;
 const MAX_WAIT_SECONDS = 180; // a longer wait means the daily limit is used up
-const MAX_TRIES = 4;
+const MAX_TRIES = 4; // connection trouble
+const MAX_WAITS = 8; // per photo, for the per-minute limits
 
 /** `count` test photos spread evenly over the dishes that have an exact match in the food file. */
 function pickPhotos(manifest, labels, count) {
@@ -59,43 +60,62 @@ function judge(item, label, foods) {
   return { right: sameFood || names.some((name) => bare(name) === bare(label.nameTh)), food: first?.nameTh || null };
 }
 
+/** The first name is the labelled dish plus details ("ผัดไทย, กุ้ง" for ผัดไทย): right dish, other variant. */
+const isVariant = (row, labels) => bare(row.names[0]).startsWith(bare(labels[row.label].nameTh));
+
 const percent = (n, of) => (of ? `${n}/${of} (${Math.round((n / of) * 100)}%)` : '-');
 
 function report(rows, labels, model) {
+  const times = rows.map((row) => row.ms).filter(Number.isFinite).sort((a, b) => a - b);
+  const seconds = (ms) => (ms / 1000).toFixed(1);
   const both = rows.filter((row) => row.ours);
-  const wrong = rows.filter((row) => !row.right);
+  const wrong = rows.filter((row) => !row.right && !isVariant(row, labels));
+  const answers = (row) => row.names.map((name) => String(name).slice(0, 80)).join(' + ');
   return [
     `# ${model} กับรูปอาหารไทย ${rows.length} รูป`,
     '',
-    `ชื่อถูกตั้งแต่รายการแรก: ${percent(rows.filter((row) => row.right).length, rows.length)}`,
+    `แอปจะเลือกอาหารถูกให้เลย: ${percent(rows.filter((row) => row.right).length, rows.length)}`,
+    `เมนูถูก รวมที่ระบุคนละแบบ เช่น "ผัดไทย, กุ้ง": ${percent(rows.length - wrong.length, rows.length)}`,
     ...(both.length ? [`โมเดลของเรา บนรูปเดียวกัน: ${percent(both.filter((row) => row.ours.right).length, both.length)}`] : []),
     `ใช้เฉลี่ย ${Math.round(rows.reduce((sum, row) => sum + (row.tokens || 0), 0) / (rows.length || 1))} token ต่อรูป`,
+    ...(times.length ? [`เวลาตอบ: ค่ากลาง ${seconds(times[Math.floor(times.length / 2)])} วินาที ช้าสุด ${seconds(times.at(-1))} วินาที`] : []),
     ...(wrong.length ? [
       '', '## รูปที่นับว่าผิด (ควรตรวจด้วยตา บางรูปอาจแค่เรียกคนละชื่อ)', '',
       '| รูป | คำตอบที่ถูก | โมเดลตอบ |', '| --- | --- | --- |',
-      ...wrong.map((row) => `| ${row.file} | ${labels[row.label].nameTh} | ${row.error || row.names.join(' + ') || 'ไม่พบอาหาร'} |`),
+      ...wrong.map((row) => `| ${row.file} | ${labels[row.label].nameTh} | ${row.error || answers(row) || 'ไม่พบอาหาร'} |`),
     ] : []),
   ].join('\n');
 }
 
 async function ask(provider, base64) {
-  for (let attempt = 1; ; attempt += 1) {
+  let failures = 0;
+  let waits = 0;
+  for (;;) {
     try {
+      const startedAt = Date.now();
       const answer = await requestScan(provider, {
         env: process.env, prompt: DEFAULT_SCAN_PROMPT, base64, mimeType: 'image/jpeg', timeoutMs: TEST_TIMEOUT_MS,
       });
+      const ms = Date.now() - startedAt;
       const parsed = parseScanJson(answer.candidates[0].content.parts[0].text);
-      return { items: Array.isArray(parsed.items) ? parsed.items : [], tokens: answer.usageMetadata.totalTokenCount || 0 };
+      return { items: Array.isArray(parsed.items) ? parsed.items : [], tokens: answer.usageMetadata.totalTokenCount || 0, ms };
     } catch (error) {
+      // An answer the app couldn't use is a wrong answer. It isn't asked again: users
+      // get the first one, so a second chance would flatter the model.
+      const unusable = error instanceof SyntaxError || /empty answer|cut off/.test(error.message)
+        || (error.status === 400 && /json/i.test(error.message));
+      if (unusable) return { items: [], tokens: 0, error: `คำตอบใช้ไม่ได้ (${error.message.slice(0, 60)})` };
       if ([401, 403].includes(error.status)) throw new Error(`${provider} ไม่รับ key นี้ ตรวจ ${PROVIDERS[provider].env.join(' และ ')} ใน .env`);
-      const usedUp = error.status === 429 && (error.retryAfterSeconds > MAX_WAIT_SECONDS || /daily|per day/i.test(error.message));
-      if (usedUp) throw new Error('โควตาวันนี้หมดแล้ว รันคำสั่งเดิมอีกครั้งพรุ่งนี้เพื่อทำต่อ');
-      if (attempt >= MAX_TRIES) {
-        // Answers that can't be used count as wrong; connection trouble and limits must not.
-        if (error instanceof SyntaxError || /empty answer|cut off/.test(error.message) || (error.status === 400 && /json/i.test(error.message))) return { items: [], tokens: 0, error: 'คำตอบใช้ไม่ได้' };
-        throw error;
+      if (error.status === 429) {
+        const usedUp = error.retryAfterSeconds > MAX_WAIT_SECONDS || /daily|per day/i.test(error.message);
+        waits += 1;
+        if (usedUp || waits > MAX_WAITS) throw new Error(`ติดขีดจำกัดของ ${provider} รันคำสั่งเดิมอีกครั้งภายหลังเพื่อทำต่อ (${error.message.slice(0, 160)})`);
+        await sleep((error.retryAfterSeconds || 30) * 1000 + 1000);
+        continue;
       }
-      await sleep((error.retryAfterSeconds || 10 * attempt) * 1000);
+      failures += 1;
+      if (failures >= MAX_TRIES) throw error;
+      await sleep(10_000 * failures);
     }
   }
 }
@@ -123,15 +143,15 @@ async function main(argv = process.argv.slice(2)) {
     if (done[photo.file]) continue;
     // The original photo: the prepared copies are shrunk for our own model.
     const base64 = fs.readFileSync(path.join(folder, 'raw', photo.source)).toString('base64');
-    const { items, tokens, error } = await ask(provider, base64);
+    const { items, tokens, ms, error } = await ask(provider, base64);
     const verdict = judge(items[0], labels[photo.label], foods);
     const ours = await askOurs(base64, 'image/jpeg');
     done[photo.file] = {
-      file: photo.file, label: photo.label, ...verdict, names: items.map((item) => item.name_th), tokens, error,
+      file: photo.file, label: photo.label, ...verdict, names: items.map((item) => item.name_th), tokens, ms, error,
       ours: ours?.status === 'ok' ? { label: ours.predictions[0].label, right: ours.predictions[0].label === photo.label } : undefined,
     };
     writeJson(out, { model, rows: done });
-    console.log(`${index + 1}/${photos.length} ${verdict.right ? '✓' : '✗'} ${labels[photo.label].nameTh} → ${items[0]?.name_th || error || '-'}`);
+    console.log(`${index + 1}/${photos.length} ${verdict.right ? '✓' : '✗'} ${labels[photo.label].nameTh} → ${(items[0]?.name_th || error || '-').slice(0, 80)}`);
     await sleep(Math.max(1, PAUSE_SECONDS[provider](tokens)) * 1000);
   }
   console.log(`\n${report(photos.map((photo) => done[photo.file]), labels, model)}`);

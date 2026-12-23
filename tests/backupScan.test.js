@@ -191,6 +191,10 @@ describe('measure-backup-scan helpers', () => {
     ], labels, 'test-model');
     assert.match(text, /test-model/);
     assert.match(text, /1\/2 \(50%\)/);
+    const variant = report([{ file: 'c', label: 'PadThai', right: false, names: ['ผัดไทย, กุ้ง'] }], labels, 'm');
+    assert.match(variant, /เลือกอาหารถูกให้เลย: 0\/1/);
+    assert.match(variant, /ระบุคนละแบบ.*: 1\/1/);
+    assert.match(report([{ file: 'd', label: 'TomYum', right: false, names: [], error: 'x' }], labels, 'm'), /0\/1/);
     assert.match(text, /2\/2 \(100%\)/);
     assert.match(text, /\| b \| ต้มยำกุ้ง \| แกงส้ม \|/);
   });

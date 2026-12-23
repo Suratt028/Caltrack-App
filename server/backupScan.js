@@ -5,7 +5,9 @@
 
 const { SCAN_RESPONSE_SCHEMA } = require('./scanPrompt');
 
-const TIMEOUT_MS = 15_000;
+// Cloudflare took 13 s for half of 30 test photos and up to 45 s. The scan's own
+// deadline still applies, so a slow Gemini failure leaves less.
+const TIMEOUT_MS = 45_000;
 const MAX_OUTPUT_TOKENS = 2500;
 
 /** Gemini's schema ("OBJECT", "STRING") as standard JSON Schema. */
@@ -30,6 +32,13 @@ const PROVIDERS = {
     url: () => 'https://api.groq.com/openai/v1/chat/completions',
     body: {
       reasoning_effort: 'none',
+      // Groq's advice for this model without thinking. At a low temperature it repeated
+      // one ingredient until the answer was cut off.
+      temperature: 0.7,
+      top_p: 0.8,
+      presence_penalty: 1.5,
+      // The free plan refuses requests that may write more than 1,000 tokens a minute.
+      max_completion_tokens: 950,
       response_format: { type: 'json_schema', json_schema: { name: 'food_scan', schema: JSON_SCHEMA } },
     },
   },
