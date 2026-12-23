@@ -7,6 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
 import { colors, spacing } from '../theme/colors';
 import PrimaryButton from '../components/PrimaryButton';
+import FoodResultList from '../components/FoodResultList';
 import Card from '../components/Card';
 import FoodScanReview from '../components/FoodScanReview';
 import MealChips, { defaultMealForNow } from '../components/MealChips';
@@ -265,36 +266,39 @@ export default function ScanScreen({ navigation }) {
               )}
               {foodResults.length > 0 && (
                 <View style={styles.searchResults}>
-                  {foodResults.map((food) => (
-                    <Pressable
-                      key={food.id}
-                      onPress={() => selectFoodFromDatabase(food)}
-                      accessibilityRole="button"
-                      accessibilityLabel={`เลือก ${food.name}`}
-                      style={({ pressed }) => [styles.searchResultItem, pressed && { opacity: 0.7 }]}
-                    >
-                      <View style={styles.searchResultIcon}>
-                        <Ionicons name="restaurant-outline" size={17} color={colors.primary} />
-                      </View>
-                      <View style={{ flex: 1 }}>
-                        <Text style={styles.searchResultName} numberOfLines={1}>{food.name}</Text>
-                        <Text style={styles.searchResultMeta}>
-                          {food.estimated?.includes('kcal') || food.servingUnit ? '≈' : ''}
-                          {food.per100g?.kcal == null
-                            ? '—'
-                            : Math.round(
-                                Number(food.per100g.kcal) *
-                                  (food.servingUnit?.grams || 100) /
-                                  100
-                              )}{' '}
-                          kcal {food.servingUnit
-                            ? `/ ${formatServingUnit(food.servingUnit)}`
-                            : '/ 100 กรัม'}
-                        </Text>
-                      </View>
-                      <Ionicons name="chevron-forward" size={18} color={colors.inkFaint} />
-                    </Pressable>
-                  ))}
+                  <FoodResultList
+                    foods={foodResults}
+                    renderFood={(food) => (
+                      <Pressable
+                        key={food.id}
+                        onPress={() => selectFoodFromDatabase(food)}
+                        accessibilityRole="button"
+                        accessibilityLabel={`เลือก ${food.name}`}
+                        style={({ pressed }) => [styles.searchResultItem, pressed && { opacity: 0.7 }]}
+                      >
+                        <View style={styles.searchResultIcon}>
+                          <Ionicons name="restaurant-outline" size={17} color={colors.primary} />
+                        </View>
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.searchResultName} numberOfLines={1}>{food.name}</Text>
+                          <Text style={styles.searchResultMeta}>
+                            {food.estimated?.includes('kcal') || food.servingUnit ? '≈' : ''}
+                            {food.per100g?.kcal == null
+                              ? '—'
+                              : Math.round(
+                                  Number(food.per100g.kcal) *
+                                    (food.servingUnit?.grams || 100) /
+                                    100
+                                )}{' '}
+                            kcal {food.servingUnit
+                              ? `/ ${formatServingUnit(food.servingUnit)}`
+                              : '/ 100 กรัม'}
+                          </Text>
+                        </View>
+                        <Ionicons name="chevron-forward" size={18} color={colors.inkFaint} />
+                      </Pressable>
+                    )}
+                  />
                 </View>
               )}
             </View>

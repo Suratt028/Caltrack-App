@@ -11,6 +11,7 @@ import { fetchFocusFoods, macroEnergyShares } from '../services/foodService';
 import FoodFocusPicker, { focusByKey } from '../components/FoodFocusPicker';
 import { useFoodLogs } from '../data/useUserData';
 import FoodSearchRow from '../components/FoodSearchRow';
+import FoodResultList from '../components/FoodResultList';
 import RecentFoodRow from '../components/RecentFoodRow';
 import Card from '../components/Card';
 import PrimaryButton from '../components/PrimaryButton';
@@ -307,7 +308,7 @@ export default function LogScreen({ navigation, route }) {
             {query.trim() ? 'อาหารที่พบ' : focusInfo ? focusInfo.listTitle : recents.length ? 'ทานล่าสุด' : 'เมนูยอดนิยม'}
           </Text>
           {!!query.trim() && !searching && !searchError && (
-            <Text style={styles.resultsCount}>{results.length} รายการ</Text>
+            <Text style={styles.resultsCount}>{results.filter((food) => !food.similar).length} รายการ</Text>
           )}
           {!query.trim() && focusInfo && !focusLoading && !focusError && (
             <Text style={styles.resultsCount}>{focusFoods.length} รายการ</Text>
@@ -409,7 +410,7 @@ export default function LogScreen({ navigation, route }) {
             />
           </Card>
         ) : (
-          <View>{results.map(renderFoodRow)}</View>
+          <View><FoodResultList foods={results} renderFood={renderFoodRow} headingStyle={styles.similarHeading} /></View>
         )}
 
         {/* Add manually */}
