@@ -890,12 +890,32 @@ function createUserToken(user) {
   });
 }
 
+// A signed token outlives its account, so every request also checks that the account
+// still exists (and is still an admin, for admin tokens). One indexed read per request,
+// not cached on purpose: a cache would keep a deleted account working for a while on
+// other server instances.
+async function requireLiveAccount(claims, req, res, next) {
+  // 503, not 401: the app signs the user out on a 401.
+  if (!isMongoReady) return res.status(503).json({ error: 'database is unavailable; please try again later' });
+  try {
+    const account = await User.exists(
+      claims.role === 'admin' ? { email: claims.email, role: 'admin' } : { _id: claims.sub }
+    );
+    if (!account) {
+      return res.status(401).json({ error: 'account was removed or lost its rights', code: 'AUTH_REQUIRED' });
+    }
+  } catch (error) {
+    return sendServerError(req, res, error);
+  }
+  return next();
+}
+
 function requireAdmin(req, res, next) {
   const claims = readBearerToken(req);
   if (!claims) return res.status(401).json({ error: 'admin authentication required' });
   if (claims.role !== 'admin' || !claims.email) return res.status(401).json({ error: 'invalid admin token' });
   req.admin = claims;
-  return next();
+  return requireLiveAccount(claims, req, res, next);
 }
 
 // Any signed-in user (or admin). Sets req.user = { id, email } for users.
@@ -903,11 +923,11 @@ function requireUser(req, res, next) {
   const claims = readBearerToken(req);
   if (claims?.role === 'user' && claims.sub) {
     req.user = { id: claims.sub, email: String(claims.email || '').toLowerCase() };
-    return next();
+    return requireLiveAccount(claims, req, res, next);
   }
   if (claims?.role === 'admin' && claims.email) {
     req.admin = claims;
-    return next();
+    return requireLiveAccount(claims, req, res, next);
   }
   return res.status(401).json({ error: 'authentication required', code: 'AUTH_REQUIRED' });
 }
@@ -1287,9 +1307,8 @@ app.post('/api/auth/login', loginIpLimit, loginAccountLimit, async (req, res) =>
     const configuredAdmin = email === adminEmail && safeEqualText(password, adminPassword);
 
     if (configuredAdmin) {
-      const user = isMongoReady && mongoose.connection.readyState === 1
-        ? await User.findOne({ email })
-        : null;
+      // Recreates the account if another admin removed it; its tokens need one to work.
+      const user = await ensureAdminAccount();
       const adminUser = {
         id: user?._id?.toString() || 'admin-configured',
         email: adminEmail,
@@ -1339,6 +1358,8 @@ app.post('/api/admin/login', adminLoginLimit, async (req, res) => {
       return res.status(401).json({ error: 'invalid admin credentials' });
     }
     if (databaseAdminOk) await upgradePasswordHashIfNeeded(databaseAdmin, password);
+    // Recreates the account if another admin removed it; its tokens need one to work.
+    if (configuredAdmin) await ensureAdminAccount();
 
     return res.json({
       token: createAdminToken(email),
