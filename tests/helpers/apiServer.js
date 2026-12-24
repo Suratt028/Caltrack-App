@@ -3,7 +3,7 @@
 // database and its own in-memory rate-limit counters.
 const crypto = require('crypto');
 const { once } = require('events');
-const { MongoMemoryServer } = require('mongodb-memory-server');
+const { MongoMemoryReplSet } = require('mongodb-memory-server');
 
 const TEST_ENV = {
   AUTH_SECRET: 'test-auth-secret-0123456789abcdef0123456789abcdef',
@@ -21,8 +21,15 @@ const TEST_ENV = {
   SCAN_TEAM: '',
 };
 
+// On a busy machine the replica set sometimes elects no primary within the
+// library's 30 s limit; a second try starts a fresh one.
+async function startReplicaSet() {
+  const start = () => MongoMemoryReplSet.create({ replSet: { count: 1 } });
+  return start().catch(start);
+}
+
 async function startApiServer({ env = {} } = {}) {
-  const mongod = await MongoMemoryServer.create();
+  const mongod = await startReplicaSet();
   // Set before server.js loads: dotenv never overrides existing variables, so
   // values from a local .env (including the real MONGODB_URI) are ignored.
   Object.assign(process.env, TEST_ENV, env, { MONGODB_URI: mongod.getUri() });

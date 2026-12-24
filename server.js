@@ -508,6 +508,11 @@ function localDateKey(date = new Date()) {
   }).format(date);
 }
 
+// "Today" on the phone can be a day off Bangkok's when the user is abroad or its clock is a little off.
+function isAroundToday(dateKey) {
+  return [-1, 0, 1].some((days) => dateKey === localDateKey(new Date(Date.now() + days * 24 * 60 * 60 * 1000)));
+}
+
 // Missing/blank → undefined; otherwise a finite number in [0, cap] or a LogValidationError.
 function parseLogNumber(field, value) {
   if (value === undefined || value === null || value === '') return undefined;
@@ -1565,6 +1570,13 @@ app.patch('/api/admin/users/:userId', requireAdmin, async (req, res) => {
   }
 });
 
+async function clearDiary(userId, session) {
+  // Operations in one MongoDB session must run sequentially.
+  for (const model of [Profile, Log, WeightLog, UserFood]) {
+    await model.deleteMany({ userId }, { session });
+  }
+}
+
 app.delete('/api/admin/users/:userId', requireAdmin, async (req, res) => {
   try {
     const target = await User.findById(req.params.userId).lean();
@@ -1576,14 +1588,12 @@ app.delete('/api/admin/users/:userId', requireAdmin, async (req, res) => {
 
     const userId = target._id.toString();
     // Remove the user's personal data with the account. Scan audit logs are kept.
-    await Promise.all([
-      Profile.deleteMany({ userId }),
-      Log.deleteMany({ userId }),
-      WeightLog.deleteMany({ userId }),
-      UserFood.deleteMany({ userId }),
-      ScanImage.deleteMany({ userId }),
-    ]);
-    await User.deleteOne({ _id: target._id });
+    await mongoose.connection.transaction(async (session) => {
+      await clearDiary(userId, session);
+      await ScanImage.deleteMany({ userId }, { session });
+      const removed = await User.deleteOne({ _id: target._id, role: target.role }, { session });
+      if (!removed.deletedCount) throw new Error('Account changed during deletion');
+    });
     const { password: _password, ...user } = target;
     return res.json({ success: true, user });
   } catch (error) {
@@ -1713,16 +1723,40 @@ app.get('/api/weights/:userId', requireSelf, async (req, res) => {
 
 app.put('/api/weights/:userId/:dateKey', requireSelf, async (req, res) => {
   try {
-    const weightKg = Number(req.body.weightKg);
+    const { userId, dateKey } = req.params;
+    if (!isValidDateKey(dateKey)) return res.status(400).json({ error: 'Invalid dateKey' });
+    const weightKg = Number(req.body?.weightKg);
     if (!Number.isFinite(weightKg) || weightKg < 20 || weightKg > 400) {
       return res.status(400).json({ error: 'weightKg must be between 20 and 400' });
     }
-    const weight = await WeightLog.findOneAndUpdate(
-      { userId: req.params.userId, dateKey: req.params.dateKey },
-      { $set: { weightKg, updatedAt: new Date() } },
-      { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true },
+    const patch = req.body.profilePatch;
+    const numeric = ['weightKg', 'kcalGoal', 'proteinGoal', 'carbsGoal', 'fatGoal', 'exerciseDaysPerWeek', 'exerciseMinutes'];
+    const strings = ['name', 'activityLevel', 'workActivityLevel', 'exerciseIntensity', 'goal'];
+    if (patch !== undefined && (
+      !isAroundToday(dateKey) || !patch || typeof patch !== 'object' || Array.isArray(patch)
+      || Object.entries(patch).some(([key, value]) => strings.includes(key)
+        ? typeof value !== 'string'
+        : !numeric.includes(key) || !Number.isFinite(value) || value < 0)
+      || (patch.weightKg !== undefined && patch.weightKg !== weightKg)
+    )) return res.status(400).json({ error: 'Invalid profilePatch for today' });
+
+    const updatedAt = new Date();
+    const saveWeight = (session) => WeightLog.findOneAndUpdate(
+      { userId, dateKey },
+      { $set: { weightKg, updatedAt } },
+      { upsert: true, returnDocument: 'after', session },
     );
-    return res.json({ weight });
+    if (patch === undefined) return res.json({ weight: await saveWeight() });
+    const result = await mongoose.connection.transaction(async (session) => {
+      const weight = await saveWeight(session);
+      const profile = await Profile.findOneAndUpdate(
+        { userId }, { $set: { ...patch, weightKg, updatedAt } },
+        { returnDocument: 'after', session, runValidators: true, upsert: true },
+      );
+      if (!profile) throw new Error('Profile missing during weigh-in');
+      return { weight, profile };
+    });
+    return res.json(result);
   } catch (error) {
     return sendServerError(req, res, error);
   }
@@ -1731,12 +1765,7 @@ app.put('/api/weights/:userId/:dateKey', requireSelf, async (req, res) => {
 app.delete('/api/users/:userId/data', requireSelf, async (req, res) => {
   try {
     const { userId } = req.params;
-    await Promise.all([
-      Profile.deleteOne({ userId }),
-      Log.deleteMany({ userId }),
-      UserFood.deleteMany({ userId }),
-      WeightLog.deleteMany({ userId }),
-    ]);
+    await mongoose.connection.transaction((session) => clearDiary(userId, session));
     return res.json({ message: 'user data cleared' });
   } catch (error) {
     return sendServerError(req, res, error);
@@ -1801,39 +1830,26 @@ app.post('/api/logs/:userId', requireSelf, async (req, res) => {
     const replayExisting = async () => {
       const existing = await Log.findOne({ userId, clientId });
       if (!existing) return false;
-      const userFood = await UserFood.findOne({ logId: existing._id }).lean();
+      // Logs from before user.foods existed have no mirror; the log itself is still valid.
+      const userFood = await UserFood.findOne({ userId, logId: existing._id }).lean();
       res.json({ log: normalizeFoodLog(existing), userFood, duplicate: true });
       return true;
     };
     if (clientId && (await replayExisting())) return undefined;
 
-    let createdLog;
     try {
-      createdLog = await Log.create({ userId, dateKey, entry, ...(clientId && { clientId }) });
-    } catch (createError) {
-      // Two copies of the same request raced past the check above; the unique index let one win.
-      if (createError?.code === 11000 && clientId && (await replayExisting())) return undefined;
-      throw createError;
-    }
-    const log = normalizeFoodLog(createdLog);
-    let userFood;
-    try {
-      userFood = await UserFood.create({
-        userId,
-        logId: log._id,
-        dateKey,
-        source: 'log',
-        ...userFoodFieldsFromEntry(entry),
+      const result = await mongoose.connection.transaction(async (session) => {
+        const log = await new Log({ userId, dateKey, entry, ...(clientId && { clientId }) }).save({ session });
+        const userFood = await new UserFood({
+          userId, logId: log._id, dateKey, source: 'log', ...userFoodFieldsFromEntry(entry),
+        }).save({ session });
+        return { log: normalizeFoodLog(log), userFood };
       });
-    } catch (mirrorError) {
-      // Undo the log so the two collections never disagree; the app sees an error and can retry.
-      await Log.deleteOne({ _id: createdLog._id }).catch((undoError) => {
-        console.error('Could not undo log after user.foods write failed:', undoError.message);
-      });
-      throw mirrorError;
+      return res.json(result);
+    } catch (error) {
+      if (error?.code === 11000 && clientId && (await replayExisting())) return undefined;
+      throw error;
     }
-
-    res.json({ log, userFood });
   } catch (error) {
     sendServerError(req, res, error);
   }
@@ -1851,22 +1867,30 @@ app.patch('/api/logs/:userId/:logId', requireSelf, async (req, res) => {
       throw validationError;
     }
 
-    const existing = await Log.findOne({ userId, _id: logId }).lean();
-    if (!existing) return res.status(404).json({ error: 'log not found' });
+    const log = await mongoose.connection.transaction(async (session) => {
+      const existing = await Log.findOne({ userId, _id: logId }).session(session).lean();
+      if (!existing) return null;
 
-    const current = existing.entry && typeof existing.entry === 'object' ? existing.entry : {};
-    const merged = { ...current, ...patch };
-    const macros = current.macros && typeof current.macros === 'object' ? current.macros : {};
-    const protein = Number(merged.protein ?? macros.protein) || 0;
-    const carbs = Number(merged.carbs ?? merged.carb ?? macros.carbs ?? macros.carb) || 0;
-    const fat = Number(merged.fat ?? macros.fat) || 0;
-    const $set = Object.fromEntries(Object.entries(patch).map(([field, value]) => [`entry.${field}`, value]));
-    $set['entry.macros'] = { protein, carb: carbs, fat };
+      const current = existing.entry && typeof existing.entry === 'object' ? existing.entry : {};
+      const merged = { ...current, ...patch };
+      const macros = current.macros && typeof current.macros === 'object' ? current.macros : {};
+      const protein = Number(merged.protein ?? macros.protein) || 0;
+      const carbs = Number(merged.carbs ?? merged.carb ?? macros.carbs ?? macros.carb) || 0;
+      const fat = Number(merged.fat ?? macros.fat) || 0;
+      const $set = Object.fromEntries(Object.entries(patch).map(([field, value]) => [`entry.${field}`, value]));
+      $set['entry.macros'] = { protein, carb: carbs, fat };
 
-    const updated = await Log.findOneAndUpdate({ userId, _id: logId }, { $set }, { returnDocument: 'after' });
-    if (!updated) return res.status(404).json({ error: 'log not found' });
-    const log = normalizeFoodLog(updated);
-    await UserFood.updateOne({ userId, logId: updated._id }, { $set: userFoodFieldsFromEntry(updated.toObject().entry) });
+      const updated = await Log.findOneAndUpdate({ userId, _id: logId }, { $set }, { returnDocument: 'after', session });
+      if (!updated) return null;
+      // Matches nothing for logs from before user.foods existed; the edit still counts.
+      await UserFood.updateMany(
+        { userId, logId: updated._id },
+        { $set: userFoodFieldsFromEntry(updated.toObject().entry) },
+        { session },
+      );
+      return normalizeFoodLog(updated);
+    });
+    if (!log) return res.status(404).json({ error: 'log not found' });
     return res.json({ log });
   } catch (error) {
     return sendServerError(req, res, error);
@@ -1876,10 +1900,12 @@ app.patch('/api/logs/:userId/:logId', requireSelf, async (req, res) => {
 app.delete('/api/logs/:userId/:logId', requireSelf, async (req, res) => {
   try {
     const { userId, logId } = req.params;
-    const log = await Log.findOneAndDelete({ userId, _id: logId });
+    const log = await mongoose.connection.transaction(async (session) => {
+      const removed = await Log.findOneAndDelete({ userId, _id: logId }, { session });
+      if (removed) await UserFood.deleteMany({ userId, logId: removed._id }, { session });
+      return removed;
+    });
     if (!log) return res.status(404).json({ error: 'log not found' });
-    // best-effort: remove the mirrored analytics row too (has logId when created by this server)
-    await UserFood.deleteOne({ logId: log._id });
     res.json({ log });
   } catch (error) {
     sendServerError(req, res, error);

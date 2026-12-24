@@ -1,5 +1,5 @@
 // Pure helpers that turn API payloads into the shapes the screens use.
-import { buildProfileGoals, todayKey } from '../utils/calculations';
+import { todayKey, validateProfile, withProfileGoals } from '../utils/calculations';
 
 // API logs [{ _id, dateKey, entry }] -> { [dateKey]: FoodLogEntry[] }
 export function groupLogsByDate(logs = []) {
@@ -49,7 +49,7 @@ export function isRemoteUser(user) {
   return Boolean(user?.id && !String(user.id).startsWith('local_'));
 }
 
-export function hasCompletedOnboarding(profile) {
+function hasStoredProfile(profile) {
   return Boolean(
     profile &&
       (profile.gender === 'male' || profile.gender === 'female') &&
@@ -69,9 +69,13 @@ export function hasCompletedOnboarding(profile) {
   );
 }
 
-// The profile the app works with: goals filled in, or null until onboarding is done.
+export function hasCompletedOnboarding(profile) {
+  return hasStoredProfile(profile) && !validateProfile(profile);
+}
+
+// Keep existing accounts accessible without presenting stale computed targets.
 export function toCompleteProfile(profile) {
-  return hasCompletedOnboarding(profile) ? { ...profile, ...buildProfileGoals(profile) } : null;
+  return hasStoredProfile(profile) ? withProfileGoals(profile) : null;
 }
 
 export function sumDayTotals(entries = []) {

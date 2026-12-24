@@ -3,7 +3,7 @@
 // React hooks (useUserData.js) and AppContext (login/bootstrap) can use them.
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { queryOptions } from '@tanstack/react-query';
-import { buildProfileGoals, todayKey } from '../utils/calculations';
+import { buildProfileGoals, todayKey, withProfileGoals } from '../utils/calculations';
 import {
   deleteLog,
   fetchLogs,
@@ -36,6 +36,8 @@ export const profileQuery = (user) =>
   queryOptions({
     queryKey: userDataKeys.profile(user?.id),
     queryFn: async () => toCompleteProfile(await fetchProfile(user.id)),
+    // Apply current rules to restored/offline profiles as well as fresh data.
+    select: toCompleteProfile,
     enabled: isRemoteUser(user),
   });
 
@@ -86,7 +88,7 @@ export async function updateProfile(queryClient, user, patch) {
   const hasBodyMetrics = ['age', 'heightCm', 'weightKg'].every(
     (field) => Number.isFinite(Number(merged[field])) && Number(merged[field]) > 0,
   );
-  const nextProfile = hasBodyMetrics ? { ...merged, ...buildProfileGoals(merged) } : merged;
+  const nextProfile = hasBodyMetrics ? withProfileGoals(merged) : merged;
   const shared = isRemoteUser(user) ? await saveProfile(user.id, nextProfile) : nextProfile;
   queryClient.setQueryData(userDataKeys.profile(user?.id), mapRemoteProfile(shared) || nextProfile);
 }
@@ -151,17 +153,42 @@ export async function updateFoodLog(queryClient, user, entryId, dateKey = todayK
 }
 
 // Today's weigh-in is also the profile's current weight, so goals stay in step.
-// ProfileScreen passes syncProfile: false because it saves the profile itself.
-export async function logWeight(queryClient, user, weightKg, dateKey = todayKey(), { syncProfile = true } = {}) {
-  if (isRemoteUser(user)) await saveWeight(user.id, dateKey, weightKg);
+// A weight the goals can't be worked out from (e.g. "lose" once BMI drops below 18.5)
+// is still saved; the profile then has no goals until the user picks another one.
+export async function logWeight(queryClient, user, weightKg, dateKey = todayKey(), { syncProfile = true, profilePatch } = {}) {
+  const profileKey = userDataKeys.profile(user?.id);
+  const profile = queryClient.getQueryData(profileKey);
+  const sync = syncProfile && dateKey === todayKey();
+  if ((sync && !profile) || (profilePatch && !sync)) {
+    throw new Error('กรุณาโหลดโปรไฟล์และตรวจสอบวันที่ก่อนบันทึกน้ำหนัก');
+  }
+  let next;
+  let patch;
+  if (sync) {
+    const merged = withProfileGoals({ ...profile, ...profilePatch, weightKg });
+    const { displayName, ...changes } = profilePatch || {};
+    patch = {
+      ...changes,
+      ...(displayName !== undefined && { name: displayName }),
+      weightKg,
+      ...(merged.macroGoals && {
+        kcalGoal: merged.calorieGoal,
+        proteinGoal: merged.macroGoals.protein,
+        carbsGoal: merged.macroGoals.carbs,
+        fatGoal: merged.macroGoals.fat,
+      }),
+    };
+    next = { ...merged, ...patch };
+  }
+  if (isRemoteUser(user)) {
+    const saved = await saveWeight(user.id, dateKey, weightKg, patch);
+    if (sync) next = withProfileGoals({ ...next, ...saved });
+  }
+  if (sync) queryClient.setQueryData(profileKey, next);
   queryClient.setQueryData(userDataKeys.weights(user?.id), (current) => ({
     ...(current || {}),
     [dateKey]: weightKg,
   }));
-  const profile = queryClient.getQueryData(userDataKeys.profile(user?.id));
-  if (syncProfile && profile && dateKey === todayKey() && Number(profile.weightKg) !== Number(weightKg)) {
-    await updateProfile(queryClient, user, { weightKg });
-  }
 }
 
 // ---- One-time move from the pre-TanStack AsyncStorage cache ---------------
@@ -187,25 +214,34 @@ function parseJson(raw) {
   }
 }
 
-// Seeds the query cache from the old per-user keys (or the even older global
-// ones) when the persisted query cache has nothing yet, then deletes them.
-// Seeded data is marked stale so the server copy replaces it right away.
+// Global keys have no trustworthy owner. Only migrate this user's own records.
 export async function migrateLegacyUserCache(queryClient, user) {
   if (!user?.id) return;
   const perUser = legacyUserDataKeys(user.id);
-  const keys = [...Object.values(perUser), ...LEGACY_GLOBAL_DATA_KEYS];
-  const pairs = await AsyncStorage.multiGet(keys);
-  const raw = Object.fromEntries(pairs);
-  const pick = (field) => parseJson(raw[perUser[field]]) ?? parseJson(raw[LEGACY_GLOBAL_KEYS[field]]);
-
-  const seed = (queryKey, value) => {
-    if (value === undefined || queryClient.getQueryData(queryKey) !== undefined) return;
-    queryClient.setQueryData(queryKey, value, { updatedAt: 0 });
-  };
-  const legacyProfile = pick('profile');
-  seed(userDataKeys.profile(user.id), legacyProfile ? toCompleteProfile(mapRemoteProfile(legacyProfile)) : undefined);
-  seed(userDataKeys.logs(user.id), pick('logs'));
-  seed(userDataKeys.weights(user.id), pick('weights'));
-
-  if (pairs.some(([, value]) => value != null)) await AsyncStorage.multiRemove(keys);
+  try {
+    const generation = queryClient.cacheGeneration();
+    const raw = Object.fromEntries(await AsyncStorage.multiGet(Object.values(perUser)));
+    if (generation !== queryClient.cacheGeneration()) return;
+    const migrated = [];
+    for (const [field, key] of Object.entries(perUser)) {
+      const data = parseJson(raw[key]);
+      if (!data || typeof data !== 'object' || Array.isArray(data)) continue;
+      if (field === 'logs' && !Object.values(data).every(entries =>
+        Array.isArray(entries) && entries.every(entry => entry && typeof entry === 'object' && !Array.isArray(entry))
+      )) continue;
+      if (field === 'weights' && !Object.values(data).every(weight => Number.isFinite(weight) && weight > 0)) continue;
+      const value = field === 'profile' ? toCompleteProfile(mapRemoteProfile(data)) : data;
+      if (!value) continue;
+      const queryKey = userDataKeys[field](user.id);
+      const existing = queryClient.getQueryData(queryKey);
+      if (existing === undefined) queryClient.setQueryData(queryKey, value, { updatedAt: 0 });
+      else if (JSON.stringify(existing) !== JSON.stringify(value)) continue;
+      if (queryClient.getQueryState(queryKey)?.status === 'success') migrated.push(key);
+    }
+    if (!migrated.length) return;
+    await queryClient.persistMigration();
+    await AsyncStorage.multiRemove(migrated);
+  } catch {
+    console.warn('Legacy cache migration incomplete');
+  }
 }

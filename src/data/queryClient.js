@@ -3,7 +3,7 @@
 import { AppState, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import NetInfo from '@react-native-community/netinfo';
-import { QueryCache, QueryClient, focusManager, onlineManager } from '@tanstack/react-query';
+import { QueryCache, QueryClient, dehydrate, focusManager, onlineManager } from '@tanstack/react-query';
 import { createAsyncStoragePersister } from '@tanstack/query-async-storage-persister';
 import { isOfflineError } from '../services/atlasService';
 
@@ -42,10 +42,47 @@ export const queryClient = new QueryClient({
 // Bump when the cached data shape changes, so old caches are thrown away.
 export const CACHE_BUSTER = 'user-data-v1';
 
-export const queryPersister = createAsyncStoragePersister({
+const cacheKey = '@caltrack/query-cache';
+const basePersister = createAsyncStoragePersister({
   storage: AsyncStorage,
-  key: '@caltrack/query-cache',
-  throttleTime: 1000,
+  key: cacheKey,
+});
+
+// The throttled persister can resolve before writing and suppress storage errors.
+// Order saves and logout on one queue, exposing failures to migration only.
+let pending = Promise.resolve();
+function enqueue(operation) {
+  const result = pending.then(operation);
+  pending = result.catch(() => {});
+  return result;
+}
+const writeSnapshot = (snapshot) =>
+  enqueue(() => AsyncStorage.setItem(cacheKey, JSON.stringify(snapshot)));
+
+let latest;
+let generation = 0;
+export const queryPersister = {
+  ...basePersister,
+  persistClient(snapshot) {
+    latest = snapshot;
+    return enqueue(() => {
+      if (latest !== snapshot) return;
+      latest = undefined;
+      return AsyncStorage.setItem(cacheKey, JSON.stringify(snapshot));
+    }).catch(() => console.warn('Unable to persist query cache'));
+  },
+  removeClient() {
+    generation++;
+    latest = undefined;
+    return enqueue(() => AsyncStorage.removeItem(cacheKey));
+  },
+};
+
+queryClient.cacheGeneration = () => generation;
+queryClient.persistMigration = () => writeSnapshot({
+  timestamp: Date.now(),
+  buster: CACHE_BUSTER,
+  clientState: dehydrate(queryClient),
 });
 
 export const persistOptions = {
