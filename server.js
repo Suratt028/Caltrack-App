@@ -551,10 +551,10 @@ function sortedKeys(value) {
   return Object.fromEntries(Object.keys(value).sort().map((key) => [key, sortedKeys(value[key])]));
 }
 
-// What makes two POSTs "the same log". `time` is left out because the app stamps it again
-// on a retry, and a defaulted day because the retry may come after midnight.
+// What makes two POSTs "the same log". `time` and `feedbackCapturedAt` are left out because the
+// app stamps them again on a retry, and a defaulted day because the retry may come after midnight.
 function logRequestHash(requestedDateKey, entry) {
-  const { time: _time, date: _date, ...food } = entry;
+  const { time: _time, feedbackCapturedAt: _capturedAt, date: _date, ...food } = entry;
   return crypto.createHash('sha256')
     .update(JSON.stringify([requestedDateKey ?? null, sortedKeys(food)]))
     .digest('hex');
@@ -1867,7 +1867,8 @@ app.post('/api/logs/:userId', requireSelf, async (req, res) => {
       return res.status(400).json({ error: 'dateKey ต้องอยู่ในรูปแบบ YYYY-MM-DD' });
     }
     const today = localDateKey();
-    if (requestedDateKey && requestedDateKey > today) {
+    // "Today" can already be tomorrow on a phone east of Bangkok.
+    if (requestedDateKey > today && !isAroundToday(requestedDateKey)) {
       return res.status(400).json({ error: 'บันทึกอาหารล่วงหน้าไม่ได้ กรุณาเลือกวันนี้หรือวันที่ผ่านมา' });
     }
     const dateKey = requestedDateKey || today;

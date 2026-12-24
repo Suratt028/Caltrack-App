@@ -28,12 +28,13 @@ export async function copyBatch(batch, add) {
   try {
     for (const item of batch.items.slice(saved.length)) {
       const result = await add(item.entry, batch.dateKey, item.retryKey);
-      if (!result?.id || saved.some((row) => row.id === result.id)) throw new Error('Missing or duplicate id');
+      if (!result?.id || saved.some((row) => row.id === result.id)) throw new Error('เซิร์ฟเวอร์ไม่ได้ยืนยันการบันทึกอาหาร');
       saved.push({ id: result.id, snapshot: JSON.stringify(result) });
     }
     return { ...batch, saved, tone: 'success', message: `เพิ่ม ${saved.length} รายการแล้ว` };
-  } catch {
-    return { ...batch, saved, tone: 'error', message: `ยืนยันการเพิ่มได้ ${saved.length} จาก ${batch.items.length} รายการ` };
+  } catch (error) {
+    const reason = error?.message ? ` · ${error.message}` : '';
+    return { ...batch, saved, tone: 'error', message: `ยืนยันการเพิ่มได้ ${saved.length} จาก ${batch.items.length} รายการ${reason}` };
   }
 }
 
@@ -50,7 +51,7 @@ export async function undoBatch(batch, readDay, remove) {
       saved.pop();
     }
     return null;
-  } catch {
-    return { ...batch, saved, items: [], tone: 'error', message: 'เลิกทำไม่สำเร็จ กรุณาลองอีกครั้ง' };
+  } catch (error) {
+    return { ...batch, saved, items: [], tone: 'error', message: error?.message || 'เลิกทำไม่สำเร็จ กรุณาลองอีกครั้ง' };
   }
 }

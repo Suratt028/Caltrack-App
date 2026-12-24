@@ -62,6 +62,12 @@ describe('POST /api/logs validation', () => {
     }
   });
 
+  test('accepts tomorrow, which is already today on a phone east of Bangkok', async () => {
+    const res = await post({ dateKey: bangkokDay(1), entry: { name: 'x', kcal: 1 } });
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    assert.equal(res.body.log.dateKey, bangkokDay(1));
+  });
+
   test("accepts only the app's meals, by either field name; a missing meal is a snack", async () => {
     for (const meal of ['breakfast', 'lunch', 'dinner', 'snack']) {
       assert.equal((await savedLog({ meal })).entry.meal, meal);
@@ -117,6 +123,15 @@ describe('PATCH /api/logs validation', () => {
 });
 
 describe('clientId retries', () => {
+  test('saving a scan again after a lost reply replays it: the app stamps feedbackCapturedAt anew', async () => {
+    const scanLog = (feedbackCapturedAt) => body('phase2-scan-retry', { source: 'gemini_vision', feedbackCapturedAt });
+    const first = await post(scanLog('2026-01-15T01:00:00.000Z'));
+    assert.equal(first.status, 200, JSON.stringify(first.body));
+    const again = await post(scanLog('2026-01-15T01:00:09.000Z'));
+    assert.equal(again.status, 200, JSON.stringify(again.body));
+    assert.equal(again.body.log._id, first.body.log._id);
+  });
+
   const body = (clientId, entry = {}) => ({ dateKey: PAST_DAY, clientId, entry: { name: 'โจ๊ก', meal: 'breakfast', kcal: 250, ...entry } });
 
   test('a retry with a new time replays the log, even after it was edited', async () => {

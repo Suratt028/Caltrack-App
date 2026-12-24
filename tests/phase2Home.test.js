@@ -44,6 +44,12 @@ test('partial copy retries only the remaining item with its original key', async
   assert.equal(calls[2][1], day);
 });
 
+test('a failed copy or undo says why', async () => {
+  const offline = async () => { throw new Error('ไม่มีอินเทอร์เน็ต'); };
+  assert.match((await home.copyBatch(batch(), offline)).message, /0 จาก 2 รายการ · ไม่มีอินเทอร์เน็ต/);
+  assert.match((await home.undoBatch(await complete(), () => rows, offline)).message, /ไม่มีอินเทอร์เน็ต/);
+});
+
 test('undo never deletes edited, missing or ambiguous records', async () => {
   const original = await complete();
   const calls = [];
