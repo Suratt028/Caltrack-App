@@ -18,6 +18,7 @@ export default StyleSheet.create({
     // clips the top of the digits on iOS.
     lineHeight: lineHeight.stat,
   },
+  smallValue: { fontSize: fontSize.display, lineHeight: lineHeight.display },
   unit: {
     fontSize: fontSize.sm,
     fontWeight: '700',

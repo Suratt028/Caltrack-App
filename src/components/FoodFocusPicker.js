@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Pressable } from 'react-native';
+import { View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Text } from './AppText';
 import PressableScale from './PressableScale';
@@ -52,48 +52,25 @@ export const focusByKey = (key) => FOOD_FOCUS.find((item) => item.key === key) |
 export default function FoodFocusPicker({ value, onChange }) {
   return (
     <View>
-      <View style={styles.header}>
-        <Text style={styles.title}>เลือกตามสไตล์มื้อนี้</Text>
-        {value ? (
-          <Pressable
-            onPress={() => onChange(null)}
-            hitSlop={8}
-            accessibilityRole="button"
-            accessibilityLabel="ล้างตัวเลือกสไตล์มื้อ"
-          >
-            <Text style={styles.clear}>ล้าง</Text>
-          </Pressable>
-        ) : null}
-      </View>
-      <View style={styles.row} accessibilityRole="radiogroup">
+      <Text style={styles.title}>เลือกตามสารอาหาร</Text>
+      <View style={styles.row}>
         {FOOD_FOCUS.map((item) => {
           const active = value === item.key;
           return (
             <PressableScale
               key={item.key}
               onPress={() => onChange(active ? null : item.key)}
-              accessibilityRole="radio"
+              accessibilityRole="button"
               accessibilityState={{ selected: active }}
-              accessibilityLabel={`${item.title} ${item.tagline}`}
+              accessibilityLabel={item.badge}
               style={({ pressed }) => [
                 styles.card,
-                active && { borderColor: item.color, backgroundColor: item.soft },
+                { backgroundColor: item.soft, borderColor: active ? item.ink : 'transparent' },
                 pressed && styles.cardPressed,
               ]}
             >
-              <View style={styles.cardTop}>
-                <View style={[styles.iconCircle, { backgroundColor: active ? item.color : item.soft }]}>
-                  <Ionicons name={item.icon} size={20} color={active ? colors.white : item.ink} />
-                </View>
-                {active && <Ionicons name="checkmark-circle" size={20} color={item.color} />}
-              </View>
-              <Text style={[styles.cardTitle, { color: active ? item.ink : colors.ink }]} numberOfLines={1}>
-                {item.title}
-              </Text>
-              <Text style={styles.cardTagline} numberOfLines={2}>
-                {item.tagline}
-              </Text>
-              <View style={[styles.accent, { backgroundColor: item.color }]} />
+              <Ionicons name={active ? 'checkmark-circle' : item.icon} size={18} color={item.ink} />
+              <Text style={[styles.cardTitle, { color: item.ink }]}>{item.badge}</Text>
             </PressableScale>
           );
         })}
