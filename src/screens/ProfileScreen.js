@@ -436,6 +436,9 @@ export default function ProfileScreen() {
             <Text style={styles.goalNote}>
               โปรตีนคำนวณจากน้ำหนัก × ค่าอ้างอิงตามวัย (ผู้ใหญ่ 19 ปีขึ้นไปใช้ 0.8 กรัม/กก./วัน) แล้วแบ่งพลังงานที่เหลือเป็นคาร์บ 60% และไขมัน 40% เป็นค่าอ้างอิงทั่วไป ไม่ใช่เป้าหมายเฉพาะสำหรับเพิ่มกล้ามเนื้อหรือรักษาโรค
             </Text>
+            {Number(profile.age) < 18 ? (
+              <Text style={styles.goalNote}>อายุต่ำกว่า 18 ปี สูตรพลังงานในแอปเป็นเพียงค่าประมาณ ควรปรึกษาแพทย์หรือนักกำหนดอาหารก่อนใช้เป้าหมาย</Text>
+            ) : null}
             <Text style={styles.goalNote}>
               BMR ประมาณ {preview.bmr.toLocaleString('th-TH')} kcal · พลังงานที่ใช้ต่อวัน (TDEE) ประมาณ {preview.tdee.toLocaleString('th-TH')} kcal
               {` · เป้าหมาย "${activeGoal.label}" ปรับพลังงาน ${formatSigned(preview.calorieGoal - preview.tdee)} kcal`}

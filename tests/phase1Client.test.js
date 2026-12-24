@@ -96,7 +96,7 @@ test('local users update both caches without a request', async () => {
 test('a weigh-in is saved even when goals cannot be worked out from it', async () => {
   for (const [start, weight] of [
     [{ ...profile, goal: 'lose', weightKg: 57 }, 56], // BMI drops below 18.5 while losing
-    [{ ...profile, age: 16 }, 71],
+    [{ ...profile, age: 17, goal: 'lose' }, 71], // saved before "lose" was refused under 18
   ]) {
     const app = setup(({ weightKg, profilePatch }) => ({
       weight: { weightKg, dateKey: today }, profile: { ...start, ...profilePatch },
@@ -111,8 +111,23 @@ test('a weigh-in is saved even when goals cannot be worked out from it', async (
 });
 
 test('a profile without goals can still be renamed', async () => {
-  const app = setup(null, 'local_1', { ...profile, age: 16 });
+  const app = setup(null, 'local_1', { ...profile, goal: 'lose', weightKg: 50 });
   await app.update({ displayName: 'New' });
   assert.equal(app.profile().displayName, 'New');
   assert.equal(app.profile().calorieGoal, null);
+});
+
+test('a 17-year-old can weigh in, get new goals and be renamed', async () => {
+  const start = { ...profile, age: 17 };
+  const app = setup(body => (body.profilePatch
+    ? { weight: { weightKg: body.weightKg, dateKey: today }, profile: { ...start, ...body.profilePatch } }
+    : { profile: body }), 'remote', start);
+  await app.save(72, today);
+  assert.ok(app.requests[0].body.profilePatch.kcalGoal > 1);
+  assert.equal(app.weights()[today], 72);
+  assert.ok(app.profile().calorieGoal > 1);
+  await app.update({ displayName: 'New' });
+  assert.equal(app.profile().displayName, 'New');
+  assert.equal(app.profile().weightKg, 72);
+  assert.ok(app.profile().calorieGoal > 1);
 });

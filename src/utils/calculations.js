@@ -52,8 +52,12 @@ export function inProfileRange(value, min, max, integer = false) {
   return pattern.test(String(value).trim()) && Number(value) >= min && Number(value) <= max;
 }
 
+// Under 18 the goals are only an estimate: the screens say so and never offer "lose".
+export const AGE_LIMITS = [1, 120];
+export const AGE_ERROR = `กรอกอายุเป็นจำนวนเต็ม ${AGE_LIMITS.join('–')} ปี`;
+
 export function calculateBMR({ gender, weightKg, heightCm, age }) {
-  if (!['male', 'female'].includes(gender) || !inProfileRange(age, 18, 120, true) ||
+  if (!['male', 'female'].includes(gender) || !inProfileRange(age, ...AGE_LIMITS) ||
       !inProfileRange(weightKg, 20, 400) || !inProfileRange(heightCm, 50, 250)) return null;
   const base = 10 * weightKg + 6.25 * heightCm - 5 * age;
   const result = gender === 'male' ? base + 5 : base - 161;
@@ -153,7 +157,9 @@ export function calculateAgeBasedMacroGoals(calorieGoal, { age, weightKg }) {
 }
 
 export function validateProfile(profile) {
-  if (!profile || !inProfileRange(profile.age, 18, 120, true)) return 'กรอกอายุเป็นจำนวนเต็ม 18–120 ปี ระบบคำนวณนี้รองรับผู้ใหญ่เท่านั้น';
+  // Whole years are only asked for at sign-up (numberError): age can't be edited later,
+  // so a stored 17.5 must keep its goals.
+  if (!profile || !inProfileRange(profile.age, ...AGE_LIMITS)) return AGE_ERROR;
   if (calculateBMR(profile) === null) return 'ตรวจสอบเพศ อายุ ส่วนสูง และน้ำหนักอีกครั้ง ไม่สามารถคำนวณพลังงานได้';
   const { activityLevel, workActivityLevel, exerciseDaysPerWeek, exerciseMinutes, exerciseIntensity, goal } = profile;
   if (!ACTIVITY_LEVELS.some(item => item.key === activityLevel) ||
@@ -166,7 +172,7 @@ export function validateProfile(profile) {
     return 'กรุณาเลือกระดับการออกกำลังกายที่รองรับ';
   }
   if (!GOALS.some(item => item.key === goal) ||
-      (goal === 'lose' && calculateBMI(profile.weightKg, profile.heightCm) < 18.5)) {
+      (goal === 'lose' && (Number(profile.age) < 18 || calculateBMI(profile.weightKg, profile.heightCm) < 18.5))) {
     return 'กรุณาเลือกเป้าหมายที่ใช้ได้กับข้อมูลปัจจุบัน';
   }
   return '';

@@ -1,9 +1,9 @@
-import { calculateBMR, inProfileRange, validateProfile } from './calculations';
+import { AGE_ERROR, AGE_LIMITS, calculateBMR, inProfileRange, validateProfile } from './calculations';
 
 export { validateProfile };
 
 const fields = {
-  age: [18, 120, 'อายุ'],
+  age: [...AGE_LIMITS, 'อายุ'],
   heightCm: [50, 250, 'ส่วนสูง'],
   weightKg: [20, 400, 'น้ำหนัก'],
 };
@@ -12,7 +12,7 @@ export function numberError(value, key) {
   const [min, max, label] = fields[key];
   if (inProfileRange(value, min, max, key === 'age')) return '';
   return key === 'age'
-    ? 'กรอกอายุเป็นจำนวนเต็ม 18–120 ปี ระบบคำนวณนี้รองรับผู้ใหญ่เท่านั้น'
+    ? AGE_ERROR
     : `${label}ต้องเป็นตัวเลขระหว่าง ${min}–${max}`;
 }
 
