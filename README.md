@@ -66,7 +66,7 @@ REPORT_TIMEZONE="Asia/Bangkok"
 
 | ตัวแปร | ใช้สำหรับ |
 | --- | --- |
-| `MONGODB_URI` | connection string ของ MongoDB |
+| `MONGODB_URI` | connection string ของ MongoDB ต้องเป็น Atlas หรือ replica set เพราะ backend ใช้ transaction (MongoDB แบบ standalone จะบันทึกข้อมูลไม่ได้) |
 | `MONGODB_DB_NAME` | ชื่อฐานข้อมูล ค่าเริ่มต้นคือ `caltrack` |
 | `AUTH_SECRET` | secret สำหรับเซ็น token การล็อกอิน (ผู้ใช้และแอดมิน) ควรเป็นค่าสุ่มยาวอย่างน้อย 32 ตัวอักษร |
 | `PORT` | พอร์ต backend ค่าเริ่มต้นคือ `3001` |

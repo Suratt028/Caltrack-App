@@ -3,7 +3,7 @@
 // React hooks (useUserData.js) and AppContext (login/bootstrap) can use them.
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { queryOptions } from '@tanstack/react-query';
-import { buildProfileGoals, todayKey } from '../utils/calculations';
+import { buildProfileGoals, todayKey, withProfileGoals } from '../utils/calculations';
 import {
   deleteLog,
   fetchLogs,
@@ -88,7 +88,7 @@ export async function updateProfile(queryClient, user, patch) {
   const hasBodyMetrics = ['age', 'heightCm', 'weightKg'].every(
     (field) => Number.isFinite(Number(merged[field])) && Number(merged[field]) > 0,
   );
-  const nextProfile = hasBodyMetrics ? { ...merged, ...buildProfileGoals(merged) } : merged;
+  const nextProfile = hasBodyMetrics ? withProfileGoals(merged) : merged;
   const shared = isRemoteUser(user) ? await saveProfile(user.id, nextProfile) : nextProfile;
   queryClient.setQueryData(userDataKeys.profile(user?.id), mapRemoteProfile(shared) || nextProfile);
 }
@@ -153,7 +153,8 @@ export async function updateFoodLog(queryClient, user, entryId, dateKey = todayK
 }
 
 // Today's weigh-in is also the profile's current weight, so goals stay in step.
-// ProfileScreen passes syncProfile: false because it saves the profile itself.
+// A weight the goals can't be worked out from (e.g. "lose" once BMI drops below 18.5)
+// is still saved; the profile then has no goals until the user picks another one.
 export async function logWeight(queryClient, user, weightKg, dateKey = todayKey(), { syncProfile = true, profilePatch } = {}) {
   const profileKey = userDataKeys.profile(user?.id);
   const profile = queryClient.getQueryData(profileKey);
@@ -164,23 +165,24 @@ export async function logWeight(queryClient, user, weightKg, dateKey = todayKey(
   let next;
   let patch;
   if (sync) {
-    const merged = { ...profile, ...profilePatch, weightKg };
-    const goals = buildProfileGoals(merged);
+    const merged = withProfileGoals({ ...profile, ...profilePatch, weightKg });
     const { displayName, ...changes } = profilePatch || {};
     patch = {
       ...changes,
       ...(displayName !== undefined && { name: displayName }),
       weightKg,
-      kcalGoal: goals.calorieGoal,
-      proteinGoal: goals.macroGoals.protein,
-      carbsGoal: goals.macroGoals.carbs,
-      fatGoal: goals.macroGoals.fat,
+      ...(merged.macroGoals && {
+        kcalGoal: merged.calorieGoal,
+        proteinGoal: merged.macroGoals.protein,
+        carbsGoal: merged.macroGoals.carbs,
+        fatGoal: merged.macroGoals.fat,
+      }),
     };
-    next = { ...merged, ...patch, ...goals };
+    next = { ...merged, ...patch };
   }
   if (isRemoteUser(user)) {
     const saved = await saveWeight(user.id, dateKey, weightKg, patch);
-    if (sync) next = { ...next, ...saved };
+    if (sync) next = withProfileGoals({ ...next, ...saved });
   }
   if (sync) queryClient.setQueryData(profileKey, next);
   queryClient.setQueryData(userDataKeys.weights(user?.id), (current) => ({

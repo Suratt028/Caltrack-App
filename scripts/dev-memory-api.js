@@ -1,10 +1,11 @@
 // Runs server.js against a throwaway in-memory MongoDB on PORT (default 3099),
 // for trying auth flows (e.g. forgot password) without touching the real database.
 // Reset codes are printed to this console because SMTP_HOST is cleared.
-const { MongoMemoryServer } = require('mongodb-memory-server');
+const { MongoMemoryReplSet } = require('mongodb-memory-server');
 
 (async () => {
-  const mongod = await MongoMemoryServer.create();
+  // A replica set, like Atlas: server.js uses transactions, which a standalone MongoDB refuses.
+  const mongod = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
   Object.assign(process.env, {
     MONGODB_URI: mongod.getUri(),
     MONGODB_DB_NAME: 'caltrack-dev-memory',

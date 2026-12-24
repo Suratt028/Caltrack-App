@@ -190,6 +190,16 @@ export function buildProfileGoals(profile) {
   return { bmr: Math.round(bmr), tdee: Math.round(tdee), calorieGoal, macroGoals };
 }
 
+const NO_GOALS = {
+  bmr: null, tdee: null, calorieGoal: null, macroGoals: null,
+  kcalGoal: null, proteinGoal: null, carbsGoal: null, fatGoal: null,
+};
+
+/** The profile with fresh goals, or with none when they can't be worked out from it. */
+export function withProfileGoals(profile) {
+  return { ...profile, ...(validateProfile(profile) ? NO_GOALS : buildProfileGoals(profile)) };
+}
+
 export function todayKey(date = new Date()) {
   const year = date.getFullYear();
   const month = String(date.getMonth() + 1).padStart(2, '0');

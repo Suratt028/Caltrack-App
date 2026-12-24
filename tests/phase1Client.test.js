@@ -31,7 +31,7 @@ const today = calculations.todayKey();
 const profile = { age: 30, gender: 'male', heightCm: 175, weightKg: 70,
   activityLevel: 'moderate', goal: 'maintain', kcalGoal: 1 };
 
-function setup(reply, id = 'remote') {
+function setup(reply, id = 'remote', start = profile) {
   const requests = [];
   const api = load('services/atlasService', { '../config': { API_BASE_URL: '/api' } }, {
     fetch: async (url, options) => {
@@ -47,9 +47,10 @@ function setup(reply, id = 'remote') {
   });
   const cache = new QueryClient();
   const keys = ops.userDataKeys;
-  cache.setQueryData(keys.profile(id), profile);
+  cache.setQueryData(keys.profile(id), start);
   return {
     requests, save: (...args) => ops.logWeight(cache, { id }, ...args),
+    update: patch => ops.updateProfile(cache, { id }, patch),
     profile: () => cache.getQueryData(keys.profile(id)),
     weights: () => cache.getQueryData(keys.weights(id)),
   };
@@ -90,4 +91,28 @@ test('local users update both caches without a request', async () => {
   assert.equal(app.requests.length, 0);
   assert.equal(app.weights()[today], 71);
   assert.equal(app.profile().weightKg, 71);
+});
+
+test('a weigh-in is saved even when goals cannot be worked out from it', async () => {
+  for (const [start, weight] of [
+    [{ ...profile, goal: 'lose', weightKg: 57 }, 56], // BMI drops below 18.5 while losing
+    [{ ...profile, age: 16 }, 71],
+  ]) {
+    const app = setup(({ weightKg, profilePatch }) => ({
+      weight: { weightKg, dateKey: today }, profile: { ...start, ...profilePatch },
+    }), 'remote', start);
+    await app.save(weight, today);
+    const { profilePatch } = app.requests[0].body;
+    assert.deepEqual(profilePatch, { weightKg: weight }); // the API rejects null goals
+    assert.equal(app.weights()[today], weight);
+    assert.equal(app.profile().weightKg, weight);
+    assert.equal(app.profile().calorieGoal, null);
+  }
+});
+
+test('a profile without goals can still be renamed', async () => {
+  const app = setup(null, 'local_1', { ...profile, age: 16 });
+  await app.update({ displayName: 'New' });
+  assert.equal(app.profile().displayName, 'New');
+  assert.equal(app.profile().calorieGoal, null);
 });

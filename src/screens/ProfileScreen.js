@@ -133,7 +133,7 @@ export default function ProfileScreen() {
   };
 
   const save = async () => {
-    if (!weightValid || !exerciseValid || !workActivityLevel || !hasGoal || saving) return;
+    if (!weightValid || !exerciseValid || !workActivityLevel || !selectedGoal || saving) return;
     setSaving(true);
     setSaveError('');
     try {
@@ -489,7 +489,7 @@ export default function ProfileScreen() {
             title="บันทึกเป้าหมาย"
             onPress={save}
             loading={saving}
-            disabled={saving || !weightValid || !exerciseValid || !workActivityLevel || !hasGoal}
+            disabled={saving || !weightValid || !exerciseValid || !workActivityLevel || !selectedGoal}
             accessibilityHint="บันทึกชื่อ น้ำหนัก กิจกรรมจากงาน การออกกำลังกาย และเป้าหมายที่เลือกไว้"
             style={styles.actionBtn}
           />

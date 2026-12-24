@@ -94,3 +94,39 @@ test('failed clear and account deletion preserve earlier records', async t => {
   assert.equal(await api.model('User').exists({ _id: id }), null);
   assert.equal(await api.model('Log').exists({ userId: id }), null);
 });
+
+// Sign-up is limited to 5 per IP, so the tests below share one account.
+let extra;
+const sharedAccount = () => (extra ??= account('extra'));
+
+test('logs from before user.foods existed can be edited, replayed and deleted', async () => {
+  const { id, call } = await sharedAccount();
+  const Log = api.model('Log');
+  const old = await Log.create({ userId: id, clientId: 'legacy_log_1', entry: { name: 'rice', kcal: 100 } });
+  const url = '/api/logs/' + id + '/' + old._id;
+  assert.equal((await call('PATCH', url, { kcal: 200 })).status, 200);
+  assert.equal((await Log.findById(old._id)).entry.kcal, 200);
+  const replay = await call('POST', '/api/logs/' + id, { entry: { name: 'rice', kcal: 100 }, clientId: 'legacy_log_1' });
+  assert.equal(replay.status, 200);
+  assert.equal(replay.body.duplicate, true);
+  assert.equal(await Log.countDocuments({ clientId: 'legacy_log_1' }), 1);
+  assert.equal((await call('DELETE', url)).status, 200);
+});
+
+test('concurrent copies of one food log save it once', async () => {
+  const { id, call } = await sharedAccount();
+  const copies = await Promise.all(Array.from({ length: 8 }, () =>
+    call('POST', '/api/logs/' + id, { entry: { name: 'rice', kcal: 100 }, clientId: 'same_request' })));
+  assert.deepEqual(copies.map(res => res.status), Array(8).fill(200));
+  assert.equal(await api.model('Log').countDocuments({ userId: id }), 1);
+  assert.equal(await api.model('UserFood').countDocuments({ userId: id }), 1);
+});
+
+test('a phone one day off Bangkok can still save weight with the profile', async () => {
+  const { id, call } = await sharedAccount();
+  for (const [days, status] of [[-2, 400], [-1, 200], [1, 200], [2, 400]]) {
+    const date = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok' }).format(Date.now() + days * 864e5);
+    const res = await call('PUT', '/api/weights/' + id + '/' + date, { weightKg: 65, profilePatch: { weightKg: 65 } });
+    assert.equal(res.status, status, days + ' days');
+  }
+});

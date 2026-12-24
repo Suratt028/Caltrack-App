@@ -1,5 +1,5 @@
 // Pure helpers that turn API payloads into the shapes the screens use.
-import { buildProfileGoals, todayKey, validateProfile } from '../utils/calculations';
+import { todayKey, validateProfile, withProfileGoals } from '../utils/calculations';
 
 // API logs [{ _id, dateKey, entry }] -> { [dateKey]: FoodLogEntry[] }
 export function groupLogsByDate(logs = []) {
@@ -75,12 +75,7 @@ export function hasCompletedOnboarding(profile) {
 
 // Keep existing accounts accessible without presenting stale computed targets.
 export function toCompleteProfile(profile) {
-  if (!hasStoredProfile(profile)) return null;
-  if (validateProfile(profile)) {
-    return { ...profile, bmr: null, tdee: null, calorieGoal: null, macroGoals: null,
-      kcalGoal: null, proteinGoal: null, carbsGoal: null, fatGoal: null };
-  }
-  return { ...profile, ...buildProfileGoals(profile) };
+  return hasStoredProfile(profile) ? withProfileGoals(profile) : null;
 }
 
 export function sumDayTotals(entries = []) {

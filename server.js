@@ -508,6 +508,11 @@ function localDateKey(date = new Date()) {
   }).format(date);
 }
 
+// "Today" on the phone can be a day off Bangkok's when the user is abroad or its clock is a little off.
+function isAroundToday(dateKey) {
+  return [-1, 0, 1].some((days) => dateKey === localDateKey(new Date(Date.now() + days * 24 * 60 * 60 * 1000)));
+}
+
 // Missing/blank → undefined; otherwise a finite number in [0, cap] or a LogValidationError.
 function parseLogNumber(field, value) {
   if (value === undefined || value === null || value === '') return undefined;
@@ -1728,7 +1733,7 @@ app.put('/api/weights/:userId/:dateKey', requireSelf, async (req, res) => {
     const numeric = ['weightKg', 'kcalGoal', 'proteinGoal', 'carbsGoal', 'fatGoal', 'exerciseDaysPerWeek', 'exerciseMinutes'];
     const strings = ['name', 'activityLevel', 'workActivityLevel', 'exerciseIntensity', 'goal'];
     if (patch !== undefined && (
-      dateKey !== localDateKey() || !patch || typeof patch !== 'object' || Array.isArray(patch)
+      !isAroundToday(dateKey) || !patch || typeof patch !== 'object' || Array.isArray(patch)
       || Object.entries(patch).some(([key, value]) => strings.includes(key)
         ? typeof value !== 'string'
         : !numeric.includes(key) || !Number.isFinite(value) || value < 0)
@@ -1825,9 +1830,8 @@ app.post('/api/logs/:userId', requireSelf, async (req, res) => {
     const replayExisting = async () => {
       const existing = await Log.findOne({ userId, clientId });
       if (!existing) return false;
-      const mirrors = await UserFood.find({ userId, logId: existing._id }).limit(2).lean();
-      if (mirrors.length !== 1) throw new Error('Expected one food mirror');
-      const [userFood] = mirrors;
+      // Logs from before user.foods existed have no mirror; the log itself is still valid.
+      const userFood = await UserFood.findOne({ userId, logId: existing._id }).lean();
       res.json({ log: normalizeFoodLog(existing), userFood, duplicate: true });
       return true;
     };
@@ -1878,12 +1882,12 @@ app.patch('/api/logs/:userId/:logId', requireSelf, async (req, res) => {
 
       const updated = await Log.findOneAndUpdate({ userId, _id: logId }, { $set }, { returnDocument: 'after', session });
       if (!updated) return null;
-      const mirror = await UserFood.updateMany(
+      // Matches nothing for logs from before user.foods existed; the edit still counts.
+      await UserFood.updateMany(
         { userId, logId: updated._id },
         { $set: userFoodFieldsFromEntry(updated.toObject().entry) },
         { session },
       );
-      if (mirror.matchedCount !== 1) throw new Error('Expected one food mirror');
       return normalizeFoodLog(updated);
     });
     if (!log) return res.status(404).json({ error: 'log not found' });
