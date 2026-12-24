@@ -9,17 +9,32 @@ import useDeviceLayout from '../../utils/useDeviceLayout';
 // Authenticated JSON request for admin sub-pages. If the server can't be reached,
 // it rejects with a Thai "can't reach the server" message, not the browser's "Failed to fetch".
 export async function adminRequest(path, token, options = {}) {
+  // Sub-tabs receive a session. Only its transport sees the raw token.
+  if (typeof token?.request === 'function') return token.request(path, options);
+  const { download, ...init } = options;
   const response = await fetchWithTimeout(`${API_BASE_URL}${path}`, {
-    ...options,
+    ...init,
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-  });
+  }, download ? { timeoutMs: 60000 } : undefined);
+  // Keep reading the blob inside the session guard, even after headers arrive.
+  if (download && response.ok) return response.blob();
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
-    const error = new Error(data.error || 'Request failed');
+    const error = new Error(data?.error || 'Request failed');
     error.status = response.status;
     throw error;
   }
   return data;
+}
+
+// Side effects such as downloads and alerts outlive React state updates.
+export function useAdminTabActive(session) {
+  const mounted = React.useRef(false);
+  React.useLayoutEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, [session]);
+  return () => mounted.current && session.isActive();
 }
 
 // window.alert only exists on web; native needs Alert.alert.

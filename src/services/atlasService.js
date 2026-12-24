@@ -135,10 +135,10 @@ export async function saveProfile(userId, profile) {
     body: JSON.stringify({
       ...profile,
       name: profile.name || profile.displayName,
-      kcalGoal: profile.kcalGoal ?? profile.calorieGoal,
-      proteinGoal: profile.proteinGoal ?? profile.macroGoals?.protein,
-      carbsGoal: profile.carbsGoal ?? profile.macroGoals?.carbs,
-      fatGoal: profile.fatGoal ?? profile.macroGoals?.fat,
+      kcalGoal: profile.calorieGoal ?? profile.kcalGoal,
+      proteinGoal: profile.macroGoals?.protein ?? profile.proteinGoal,
+      carbsGoal: profile.macroGoals?.carbs ?? profile.carbsGoal,
+      fatGoal: profile.macroGoals?.fat ?? profile.fatGoal,
     }),
   });
   return mapRemoteProfile(payload.profile);
@@ -199,11 +199,18 @@ export async function fetchWeights(userId) {
   return payload.weights || [];
 }
 
-export async function saveWeight(userId, dateKey, weightKg) {
+export async function saveWeight(userId, dateKey, weightKg, profilePatch) {
   const payload = await requestJson(`/weights/${userId}/${dateKey}`, {
     method: 'PUT',
-    body: JSON.stringify({ weightKg }),
+    body: JSON.stringify({ weightKg, profilePatch }),
   });
+  if (profilePatch) {
+    if (!payload?.profile || Number(payload.profile.weightKg) !== weightKg ||
+        Number(payload.weight?.weightKg) !== weightKg || payload.weight.dateKey !== dateKey) {
+      throw new Error('ไม่สามารถยืนยันการบันทึกน้ำหนักและโปรไฟล์ได้ กรุณาโหลดข้อมูลใหม่');
+    }
+    return mapRemoteProfile(payload.profile);
+  }
   return payload.weight;
 }
 

@@ -39,7 +39,7 @@ export default function RecentFoodRow({ entry, busy, disabled, onRepeat, onAdjus
         ) : (
           <>
             <Ionicons name="repeat" size={18} color={colors.primary} />
-            <Text style={styles.repeatText}>ซ้ำ</Text>
+            <Text style={styles.repeatText}>บันทึกซ้ำ</Text>
           </>
         )}
       </PressableScale>

@@ -46,9 +46,18 @@ const PROTEIN_RDA_G_PER_KG = [
   { maxAge: Infinity, gramsPerKg: 0.8 },
 ];
 
+export function inProfileRange(value, min, max, integer = false) {
+  if (!['number', 'string'].includes(typeof value)) return false;
+  const pattern = integer ? /^\d+$/ : /^\d+(?:\.\d+)?$/;
+  return pattern.test(String(value).trim()) && Number(value) >= min && Number(value) <= max;
+}
+
 export function calculateBMR({ gender, weightKg, heightCm, age }) {
+  if (!['male', 'female'].includes(gender) || !inProfileRange(age, 18, 120, true) ||
+      !inProfileRange(weightKg, 20, 400) || !inProfileRange(heightCm, 50, 250)) return null;
   const base = 10 * weightKg + 6.25 * heightCm - 5 * age;
-  return gender === 'male' ? base + 5 : base - 161;
+  const result = gender === 'male' ? base + 5 : base - 161;
+  return Math.round(result) > 0 ? result : null;
 }
 
 export function getActivityFactor(activityKey) {
@@ -111,14 +120,8 @@ export function calculateTDEE({
 
 /** Exercise fields as typed: whole days 0–7, minutes 0–300, and some minutes if there are any days. */
 export function isValidExercise(daysPerWeek, minutes) {
-  if (String(daysPerWeek).trim() === '' || String(minutes).trim() === '') return false;
-  const days = Number(daysPerWeek);
-  const duration = Number(minutes);
-  return (
-    Number.isInteger(days) && days >= 0 && days <= 7 &&
-    Number.isFinite(duration) && duration >= 0 && duration <= 300 &&
-    (days === 0 || duration > 0)
-  );
+  return inProfileRange(daysPerWeek, 0, 7, true) && inProfileRange(minutes, 0, 300) &&
+    (Number(daysPerWeek) === 0 || Number(minutes) > 0);
 }
 
 export const EXERCISE_ERROR = 'กรอกวันเป็นจำนวนเต็ม 0–7 และเวลา 0–300 นาที (ถ้าออกกำลัง ต้องมากกว่า 0 นาที)';
@@ -149,7 +152,29 @@ export function calculateAgeBasedMacroGoals(calorieGoal, { age, weightKg }) {
   return { protein, carbs, fat };
 }
 
+export function validateProfile(profile) {
+  if (!profile || !inProfileRange(profile.age, 18, 120, true)) return 'กรอกอายุเป็นจำนวนเต็ม 18–120 ปี ระบบคำนวณนี้รองรับผู้ใหญ่เท่านั้น';
+  if (calculateBMR(profile) === null) return 'ตรวจสอบเพศ อายุ ส่วนสูง และน้ำหนักอีกครั้ง ไม่สามารถคำนวณพลังงานได้';
+  const { activityLevel, workActivityLevel, exerciseDaysPerWeek, exerciseMinutes, exerciseIntensity, goal } = profile;
+  if (!ACTIVITY_LEVELS.some(item => item.key === activityLevel) ||
+      (workActivityLevel != null && !WORK_ACTIVITY_LEVELS.some(item => item.key === workActivityLevel))) {
+    return 'กรุณาเลือกระดับกิจกรรมที่รองรับ';
+  }
+  if ((exerciseDaysPerWeek != null || exerciseMinutes != null) &&
+      !isValidExercise(exerciseDaysPerWeek, exerciseMinutes)) return EXERCISE_ERROR;
+  if (exerciseIntensity != null && !EXERCISE_INTENSITIES.some(item => item.key === exerciseIntensity)) {
+    return 'กรุณาเลือกระดับการออกกำลังกายที่รองรับ';
+  }
+  if (!GOALS.some(item => item.key === goal) ||
+      (goal === 'lose' && calculateBMI(profile.weightKg, profile.heightCm) < 18.5)) {
+    return 'กรุณาเลือกเป้าหมายที่ใช้ได้กับข้อมูลปัจจุบัน';
+  }
+  return '';
+}
+
 export function buildProfileGoals(profile) {
+  const error = validateProfile(profile);
+  if (error) throw new RangeError(error);
   const bmr = calculateBMR(profile);
   const tdee = calculateTDEE({
     bmr,
