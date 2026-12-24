@@ -18,6 +18,11 @@ export function setUnauthorizedHandler(handler) {
   onUnauthorized = handler;
 }
 
+// For requests that don't go through requestJson (the photo scan).
+export function notifyUnauthorized() {
+  if (authToken && onUnauthorized) onUnauthorized();
+}
+
 export function authHeaders(extra = {}) {
   return authToken ? { ...extra, Authorization: `Bearer ${authToken}` } : extra;
 }

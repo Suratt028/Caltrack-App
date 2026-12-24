@@ -1,6 +1,6 @@
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { API_BASE_URL } from '../config';
-import { authHeaders, fetchWithTimeout, isOfflineError } from './atlasService';
+import { authHeaders, fetchWithTimeout, isOfflineError, notifyUnauthorized } from './atlasService';
 
 // The server stops looking for an answer after 85 s (SCAN_BUDGET_MS in server.js), so
 // give the whole scan request a little more than that.
@@ -83,7 +83,8 @@ export async function analyzeFoodImage(
     // 1. ตรวจสอบสถานะ HTTP Response
     if (!response.ok) {
       if (response.status === 401 && !trial) {
-        throw new Error('เซสชันหมดอายุ กรุณาออกจากระบบแล้วเข้าสู่ระบบใหม่');
+        notifyUnauthorized();
+        throw new Error('เซสชันหมดอายุ กรุณาเข้าสู่ระบบใหม่');
       }
 
       // Maintenance mode is also a 503, but retrying won't help and its message is already user-facing.
