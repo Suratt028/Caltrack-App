@@ -16,6 +16,9 @@ const TEST_ENV = {
   REDIS_URL: '',
   // Empty so tests never send photos to a classifier from a local .env.
   SHADOW_SCAN_URL: '',
+  // Empty so tests never reach the backup scan providers.
+  SCAN_BACKUP: '',
+  SCAN_TEAM: '',
 };
 
 async function startApiServer({ env = {} } = {}) {

@@ -2,8 +2,8 @@ import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { API_BASE_URL } from '../config';
 import { authHeaders, fetchWithTimeout, isOfflineError } from './atlasService';
 
-// The server spends up to 25 s per Gemini call and may make three (a retry plus a
-// fallback model), so give the whole scan request a little more than that.
+// The server stops looking for an answer after 85 s (SCAN_BUDGET_MS in server.js), so
+// give the whole scan request a little more than that.
 const SCAN_TIMEOUT_MS = 90000;
 const SCAN_RETRY_DELAY_MS = 1500;
 const SCAN_MAX_EDGE_PX = 1024;

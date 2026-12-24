@@ -24,6 +24,9 @@ const {
 const { reserveScanSlot } = require('./server/scanQuota');
 const { createShadowScanner } = require('./server/shadowScan');
 const { buildFuzzyIndex } = require('./server/fuzzySearch');
+const { DEFAULT_SCAN_PROMPT, SHORT_RESPONSE_SCHEMA, SHORT_SCAN_PROMPT, geminiScanBody, parseScanJson } = require('./server/scanPrompt');
+const { backupProviders, canBackupHelp, requestScan, scanWithBackups } = require('./server/backupScan');
+const { createScanTeam, teamSettings } = require('./server/scanTeam');
 const { FOCUS_MACROS, rankFoodsByFocus } = require('./server/foodFocus');
 const {
   KINDS: ANNOUNCEMENT_KINDS,
@@ -110,6 +113,15 @@ const appleRedirectUri = process.env.APPLE_REDIRECT_URI;
 const googleOAuthClient = new OAuth2Client();
 // Server-only. Never read an EXPO_PUBLIC_* key here: those are bundled into the app.
 const geminiApiKey = process.env.GEMINI_API_KEY || '';
+// Optional other providers, asked in this order only after every Gemini model failed.
+// Keys alone don't switch them on: scripts/measure-backup-scan.js uses the same ones.
+const scanBackups = backupProviders(process.env);
+const BACKUP_TASK = { prompt: SHORT_SCAN_PROMPT, schema: SHORT_RESPONSE_SCHEMA };
+// The app gives up on a scan after 90 s (src/services/aiVisionService.js).
+const SCAN_BUDGET_MS = 85_000;
+// Gemini 3.6 Flash took 34 s for half of the test photos (docs/backup-scan.md). One slow
+// model must still leave the next one time to answer.
+const GEMINI_TIMEOUT_MS = 45_000;
 const configuredGeminiScanModels = [...new Set(
   (process.env.GEMINI_SCAN_MODELS || 'gemini-3.6-flash,gemini-3.5-flash-lite')
     .split(',')
@@ -132,20 +144,9 @@ if (!uri) {
 
 let isMongoReady = false;
 
-function parseGeminiJson(text) {
-  const cleaned = String(text || '')
-    .replace(/^```(?:json)?\s*/i, '')
-    .replace(/\s*```$/i, '')
-    .trim();
-  const start = cleaned.indexOf('{');
-  const end = cleaned.lastIndexOf('}');
-  if (start < 0 || end <= start) throw new Error('Gemini returned invalid JSON');
-  return JSON.parse(cleaned.slice(start, end + 1));
-}
-
-async function requestGemini(url, body) {
+async function requestGemini(url, body, timeoutMs) {
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 25000);
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const response = await fetch(url, {
       method: 'POST',
@@ -286,6 +287,8 @@ const scanLogSchema = new mongoose.Schema({
   items: [{ _id: false, name_th: String, confidence: Number, foodId: String, dbNameTh: String }],
   // What our own classifier said about the same photo (server/shadowScan.js); never shown to users.
   shadow: { type: Object, default: undefined },
+  // The other models' answers and the vote (server/scanTeam.js); never shown to users.
+  team: { type: Object, default: undefined },
   topConfidence: { type: Number, default: null },
   latencyMs: Number,
   tokens: { type: Number, default: null },
@@ -2104,26 +2107,6 @@ async function findFoodCandidates(nameTh, nameEn, limit = 5, aliases = []) {
   return rankFoodCandidates(pool, nameTh, nameEn, limit, { aliases });
 }
 const SCAN_PROMPT_MAX_LENGTH = 4000;
-// The JSON response schema is fixed in code; admins only edit the instructions.
-const DEFAULT_SCAN_PROMPT = `
-วิเคราะห์อาหารทุกชนิดที่มองเห็นแยกเป็นรายการ ไม่รวมอาหารต่างชนิดเป็นเมนูเดียว
-การตั้งชื่อ (name_th) ให้ตรงกับตารางคุณค่าทางโภชนาการอาหารไทย:
-- ขึ้นต้นด้วยชนิดอาหารหลัก ตามด้วยส่วนประกอบหรือวิธีปรุง คั่นด้วยจุลภาค เช่น "ข้าวผัด, หมู" "ส้มตำ, ปลาร้า" "ก๋วยเตี๋ยวเส้นเล็ก, หมู, น้ำ"
-- สะกดตามพจนานุกรม เช่น กะเพรา ก๋วยเตี๋ยว ผัดไทย ซีอิ๊ว กะทิ
-- ข้าวสวยให้ใช้ "ข้าวเจ้า, นึ่ง" ข้าวเหนียวให้ใช้ "ข้าวเหนียว, นึ่ง"
-- กับข้าวราดบนข้าวในจานเดียว (ข้าวราดแกง ข้าวราดกะเพรา) ให้เป็นรายการเดียวชื่อ "ข้าวราด..." เช่น "ข้าวราดผัดกะเพราไก่"
-- ข้าวที่ผัดหรือหุงรวมกับเครื่อง (ข้าวผัด ข้าวมันไก่ ข้าวหมก) เป็นรายการเดียว
-- ข้าวแยกถ้วยหรือแยกจานจากกับข้าว ให้แยกเป็นรายการข้าวกับรายการกับข้าว
-- ใส่ชื่ออื่นที่คนไทยเรียกกันทั่วไปใน aliases (ไม่เกิน 3 ชื่อ) เช่น "ข้าวสวย" "ชาไทย" "กะเพราไก่"
-ประเมินกรัมเป็นช่วง min/likely/max โดยเทียบกับภาชนะไทยทั่วไป และย้ำว่าเป็นค่าประมาณจากภาพ ไม่ใช่การชั่งจริง:
-- ข้าวสวย 1 ทัพพี ประมาณ 55-60 กรัม ข้าวราดแกง 1 จาน ข้าวประมาณ 150-200 กรัม
-- ก๋วยเตี๋ยวน้ำ 1 ชาม ประมาณ 350-450 กรัม รวมน้ำซุป แกง/ต้ม 1 ถ้วย ประมาณ 200-250 กรัม
-- อาหารจานเดียว (ข้าวผัด ผัดไทย) 1 จาน ประมาณ 250-350 กรัม เครื่องดื่ม 1 แก้ว ประมาณ 250-400 กรัม
-- ใช้ช้อน ส้อม ตะเกียบ หรือมือในภาพเป็นตัวเทียบขนาดถ้ามี และระบุใน reference_object
-ใส่กรอบภาพเป็น [ymin, xmin, ymax, xmax] ช่วง 0-1000 หากระบุตำแหน่งได้
-ประมาณสารอาหารสำหรับน้ำหนัก likely ของแต่ละรายการ และตอบ JSON ตาม schema เท่านั้น
-หากไม่แน่ใจชื่อ ให้ใช้ชื่อที่ใกล้เคียงและลด confidence ห้ามแต่งข้อมูลอ้างอิงหรือค่าความแม่นยำ
-`.trim();
 
 // Returns { model, prompt } with defaults filled in. The saved model is only
 // honoured if it is still in GEMINI_SCAN_MODELS.
@@ -2284,6 +2267,22 @@ app.post(TRIAL_SCAN_PATH, (req, res, next) => {
 // Off unless SHADOW_SCAN_URL is set. The photo goes to that address, so keep it on our own machines.
 const classifyInShadow = createShadowScanner({ url: process.env.SHADOW_SCAN_URL });
 
+// Off unless SCAN_TEAM and SCAN_TEAM_USERS are set: these photos go to other companies.
+const scanTeam = teamSettings(process.env);
+const runScanTeam = createScanTeam({
+  mode: scanTeam.mode,
+  providers: scanTeam.mode === 'off' ? [] : backupProviders(process.env, { setting: 'SCAN_TEAM_PROVIDERS' }),
+  ask: async (provider, { base64, mimeType }) => {
+    const answer = await requestScan(provider, { env: process.env, ...BACKUP_TASK, base64, mimeType });
+    const [first] = parseScanJson(answer.candidates[0].content.parts[0].text).items || [];
+    const nameTh = String(first?.name_th || '').trim().slice(0, 120);
+    if (!nameTh) throw new Error('no food in the answer');
+    const aliases = (Array.isArray(first.aliases) ? first.aliases : []).filter((alias) => typeof alias === 'string');
+    const [food] = await findFoodCandidates(nameTh, String(first.name_en || ''), 1, aliases);
+    return { nameTh, foodId: food ? String(food.foodId) : null, dbNameTh: food?.nameTh || null };
+  },
+});
+
 async function handleScan(req, res, { guest = false } = {}) {
   // Set when a quota slot is taken; given back in `finally` unless the scan counted.
   let releaseScanSlot = null;
@@ -2344,6 +2343,12 @@ async function handleScan(req, res, { guest = false } = {}) {
       }).then(async () => {
         const shadow = await shadowAnswer;
         if (shadow) await ScanLog.updateOne({ _id: scanLogId }, { $set: { shadow } });
+        const tester = scanTeam.mode !== 'off' && !guest && scanTeam.users.has(req.user?.email);
+        // Backup answers are named "groq/…"; the comparison is about Gemini's own.
+        if (tester && fields.items?.length && !usedModel.includes('/')) {
+          const team = await runScanTeam(fields.items, shadow, { base64: cleanBase64, mimeType });
+          await ScanLog.updateOne({ _id: scanLogId }, { $set: { team } });
+        }
       }).catch((logError) => console.warn('Scan audit log could not be saved:', logError.message));
     };
 
@@ -2363,77 +2368,15 @@ async function handleScan(req, res, { guest = false } = {}) {
 
       let data;
       try {
-        const requestBody = {
-          generationConfig: {
-            responseMimeType: 'application/json',
-            responseSchema: {
-              type: 'OBJECT',
-              properties: {
-                reference_object: { type: 'STRING' },
-                items: {
-                  type: 'ARRAY',
-                  items: {
-                    type: 'OBJECT',
-                    properties: {
-                      name_th: { type: 'STRING' },
-                      name_en: { type: 'STRING' },
-                      aliases: { type: 'ARRAY', items: { type: 'STRING' } },
-                      box_2d: { type: 'ARRAY', items: { type: 'NUMBER' } },
-                      cooking_method: { type: 'STRING' },
-                      estimated_grams: {
-                        type: 'OBJECT',
-                        properties: {
-                          min: { type: 'NUMBER' },
-                          likely: { type: 'NUMBER' },
-                          max: { type: 'NUMBER' },
-                        },
-                        required: ['min', 'likely', 'max'],
-                      },
-                      estimated_nutrition: {
-                        type: 'OBJECT',
-                        properties: {
-                          kcal: { type: 'NUMBER' },
-                          protein: { type: 'NUMBER' },
-                          carbs: { type: 'NUMBER' },
-                          fat: { type: 'NUMBER' },
-                          fiber: { type: 'NUMBER' },
-                          sugar: { type: 'NUMBER' },
-                          sodium: { type: 'NUMBER' },
-                          calcium: { type: 'NUMBER' },
-                          iron: { type: 'NUMBER' },
-                          vitaminC: { type: 'NUMBER' },
-                        },
-                      },
-                      confidence: { type: 'NUMBER' },
-                    },
-                    required: ['name_th', 'estimated_grams', 'estimated_nutrition', 'confidence'],
-                  },
-                },
-              },
-              required: ['items', 'reference_object'],
-            },
-          },
-          contents: [
-            {
-              parts: [
-                { text: promptText },
-                {
-                  inline_data: {
-                    mime_type: mimeType,
-                    data: cleanBase64,
-                  },
-                },
-              ],
-            },
-          ],
-        };
+        const requestBody = geminiScanBody(promptText, cleanBase64, mimeType);
         data = await requestWithGeminiFallback(
           scanModels,
           (model) => {
             usedModel = model;
             return requestGemini(
               `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${apiKey}`,
-              requestBody
+              requestBody,
+              Math.max(1000, Math.min(GEMINI_TIMEOUT_MS, startedAt + SCAN_BUDGET_MS - Date.now()))
             );
           },
           {
@@ -2446,7 +2389,22 @@ async function handleScan(req, res, { guest = false } = {}) {
               });
             },
           }
-        );
+        ).catch(async (geminiError) => {
+          if (!scanBackups.length || !canBackupHelp(geminiError)) throw geminiError;
+          console.warn('Gemini scan failed, asking the backups:', { status: geminiError.status || null, code: geminiError.code || null });
+          const answer = await scanWithBackups(scanBackups, {
+            env: process.env,
+            ...BACKUP_TASK,
+            base64: cleanBase64,
+            mimeType,
+            deadline: startedAt + SCAN_BUDGET_MS,
+            onError: (name, error) => console.error('Backup scan failed:', { name, status: error.status || null, message: error.message }),
+          });
+          // Gemini's error is the one worth showing: it is the main service.
+          if (!answer) throw geminiError;
+          usedModel = answer.model;
+          return answer.data;
+        });
       } catch (geminiError) {
         const details = getGeminiScanError(geminiError);
         console.error('Gemini scan failed:', {
@@ -2466,7 +2424,7 @@ async function handleScan(req, res, { guest = false } = {}) {
 
       let parsed;
       try {
-        parsed = parseGeminiJson(responseText);
+        parsed = parseScanJson(responseText);
       } catch (parseError) {
         console.warn('Gemini returned malformed scan JSON:', parseError.message);
         logScan('failed', { error: 'malformed Gemini JSON' });
