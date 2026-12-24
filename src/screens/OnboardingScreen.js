@@ -20,6 +20,7 @@ import {
 import { useApp } from '../context/AppContext';
 import { useProfile } from '../data/useUserData';
 import styles from '../style/screens/OnboardingScreenStyles';
+import { bodyError, numberError, validateProfile } from '../utils/profileValidation';
 
 const STEPS = [
   { key: 'gender', name: 'เพศ' },
@@ -27,27 +28,6 @@ const STEPS = [
   { key: 'goal', name: 'เป้าหมาย' },
   { key: 'activity', name: 'ระดับกิจกรรม' },
 ];
-
-const LIMITS = {
-  age: { min: 1, max: 120, label: 'อายุ' },
-  heightCm: { min: 50, max: 250, label: 'ส่วนสูง' },
-  weightKg: { min: 20, max: 400, label: 'น้ำหนัก' },
-};
-
-function numberError(rawValue, key) {
-  if (String(rawValue).trim() === '') return '';
-  const value = Number(rawValue);
-  const { min, max, label } = LIMITS[key];
-  if (!Number.isFinite(value)) return `${label}ต้องเป็นตัวเลข`;
-  if (value < min || value > max) return `${label}ควรอยู่ระหว่าง ${min}–${max}`;
-  return '';
-}
-
-function isValidNumber(rawValue, key) {
-  const value = Number(rawValue);
-  const { min, max } = LIMITS[key];
-  return String(rawValue).trim() !== '' && Number.isFinite(value) && value >= min && value <= max;
-}
 
 function OptionRow({ label, sublabel, selected, onPress }) {
   return (
@@ -94,8 +74,8 @@ export default function OnboardingScreen() {
 
   const step = STEPS[stepIndex].key;
 
-  const bodyValid =
-    isValidNumber(age, 'age') && isValidNumber(heightCm, 'heightCm') && isValidNumber(weightKg, 'weightKg');
+  const bodyIssue = bodyError({ gender, age, heightCm, weightKg });
+  const bodyValid = !bodyIssue;
   const exerciseDays = Number(exerciseDaysPerWeek);
   const exerciseDuration = Number(exerciseMinutes);
   const exerciseValid = isValidExercise(exerciseDaysPerWeek, exerciseMinutes);
@@ -107,8 +87,11 @@ export default function OnboardingScreen() {
   const goalOptions = lossGoalAvailable ? GOALS : GOALS.filter((item) => item.key !== 'lose');
 
   useEffect(() => {
-    if (bodyValid && !goalManuallySelected) setGoal(recommendedGoal);
-  }, [bodyValid, goalManuallySelected, recommendedGoal]);
+    if (bodyValid && (!goalManuallySelected || (goal === 'lose' && !lossGoalAvailable))) {
+      setGoal(recommendedGoal);
+      setGoalManuallySelected(false);
+    }
+  }, [bodyValid, goal, goalManuallySelected, lossGoalAvailable, recommendedGoal]);
 
   // Each step starts at its title, not where the previous one was scrolled to.
   useEffect(() => {
@@ -128,14 +111,14 @@ export default function OnboardingScreen() {
     if (step === 'body') {
       return bodyValid
         ? 'ข้อมูลครบแล้ว กด “ถัดไป” เพื่อไปขั้นต่อไป'
-        : 'กรอกอายุ ส่วนสูง และน้ำหนักให้ครบตามช่วงที่กำหนด';
+        : bodyIssue;
     }
     if (step === 'activity') return 'แยกกิจกรรมจากงานออกจากวันและเวลาที่ออกกำลังกาย';
     return 'พิจารณาคำแนะนำจาก BMI แล้วเลือกเป้าหมายที่ต้องการ';
   };
 
   const next = async () => {
-    if (!canProceed()) return;
+    if (submitting || !canProceed()) return;
     if (stepIndex < STEPS.length - 1) {
       setStepIndex(stepIndex + 1);
       return;
@@ -143,7 +126,7 @@ export default function OnboardingScreen() {
     setSubmitting(true);
     setSubmitError('');
     try {
-      await completeOnboarding({
+      const profile = {
         gender,
         age: Number(age),
         heightCm: Number(heightCm),
@@ -155,7 +138,10 @@ export default function OnboardingScreen() {
         exerciseIntensity,
         goal,
         targetWeightKg: Number(weightKg),
-      });
+      };
+      const error = validateProfile(profile);
+      if (error) return setSubmitError(error);
+      await completeOnboarding(profile);
     } catch (error) {
       setSubmitError(error?.message || 'บันทึกข้อมูลไม่สำเร็จ กรุณาลองใหม่อีกครั้ง');
     } finally {
@@ -164,6 +150,8 @@ export default function OnboardingScreen() {
   };
 
   const back = () => {
+    if (submitting) return;
+    setSubmitError('');
     if (stepIndex > 0) setStepIndex(stepIndex - 1);
   };
 
@@ -181,7 +169,7 @@ export default function OnboardingScreen() {
           </Text>
         </View>
 
-        <ScrollView ref={scrollRef} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        <ScrollView ref={scrollRef} pointerEvents={submitting ? 'none' : 'auto'} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           {step === 'gender' && (
             <>
               <Text style={styles.title}>เพศของคุณ</Text>
@@ -274,6 +262,7 @@ export default function OnboardingScreen() {
               <TextInput
                 style={styles.input}
                 value={exerciseDaysPerWeek}
+                editable={!submitting}
                 onChangeText={setExerciseDaysPerWeek}
                 keyboardType="number-pad"
                 accessibilityLabel="จำนวนวันที่ออกกำลังกายต่อสัปดาห์"
@@ -282,6 +271,7 @@ export default function OnboardingScreen() {
               <TextInput
                 style={styles.input}
                 value={exerciseMinutes}
+                editable={!submitting}
                 onChangeText={setExerciseMinutes}
                 keyboardType="number-pad"
                 accessibilityLabel="ระยะเวลาออกกำลังกายต่อครั้ง หน่วยนาที"
@@ -350,7 +340,7 @@ export default function OnboardingScreen() {
           )}
           <View style={styles.footerRow}>
             {stepIndex > 0 && (
-              <PrimaryButton title="ย้อนกลับ" variant="outline" onPress={back} style={{ flex: 1 }} />
+              <PrimaryButton title="ย้อนกลับ" variant="outline" disabled={submitting} onPress={back} style={{ flex: 1 }} />
             )}
             <PrimaryButton
               title={stepIndex === STEPS.length - 1 ? 'เริ่มใช้งาน' : 'ถัดไป'}

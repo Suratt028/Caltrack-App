@@ -1,53 +1,57 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { View, Pressable, ActivityIndicator } from 'react-native';
 import { Text } from '../AppText';
 import styles from '../../style/screens/AdminScreenStyles';
 import { colors } from '../../theme/colors';
-import { Title, Card, Badge, WideTable, formatDate, notify } from './AdminCommon';
+import { Title, Card, Badge, WideTable, formatDate, notify, useAdminTabActive } from './AdminCommon';
 import { confirmAsync } from '../../utils/confirm';
-import { fetchAllTickets, updateTicketStatus, deleteTicket } from '../../services/atlasService';
 
-export default function Support({ token }) {
+export default function Support({ session }) {
+  const active = useAdminTabActive(session);
   const [tickets, setTickets] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
+  const latest = useRef(0);
   const loadTickets = async () => {
+    const id = ++latest.current;
     setLoading(true);
     setError('');
     try {
-      const list = await fetchAllTickets(token);
-      setTickets(list);
+      const data = await session.request('/tickets');
+      if (id === latest.current) setTickets(data.tickets || []);
     } catch (err) {
-      console.error('Failed to load tickets:', err);
-      setError(err.message || 'ไม่สามารถโหลดรายการตั๋วได้');
+      if (id === latest.current) setError(err.message || 'ไม่สามารถโหลดรายการตั๋วได้');
     } finally {
-      setLoading(false);
+      if (id === latest.current) setLoading(false);
     }
   };
 
   useEffect(() => {
-    if (token) loadTickets();
-  }, [token]);
+    if (session) loadTickets();
+  }, [session]);
 
   const handleCycleStatus = async (ticket) => {
     const statusCycle = { Open: 'In Progress', 'In Progress': 'Resolved', Resolved: 'Open' };
     const nextStatus = statusCycle[ticket.status] || 'Open';
     try {
-      await updateTicketStatus(ticket.ticketId || ticket._id, nextStatus, token);
-      await loadTickets();
+      await session.request('/tickets/' + encodeURIComponent(ticket.ticketId || ticket._id), {
+        method: 'PATCH', body: JSON.stringify({ status: nextStatus }),
+      });
+      if (active()) await loadTickets();
     } catch (err) {
-      notify('เปลี่ยนสถานะไม่สำเร็จ: ' + err.message);
+      if (active()) notify('เปลี่ยนสถานะไม่สำเร็จ: ' + err.message);
     }
   };
 
   const handleDelete = async (ticketId) => {
     if (!(await confirmAsync({ title: 'คุณต้องการลบตั๋วรายงานนี้ใช่หรือไม่?', confirmLabel: 'ลบ' }))) return;
     try {
-      await deleteTicket(ticketId, token);
-      await loadTickets();
+      if (!active()) return;
+      await session.request('/tickets/' + encodeURIComponent(ticketId), { method: 'DELETE' });
+      if (active()) await loadTickets();
     } catch (err) {
-      notify('ลบตั๋วไม่สำเร็จ: ' + err.message);
+      if (active()) notify('ลบตั๋วไม่สำเร็จ: ' + err.message);
     }
   };
 
