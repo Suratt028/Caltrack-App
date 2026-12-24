@@ -230,7 +230,8 @@ test('nutrition is the per-100 g value times the per-piece grams', () => {
   assert.deepEqual(foodPortions.nutritionForGrams({ kcal: null }, 100), {
     kcal: 0, protein: 0, carbs: 0, fat: 0,
   });
-  assert.equal(foodPortions.formatServingUnit({ unit: 'ลูก', grams: 130 }), '1 ลูก (≈130 ก.)');
-  assert.equal(foodPortions.formatServingUnit({ unit: 'ฟอง', grams: 50 }, 2), '2 ฟอง (≈100 ก.)');
+  assert.equal(foodPortions.formatServingUnit({ unit: 'ลูก', grams: 130 }), '1 ลูก ≈ 130 กรัม');
+  assert.equal(foodPortions.formatServingUnit({ unit: 'ฟอง', grams: 50 }, 2), '2 ฟอง ≈ 100 กรัม');
+  assert.equal(foodPortions.formatServingUnit({ unit: 'ฟอง', grams: 50, eggSize: '3' }), '1 ฟอง (เบอร์ 3) ≈ 50 กรัม');
   assert.equal(foodPortions.formatServingUnit(null), '');
 });

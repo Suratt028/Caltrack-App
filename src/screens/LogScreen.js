@@ -151,13 +151,9 @@ export default function LogScreen({ navigation, route }) {
     <FoodSearchRow
       key={String(food.id)}
       name={food.name}
-      // What the kcal are for comes first: a long English name gets cut off.
-      subtitle={[
-        food.servingUnit
-          ? formatServingUnit(food.servingUnit)
-          : 'ต่อ 100 กรัม',
-        food.nameEn,
-      ].filter(Boolean).join(' · ')}
+      // What the kcal are for has its own line, so a long English name can't cut it off.
+      serving={food.servingUnit ? formatServingUnit(food.servingUnit) : 'ต่อ 100 กรัม'}
+      subtitle={food.nameEn}
       kcal={food.servingUnit && food.per100g?.kcal != null
         ? Number(food.per100g.kcal) * food.servingUnit.grams / 100
         : food.per100g?.kcal}

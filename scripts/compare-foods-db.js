@@ -25,7 +25,7 @@ const CORE = ['kcal', 'protein_g', 'fat_g', 'carbAvailable_g'];
 const IGNORE = new Set([
   '_id', '__v', 'createdAt', 'updatedAt', 'originalValues', 'estimated', 'mergedFrom', 'sourceRef',
   // bookkeeping added by scripts/build-foods.js
-  'flags', 'duplicateOf',
+  'flags', 'duplicateOf', 'servingUnit',
   // and by earlier versions of the dataset
   'valueSources', 'origins', 'completeness', 'missing', 'alternatives', 'inmuCode', 'similarTo', 'servingGrams',
 ]);

@@ -12,7 +12,7 @@
 //                   https://doi.org/10.3390/ijerph20053992
 //   'food-table'  – the cup size the drink's own values were given for (servingGrams)
 //   'dish-type'   – typical weight of that kind of dish, see DISH_TYPES
-import { inferServingUnit } from './foodPortions';
+import { inferServingUnit } from './foodPortions.js';
 
 export const DISH_PORTIONS = {
   // --- Weighed by the Department of Health ------------------------------------
@@ -183,6 +183,10 @@ export function findDishPortion(food) {
 
 /** One serving of any food: a weighed dish, else a piece (ฟอง, ผล, ชิ้น …), else null. */
 export function servingUnitFor(food) {
+  // The database says what one unit is (built by scripts/foods/serving-units.js); the
+  // tables here cover foods without it: AI guesses and foods added by an admin.
+  const stored = food?.servingUnit;
+  if (stored?.unit && Number(stored.grams) > 0) return { ...stored };
   const dish = findDishPortion(food);
   return dish ? { ...dish } : inferServingUnit(food);
 }
@@ -191,6 +195,8 @@ export function servingUnitFor(food) {
 export function servingNote(servingUnit) {
   if (servingUnit?.source === 'dish-type') return 'น้ำหนักทั่วไปของอาหารประเภทนี้';
   if (servingUnit?.source === 'food-table') return 'ตามขนาดแก้วในตารางอาหาร';
-  if (servingUnit?.source) return 'น้ำหนักเฉลี่ยจากที่ชั่งจริง';
+  if (servingUnit?.source === 'health-dept' || servingUnit?.source === 'delivery') return 'น้ำหนักเฉลี่ยจากที่ชั่งจริง';
+  if (servingUnit?.source === 'guide') return 'ตามหน่วยธงโภชนาการ';
+  if (servingUnit?.source === 'estimate') return 'ส่วนที่กินได้ ประมาณจากขนาดทั่วไป';
   return 'ส่วนที่กินได้';
 }
