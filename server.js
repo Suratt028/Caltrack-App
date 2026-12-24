@@ -247,6 +247,9 @@ const logSchema = new mongoose.Schema({
   // Id the app made for this entry; a retried POST with the same one returns the
   // first log instead of saving a duplicate. Older logs don't have it.
   clientId: { type: String },
+  // Fingerprint of the POST that made this log, so a clientId reused for different
+  // food is refused instead of being answered with the old log. Internal only.
+  clientHash: { type: String, select: false },
   dateKey: String,
   entry: Object,
   createdAt: { type: Date, default: Date.now },
@@ -438,7 +441,7 @@ function parseLimit(value, fallback, max) {
 }
 
 function normalizeFoodLog(log) {
-  const raw = typeof log.toObject === 'function' ? log.toObject() : log;
+  const { clientHash: _internalHash, ...raw } = typeof log.toObject === 'function' ? log.toObject() : log;
   const entry = raw.entry && typeof raw.entry === 'object' ? raw.entry : {};
   const macros = entry.macros && typeof entry.macros === 'object' ? entry.macros : {};
   const protein = Number(entry.protein ?? macros.protein) || 0;
@@ -489,6 +492,8 @@ const LOG_NUMBER_CAPS = {
 };
 const LOG_PATCH_NUMBER_FIELDS = Object.keys(LOG_NUMBER_CAPS);
 const LOG_PATCH_STRING_FIELDS = { name: 200, meal: 30, time: 40, unit: 30 };
+// Same keys as MEALS in src/components/MealChips.js.
+const LOG_MEALS = ['breakfast', 'lunch', 'dinner', 'snack'];
 const LOG_MAX_ITEMS = 20;
 const LOG_MAX_ENTRY_BYTES = 32 * 1024;
 const LOG_MAX_STRING_LENGTH = 1000;
@@ -516,7 +521,8 @@ function isAroundToday(dateKey) {
 // Missing/blank → undefined; otherwise a finite number in [0, cap] or a LogValidationError.
 function parseLogNumber(field, value) {
   if (value === undefined || value === null || value === '') return undefined;
-  const number = typeof value === 'number' ? value : (typeof value === 'string' ? Number(value) : NaN);
+  // Number('  ') is 0, so whitespace has to be refused by hand.
+  const number = typeof value === 'number' ? value : (typeof value === 'string' && value.trim() ? Number(value) : NaN);
   const cap = LOG_NUMBER_CAPS[field];
   if (!Number.isFinite(number) || number < 0 || number > cap) {
     throw new LogValidationError(`${field} ต้องเป็นตัวเลขระหว่าง 0 ถึง ${cap}`);
@@ -530,6 +536,28 @@ function parseLogString(field, value, maxLength) {
     throw new LogValidationError(`${field} ต้องเป็นข้อความไม่เกิน ${maxLength} ตัวอักษร`);
   }
   return value;
+}
+
+// Missing → undefined; otherwise one of the app's meals or a LogValidationError.
+function parseLogMeal(value) {
+  if (value === undefined || value === null) return undefined;
+  if (!LOG_MEALS.includes(value)) throw new LogValidationError(`meal ต้องเป็น ${LOG_MEALS.join(', ')}`);
+  return value;
+}
+
+function sortedKeys(value) {
+  if (Array.isArray(value)) return value.map(sortedKeys);
+  if (!value || typeof value !== 'object') return value;
+  return Object.fromEntries(Object.keys(value).sort().map((key) => [key, sortedKeys(value[key])]));
+}
+
+// What makes two POSTs "the same log". `time` and `feedbackCapturedAt` are left out because the
+// app stamps them again on a retry, and a defaulted day because the retry may come after midnight.
+function logRequestHash(requestedDateKey, entry) {
+  const { time: _time, feedbackCapturedAt: _capturedAt, date: _date, ...food } = entry;
+  return crypto.createHash('sha256')
+    .update(JSON.stringify([requestedDateKey ?? null, sortedKeys(food)]))
+    .digest('hex');
 }
 
 // Rejects Mongo operator / dotted keys and over-long strings anywhere in the stored entry.
@@ -576,9 +604,13 @@ function buildLogEntry(inputEntry, dateKey) {
     if (field === 'carbs') raw = raw ?? inputEntry.carb ?? macros.carbs ?? macros.carb;
     if (field === 'fat') raw = raw ?? macros.fat;
     const value = parseLogNumber(field, raw);
+    // JSON turns NaN and Infinity into null; don't save such a kcal as 0.
+    if (field === 'kcal' && value === undefined && ('kcal' in inputEntry || 'calories' in inputEntry)) {
+      throw new LogValidationError(`kcal ต้องเป็นตัวเลขระหว่าง 0 ถึง ${LOG_NUMBER_CAPS.kcal}`);
+    }
     if (value !== undefined) numbers[field] = value;
   }
-  const meal = parseLogString('meal', inputEntry.meal ?? inputEntry.mealType, LOG_PATCH_STRING_FIELDS.meal);
+  const meal = parseLogMeal(inputEntry.meal ?? inputEntry.mealType);
   const protein = numbers.protein || 0;
   const carbs = numbers.carbs || 0;
   const fat = numbers.fat || 0;
@@ -607,7 +639,7 @@ function parseLogPatch(body) {
   const patch = {};
   for (const [field, maxLength] of Object.entries(LOG_PATCH_STRING_FIELDS)) {
     if (!(field in source)) continue;
-    const value = parseLogString(field, source[field], maxLength);
+    const value = field === 'meal' ? parseLogMeal(source.meal) : parseLogString(field, source[field], maxLength);
     if (value === undefined) continue;
     if (field === 'name' && !value.trim()) throw new LogValidationError('กรุณาระบุชื่ออาหาร');
     patch[field] = field === 'name' ? value.trim() : value;
@@ -615,7 +647,9 @@ function parseLogPatch(body) {
   for (const field of LOG_PATCH_NUMBER_FIELDS) {
     if (!(field in source)) continue;
     const value = parseLogNumber(field, source[field]);
-    if (value !== undefined) patch[field] = value;
+    // A sent-but-empty number (NaN arrives as null) would otherwise be skipped and still answer 200.
+    if (value === undefined) throw new LogValidationError(`${field} ต้องเป็นตัวเลขระหว่าง 0 ถึง ${LOG_NUMBER_CAPS[field]}`);
+    patch[field] = value;
   }
   if (Object.keys(patch).length === 0) throw new LogValidationError('ไม่มีข้อมูลที่แก้ไขได้');
   return patch;
@@ -1832,7 +1866,12 @@ app.post('/api/logs/:userId', requireSelf, async (req, res) => {
     if (requestedDateKey !== undefined && requestedDateKey !== null && !isValidDateKey(requestedDateKey)) {
       return res.status(400).json({ error: 'dateKey ต้องอยู่ในรูปแบบ YYYY-MM-DD' });
     }
-    const dateKey = requestedDateKey || localDateKey();
+    const today = localDateKey();
+    // "Today" can already be tomorrow on a phone east of Bangkok.
+    if (requestedDateKey > today && !isAroundToday(requestedDateKey)) {
+      return res.status(400).json({ error: 'บันทึกอาหารล่วงหน้าไม่ได้ กรุณาเลือกวันนี้หรือวันที่ผ่านมา' });
+    }
+    const dateKey = requestedDateKey || today;
     let entry;
     try {
       entry = buildLogEntry(req.body?.entry, dateKey);
@@ -1846,11 +1885,17 @@ app.post('/api/logs/:userId', requireSelf, async (req, res) => {
       return res.status(400).json({ error: 'clientId ต้องเป็นตัวอักษร a-z, 0-9, - หรือ _ ยาว 8–64 ตัว' });
     }
     const clientId = rawClientId;
+    const clientHash = clientId && logRequestHash(requestedDateKey, entry);
 
     // Same clientId again (the app retried after a timeout): hand back the first log.
     const replayExisting = async () => {
-      const existing = await Log.findOne({ userId, clientId });
+      const existing = await Log.findOne({ userId, clientId }).select('+clientHash');
       if (!existing) return false;
+      // Logs saved before clientHash existed can't be compared; replay them as before.
+      if (existing.clientHash && existing.clientHash !== clientHash) {
+        res.status(409).json({ error: 'clientId นี้ใช้กับรายการอาหารอื่นแล้ว กรุณาลองใหม่', code: 'CLIENT_ID_REUSED' });
+        return true;
+      }
       // Logs from before user.foods existed have no mirror; the log itself is still valid.
       const userFood = await UserFood.findOne({ userId, logId: existing._id }).lean();
       res.json({ log: normalizeFoodLog(existing), userFood, duplicate: true });
@@ -1860,7 +1905,7 @@ app.post('/api/logs/:userId', requireSelf, async (req, res) => {
 
     try {
       const result = await mongoose.connection.transaction(async (session) => {
-        const log = await new Log({ userId, dateKey, entry, ...(clientId && { clientId }) }).save({ session });
+        const log = await new Log({ userId, dateKey, entry, ...(clientId && { clientId, clientHash }) }).save({ session });
         const userFood = await new UserFood({
           userId, logId: log._id, dateKey, source: 'log', ...userFoodFieldsFromEntry(entry),
         }).save({ session });
@@ -2132,6 +2177,19 @@ app.post('/api/nutrition/calculate', async (req, res) => {
 // AI VISION FOOD SCAN ENDPOINT
 // ---------------------------------------------------------------------------
 const SCAN_LOW_CONFIDENCE = 0.7;
+
+// A finite number, or a string holding one; otherwise null (Number('') and Number([]) are 0).
+function scanNumber(value) {
+  if (typeof value !== 'number' && !(typeof value === 'string' && value.trim())) return null;
+  const number = Number(value);
+  return Number.isFinite(number) ? number : null;
+}
+
+// The least the app needs to show a dish: a name and a weight.
+function isUsableScanItem(item) {
+  return typeof item?.name_th === 'string' && item.name_th.trim() !== ''
+    && scanNumber(item.estimated_grams?.likely) > 0;
+}
 
 // Database candidates for one AI-detected dish: pre-filter in MongoDB on the
 // whole names (the AI's name, its aliases and table aliases) and on any Thai
@@ -2477,7 +2535,13 @@ async function handleScan(req, res, { guest = false } = {}) {
         logScan('failed', { error: 'malformed Gemini JSON' });
         return res.status(502).json({ error: 'AI ส่งผลวิเคราะห์ในรูปแบบที่อ่านไม่ได้ กรุณาลองใหม่' });
       }
-      if (!Array.isArray(parsed.items) || parsed.items.length === 0) {
+      // One unusable dish fails the whole scan: leaving it out would show a meal, and a
+      // calorie total, that looks complete but isn't.
+      if (!Array.isArray(parsed.items) || !parsed.items.every(isUsableScanItem)) {
+        logScan('failed', { error: 'incomplete item data' });
+        return res.status(502).json({ error: 'AI ส่งข้อมูลอาหารไม่ครบถ้วน กรุณาลองใหม่', code: 'INCOMPLETE_SCAN_RESULT' });
+      }
+      if (parsed.items.length === 0) {
         scanCounted = true; // a "no food" answer still used Gemini, as before
         logScan('no_food');
         return res.status(422).json({ error: 'ไม่พบรายการอาหารในภาพ กรุณาลองถ่ายใหม่หรือค้นหาอาหารด้วยตนเอง' });
@@ -2485,9 +2549,8 @@ async function handleScan(req, res, { guest = false } = {}) {
 
       const items = [];
       for (const rawItem of parsed.items) {
-        const nameTh = String(rawItem?.name_th || '').trim();
-        const grams = rawItem?.estimated_grams || {};
-        if (!nameTh || !Number.isFinite(Number(grams.likely)) || Number(grams.likely) <= 0) continue;
+        const nameTh = rawItem.name_th.trim();
+        const grams = rawItem.estimated_grams;
 
         const box = Array.isArray(rawItem.box_2d) && rawItem.box_2d.length === 4 &&
           rawItem.box_2d.every((value) => Number.isFinite(Number(value)))
@@ -2519,8 +2582,9 @@ async function handleScan(req, res, { guest = false } = {}) {
           estimated_nutrition: Object.fromEntries(
             ['kcal', 'protein', 'carbs', 'fat', 'fiber', 'sugar', 'sodium', 'calcium', 'iron', 'vitaminC']
               .map((key) => {
-                const value = rawItem.estimated_nutrition?.[key];
-                return [key, value == null || !Number.isFinite(Number(value)) ? null : Number(value)];
+                // null tells the app "no data"; a negative estimate is no data either.
+                const value = scanNumber(rawItem.estimated_nutrition?.[key]);
+                return [key, value !== null && value >= 0 ? value : null];
               })
           ),
           confidence: Math.max(0, Math.min(1, Number(rawItem.confidence) || 0)),
@@ -2548,11 +2612,6 @@ async function handleScan(req, res, { guest = false } = {}) {
             },
           })),
         });
-      }
-
-      if (items.length === 0) {
-        logScan('failed', { error: 'incomplete item data' });
-        return res.status(502).json({ error: 'AI ส่งข้อมูลอาหารไม่ครบถ้วน กรุณาลองใหม่' });
       }
 
       const topConfidence = Math.max(...items.map((item) => item.confidence));

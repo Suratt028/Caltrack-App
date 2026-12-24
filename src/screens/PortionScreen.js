@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { View, Pressable, ScrollView, ActivityIndicator } from 'react-native';
 import { Text } from '../components/AppText';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -21,6 +21,9 @@ import {
   nutritionForGrams,
 } from '../utils/foodPortions';
 import { dayLabel, pastDayParam } from '../utils/logDate';
+import { usePreventRemove } from '@react-navigation/native';
+import { todayKey } from '../utils/calculations';
+import { convertAmount, invalidPortionDate, invalidPortionMeal, portionNutrition, parseAmount } from '../utils/portionInput';
 import { hapticSuccess } from '../utils/haptics';
 import { servingNote } from '../utils/dishPortions';
 import styles from '../style/screens/PortionScreenStyles';
@@ -35,7 +38,6 @@ const UNIT_HINT = 'โดยประมาณ: 1 จาน ≈ 250 ก. · 1 �
 const SPOON_OR_CUP = new Set(['ช้อนโต๊ะ', 'ช้อนชา', 'ถ้วย', 'ทัพพี']);
 // Small pieces (grapes, nuts, longan) are eaten by the dozen.
 const SMALL_PIECE_GRAMS = 20;
-const roundToHalf = (value) => Math.round(value * 2) / 2;
 
 /**
  * Portion screen (mirrors the web PortionScreen): pick the meal, adjust the
@@ -43,7 +45,12 @@ const roundToHalf = (value) => Math.round(value * 2) / 2;
  * Receives `{ navigation, route }` with `route.params = { food, meal, dateKey }`;
  * `dateKey` is set only when adding to an earlier day.
  */
-export default function PortionScreen({ navigation, route }) {
+export default function PortionScreen(props) {
+  const { food, foodId, meal, dateKey } = props.route?.params ?? {};
+  return <PortionForm key={JSON.stringify([food?.foodId, foodId, meal, dateKey])} {...props} />;
+}
+
+function PortionForm({ navigation, route }) {
   const { addFoodLog } = useFoodLogActions();
   // On web the food object only survives in-app navigation; after a reload the
   // URL holds "[object Object]", so fall back to loading by foodId.
@@ -53,20 +60,31 @@ export default function PortionScreen({ navigation, route }) {
   const [foodLoading, setFoodLoading] = useState(false);
   const [foodError, setFoodError] = useState('');
 
-  const pastDay = pastDayParam(route?.params?.dateKey);
+  const dateKey = route?.params?.dateKey;
+  const pastDay = pastDayParam(dateKey);
+  const invalidDate = invalidPortionDate(dateKey, todayKey(), pastDay);
   const pastDayText = pastDay ? dayLabel(pastDay) : '';
   const subtitle = pastDay ? `จะบันทึกลง${pastDayText}` : 'ตรวจสอบก่อนเพิ่มในบันทึก';
 
-  const [meal, setMeal] = useState(route?.params?.meal || defaultMealForNow());
-  const [amount, setAmount] = useState(1);
+  const [meal, setMeal] = useState(route?.params?.meal === undefined ? defaultMealForNow() : route.params.meal);
+  const invalidMeal = invalidPortionMeal(meal, MEAL_SEGMENTS);
+  const [draft, setDraft] = useState('1');
+  const [unitError, setUnitError] = useState('');
+  const locked = useRef(false);
+  const [saved, setSaved] = useState(false);
+
   const [unit, setUnit] = useState('จาน');
   const [eggSize, setEggSize] = useState('3');
   const [saving, setSaving] = useState(false);
+  usePreventRemove(saving, () => {});
+  useEffect(() => {
+    if (saved && !saving) navigation.popTo('Tabs', { screen: 'Home' });
+  }, [saved, saving, navigation]);
   const [saveError, setSaveError] = useState('');
 
   useEffect(() => {
     setUnit(food?.servingUnit?.unit || 'จาน');
-    setAmount(1);
+    setDraft('1');
     setEggSize(food?.servingUnit?.eggSize || '3');
   }, [food?.foodId]);
 
@@ -108,6 +126,7 @@ export default function PortionScreen({ navigation, route }) {
 
   const backRight = (
     <Pressable
+      disabled={saving}
       onPress={leave}
       accessibilityRole="button"
       accessibilityLabel="ย้อนกลับ"
@@ -121,12 +140,7 @@ export default function PortionScreen({ navigation, route }) {
 
   // Nutrition reference values are per 100 g when `per100g` exists; older
   // search results only carry flat fields, so treat those as the reference too.
-  const per100 = food?.per100g || {
-    kcal: food?.kcal,
-    protein: food?.protein,
-    carbs: food?.carbs,
-    fat: food?.fat,
-  };
+  const per100 = food?.per100g || food || {};
   const eggSizes = food?.servingUnit?.sizes || EGG_SIZE_PORTIONS;
   const selectedEggPortion = eggSizes.find((item) => item.size === eggSize);
   const servingGrams = food?.servingUnit?.eggSize
@@ -144,63 +158,63 @@ export default function PortionScreen({ navigation, route }) {
         && (value === 'กรัม' || SPOON_OR_CUP.has(food.servingUnit.unit))),
     ]
     : UNIT_OPTIONS;
-  const base = {
-    kcal: Number(per100.kcal) || 0,
-    protein: Number(per100.protein) || 0,
-    carbs: Number(per100.carbs) || 0,
-    fat: Number(per100.fat) || 0,
-  };
 
   const isGrams = unit === 'กรัม';
   const maxAmount = (nextUnit) => (nextUnit === 'กรัม' ? 2000 : unitGrams[nextUnit] < SMALL_PIECE_GRAMS ? 100 : 20);
-  const grams = Math.round(amount * (unitGrams[unit] || 1));
-  const scaled = nutritionForGrams(base, grams);
-  // Missing values are saved as 0 but shown as "—" with a notice, so nobody mistakes them for real zeros.
-  const isMissing = (key) => per100[key] == null || !Number.isFinite(Number(per100[key]));
-  const missingNutrients = ['kcal', 'protein', 'carbs', 'fat'].filter(isMissing);
+  const minAmount = isGrams ? 1 : 0.5;
+  const amount = parseAmount(draft, minAmount, maxAmount(unit));
+  const grams = Math.round(amount * unitGrams[unit]);
+  const invalidAmount = amount == null || !Number.isFinite(grams) || grams < 1;
+  const { scaled, missing: missingNutrients } = portionNutrition(per100, grams);
+  const blocked = missingNutrients.length > 0 || saved || saving || invalidAmount || invalidMeal || invalidDate;
+  const updateDraft = (value) => {
+    if (locked.current) return;
+    setDraft(String(value));
+    setUnitError('');
+  };
+  const isMissing = (key) => missingNutrients.includes(key);
   const shown = (key, value, unitLabel = '') => (isMissing(key) ? '—' : `${value}${unitLabel}`);
   const estimatedFields = Array.isArray(food?.estimated) ? food.estimated : [];
   const NUTRIENT_LABELS = { kcal: 'พลังงาน', protein: 'โปรตีน', carbs: 'คาร์บ', fat: 'ไขมัน' };
 
   // Keep the same total weight when switching units.
   const changeUnit = (nextUnit) => {
-    const nextAmount = grams / unitGrams[nextUnit];
+    if (locked.current || nextUnit === unit || invalidAmount) return;
+    const next = convertAmount(grams, unitGrams[nextUnit], nextUnit === 'กรัม' ? 1 : 0.5, maxAmount(nextUnit));
+    if (next == null) {
+      setUnitError(`น้ำหนักนี้อยู่นอกช่วงของหน่วย ${nextUnit} จึงคงหน่วยเดิมไว้`);
+      return;
+    }
     setUnit(nextUnit);
-    setAmount(
-      nextUnit === 'กรัม'
-        ? Math.min(maxAmount(nextUnit), Math.max(1, Math.round(nextAmount)))
-        : Math.min(maxAmount(nextUnit), Math.max(0.5, roundToHalf(nextAmount)))
-    );
+    updateDraft(next);
   };
 
   const confirmSave = async () => {
-    if (saving) return;
+    if (blocked || locked.current) return;
+    locked.current = true;
     setSaving(true);
     setSaveError('');
     try {
       await addFoodLog({
         name: food.name,
         meal,
-        kcal: scaled.kcal,
-        protein: scaled.protein,
-        carbs: scaled.carbs,
-        fat: scaled.fat,
+        ...scaled,
         // Weighed food is one serving; the weight itself is in `grams`.
         servings: isGrams ? 1 : amount,
         unit,
         grams,
         foodId: food.foodId,
         source: 'portion',
-      }, pastDay || undefined);
-      // Back to the tabs already open below, so Home still shows the day being filled in.
-      hapticSuccess();
-      navigation.popTo('Tabs', { screen: 'Home' });
+      }, dateKey);
+      setSaved(true);
     } catch (error) {
-      // Keep the screen open (values intact) so the user can retry saving.
+      locked.current = false;
       setSaveError(error?.message || 'บันทึกไม่สำเร็จ กรุณาลองใหม่อีกครั้ง');
-    } finally {
       setSaving(false);
+      return;
     }
+    setSaving(false);
+    hapticSuccess();
   };
 
   if (!food) {
@@ -233,7 +247,7 @@ export default function PortionScreen({ navigation, route }) {
     : 'เลือกปริมาณด้านล่างเพื่อดูค่าตามที่รับประทาน';
   const servingKcal = isMissing('kcal')
     ? '—'
-    : nutritionForGrams(base, servingGrams || 100).kcal;
+    : nutritionForGrams(per100, servingGrams || 100).kcal;
   const kcalLine = food.servingUnit
     ? `${estimatedFields.includes('kcal') ? '≈' : ''}${servingKcal} kcal / ${food.servingUnit.unit}`
     : '';
@@ -258,7 +272,7 @@ export default function PortionScreen({ navigation, route }) {
           </Text>
           <Text style={food.servingUnit ? styles.identityServing : styles.identityMeta}>{servingLine}</Text>
           {!!kcalLine && <Text style={styles.identityKcal}>{kcalLine}</Text>}
-          {estimatedFields.length > 0 && missingNutrients.length === 0 ? (
+          {estimatedFields.length > 0 ? (
             <Text style={styles.identityMeta}>≈ บางค่าคำนวณจากสารอาหารอื่น เพราะตารางข้อมูลต้นทางไม่ได้ระบุไว้</Text>
           ) : null}
         </Card>
@@ -266,88 +280,97 @@ export default function PortionScreen({ navigation, route }) {
         {missingNutrients.length > 0 ? (
           <Banner
             tone="warning"
-            message={`เมนูนี้ไม่มีข้อมูล${missingNutrients.map((key) => NUTRIENT_LABELS[key]).join(' ')} ค่าที่ขาดจะนับเป็น 0 ในบันทึก ลองเลือกเมนูใกล้เคียงอื่นถ้ามี`}
+            message={`บันทึกไม่ได้เพราะขาดข้อมูล${missingNutrients.map((key) => NUTRIENT_LABELS[key]).join(' ')} กรุณาเลือกเมนูที่มีข้อมูลครบ`}
           />
         ) : null}
 
-        {/* Meal + portion controls */}
-        <Card style={styles.sectionCard}>
-          <Text style={styles.fieldLabel}>มื้ออาหาร</Text>
-          <View style={styles.mealWrap}>
-            <SegmentedControl options={MEAL_SEGMENTS} value={meal} onChange={setMeal} label="มื้ออาหาร" />
-          </View>
-
-          <PortionStepper
-            amount={amount}
-            onChange={setAmount}
-            step={isGrams ? 10 : 0.5}
-            min={isGrams ? 1 : 0.5}
-            max={maxAmount(unit)}
-            label="จำนวน"
-            unit={isGrams ? unit : `${unit} ${formatApproxGrams(grams)}`}
-          />
-
-          {food.servingUnit?.eggSize ? (
-            <View style={styles.eggSizeSection}>
-              <Text style={styles.fieldLabel}>ขนาดไข่ไก่</Text>
-              <View style={styles.eggSizeOptions} accessibilityRole="radiogroup" accessibilityLabel="เลือกเบอร์ไข่ไก่">
-                {eggSizes.map((option) => {
-                  const selected = eggSize === option.size;
-                  return (
-                    <Pressable
-                      key={option.size}
-                      onPress={() => setEggSize(option.size)}
-                      accessibilityRole="radio"
-                      accessibilityState={{ selected }}
-                      accessibilityLabel={`เบอร์ ${option.size} ประมาณ ${option.grams} กรัมส่วนที่กินได้`}
-                      style={[
-                        styles.eggSizeOption,
-                        selected && styles.eggSizeOptionSelected,
-                      ]}
-                    >
-                      <Text style={[
-                        styles.eggSizeOptionText,
-                        selected && styles.eggSizeOptionTextSelected,
-                      ]}>
-                        {`เบอร์ ${option.size}`}
-                      </Text>
-                      <Text style={[styles.eggSizeOptionGrams, selected && styles.eggSizeOptionTextSelected]}>
-                        {`${option.grams} กรัม`}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-              <Text style={styles.hint}>
-                น้ำหนักต่อฟองโดยประมาณ ไม่รวมเปลือก
-              </Text>
+        {invalidDate && <Banner tone="error" message="วันที่ไม่ถูกต้องหรืออยู่ในอนาคต กรุณาย้อนกลับไปเลือกวันใหม่" />}
+        {invalidMeal && <Banner tone="warning" message="กรุณาเลือกมื้ออาหารอีกครั้ง" />}
+        <View pointerEvents={saving || saved ? 'none' : 'auto'}>
+          <Card style={styles.sectionCard}>
+            <Text style={styles.fieldLabel}>มื้ออาหาร</Text>
+            <View style={styles.mealWrap}>
+              <SegmentedControl options={MEAL_SEGMENTS} value={meal} onChange={(value) => !locked.current && setMeal(value)} label="มื้ออาหาร" />
             </View>
-          ) : null}
 
-          <Text style={[styles.fieldLabel, styles.unitLabel]}>หน่วย</Text>
-          <SegmentedControl options={unitOptions} value={unit} onChange={changeUnit} label="หน่วย" size="sm" />
-          <Text style={styles.hint}>
-            {food.servingUnit
-              ? `น้ำหนักต่อ${food.servingUnit.unit}เป็นค่าประมาณ (${servingNote(food.servingUnit)}) เลือก “กรัม” หากชั่งได้`
-              : UNIT_HINT}
-          </Text>
-        </Card>
+            <PortionStepper
+              amount={amount}
+              inputValue={draft}
+              onInputChange={updateDraft}
+              disabled={saving || saved}
+              onChange={updateDraft}
+              step={isGrams ? 10 : 0.5}
+              min={minAmount}
+              max={maxAmount(unit)}
+              label="จำนวน"
+              unit={isGrams || invalidAmount ? unit : `${unit} ${formatApproxGrams(grams)}`}
+            />
 
-        {/* Live calculation */}
-        <View style={styles.calcCard} accessibilityRole="alert" accessibilityLiveRegion="polite">
-          <Text style={styles.calcLabel}>
-            ประมาณการ · {amount} {unit} ({grams} กรัม)
-          </Text>
-          <View style={styles.calcKcalRow}>
-            <Text style={styles.calcKcal}>{shown('kcal', scaled.kcal)}</Text>
-            <Text style={styles.calcKcalUnit}>kcal</Text>
-          </View>
-          <Text style={styles.calcMacros}>
-            P {shown('protein', scaled.protein, 'g')} · C {shown('carbs', scaled.carbs, 'g')} · F {shown('fat', scaled.fat, 'g')}
-          </Text>
-          <Text style={styles.calcNote}>ค่าตามปริมาณที่เลือก · น้ำหนักต่อหน่วยเป็นค่าประมาณ</Text>
+            {food.servingUnit?.eggSize ? (
+              <View style={styles.eggSizeSection}>
+                <Text style={styles.fieldLabel}>ขนาดไข่ไก่</Text>
+                <View style={styles.eggSizeOptions} accessibilityRole="radiogroup" accessibilityLabel="เลือกเบอร์ไข่ไก่">
+                  {eggSizes.map((option) => {
+                    const selected = eggSize === option.size;
+                    return (
+                      <Pressable
+                        key={option.size}
+                        onPress={() => !locked.current && setEggSize(option.size)}
+                        accessibilityRole="radio"
+                        accessibilityState={{ selected }}
+                        accessibilityLabel={`เบอร์ ${option.size} ประมาณ ${option.grams} กรัมส่วนที่กินได้`}
+                        style={[
+                          styles.eggSizeOption,
+                          selected && styles.eggSizeOptionSelected,
+                        ]}
+                      >
+                        <Text style={[
+                          styles.eggSizeOptionText,
+                          selected && styles.eggSizeOptionTextSelected,
+                        ]}>
+                          {`เบอร์ ${option.size}`}
+                        </Text>
+                        <Text style={[styles.eggSizeOptionGrams, selected && styles.eggSizeOptionTextSelected]}>
+                          {`${option.grams} กรัม`}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+                <Text style={styles.hint}>
+                  น้ำหนักต่อฟองโดยประมาณ ไม่รวมเปลือก
+                </Text>
+              </View>
+            ) : null}
+
+            <Text style={[styles.fieldLabel, styles.unitLabel]}>หน่วย</Text>
+            <SegmentedControl options={unitOptions} value={unit} onChange={changeUnit} label="หน่วย" size="sm" />
+            <Text style={styles.hint}>
+              {food.servingUnit
+                ? `น้ำหนักต่อ${food.servingUnit.unit}เป็นค่าประมาณ (${servingNote(food.servingUnit)}) เลือก “กรัม” หากชั่งได้`
+                : UNIT_HINT}
+            </Text>
+          </Card>
+
         </View>
-
+        {!!unitError && <Banner tone="warning" message={unitError} />}
+        {invalidAmount ? (
+          <Banner tone="error" message={`กรอกจำนวน ${minAmount}–${maxAmount(unit)} ${unit} ให้น้ำหนักอย่างน้อย 1 กรัม`} />
+        ) : (
+          <View style={styles.calcCard} accessibilityRole="alert" accessibilityLiveRegion="polite">
+            <Text style={styles.calcLabel}>
+              ประมาณการ · {amount} {unit} ({grams} กรัม)
+            </Text>
+            <View style={styles.calcKcalRow}>
+              <Text style={styles.calcKcal}>{shown('kcal', scaled.kcal)}</Text>
+              <Text style={styles.calcKcalUnit}>kcal</Text>
+            </View>
+            <Text style={styles.calcMacros}>
+              P {shown('protein', scaled.protein, 'g')} · C {shown('carbs', scaled.carbs, 'g')} · F {shown('fat', scaled.fat, 'g')}
+            </Text>
+            <Text style={styles.calcNote}>ค่าตามปริมาณที่เลือก · น้ำหนักต่อหน่วยเป็นค่าประมาณ</Text>
+          </View>
+        )}
         <Text style={styles.hint}>
           {`เป็นตัวอย่างก่อนบันทึก ยังไม่รวมในยอด${pastDay ? 'ของวันนั้น' : 'วันนี้'} ย้อนกลับได้โดยไม่บันทึกการเปลี่ยนแปลง`}
         </Text>
@@ -355,7 +378,8 @@ export default function PortionScreen({ navigation, route }) {
         {!!saveError && <Banner tone="error" message={saveError} onDismiss={() => setSaveError('')} />}
 
         <PrimaryButton
-          title={`บันทึก${pastDay ? `ลง${pastDayText}` : ''} ${amount} ${unit} · ${shown('kcal', scaled.kcal)} kcal`}
+          disabled={blocked}
+          title={saved ? 'บันทึกแล้ว' : blocked && !saving ? 'ตรวจสอบข้อมูลก่อนบันทึก' : `บันทึก${pastDay ? `ลง${pastDayText}` : ''} ${amount} ${unit} · ${shown('kcal', scaled.kcal)} kcal`}
           icon="checkmark"
           onPress={confirmSave}
           loading={saving}

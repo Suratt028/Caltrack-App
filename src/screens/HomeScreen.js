@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, View, ScrollView, Pressable, Platform, useWindowDimensions } from 'react-native';
+import { AppState, ActivityIndicator, View, ScrollView, Pressable, Platform, useWindowDimensions } from 'react-native';
 import { Text } from '../components/AppText';
 import PressableScale from '../components/PressableScale';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -25,14 +25,15 @@ import { confirmAction } from '../utils/confirm';
 import { compareEntryTimes, entryClock, entryServing } from '../utils/logEntry';
 import { previousDayKey } from '../utils/logDate';
 import { repeatEntry } from '../utils/quickPicks';
+import { calendarOffset, nextMidnightDelay, homeLogsState, mealBatch, copyBatch, undoBatch } from '../utils/homeMeal';
 import styles from '../style/screens/HomeScreenStyles';
 
 const formatNumber = (v) => Math.round(Number(v) || 0).toLocaleString('th-TH');
 
 const sortByTime = (a, b) => compareEntryTimes(a.time, b.time);
 
-function dateForOffset(offset) {
-  const date = new Date();
+function dateForOffset(offset, today) {
+  const date = new Date(today);
   date.setDate(date.getDate() + offset);
   return date;
 }
@@ -45,20 +46,47 @@ export default function HomeScreen({ navigation }) {
   const { width, fontScale } = useWindowDimensions();
   const compact = width / fontScale < 370;
   const { profile } = useProfile();
-  const { getDayTotals, logsByDay, addFoodLog, removeFoodLog, updateFoodLog } = useFoodLogs();
+  const { isLogsLoading, isLogsError, isLogsStale, retryLogs, getDayTotals, logsByDay, addFoodLog, removeFoodLog, updateFoodLog } = useFoodLogs();
+  const logsState = homeLogsState(isLogsLoading, isLogsError);
+  const latestLogs = useRef(logsByDay);
+  React.useLayoutEffect(() => { latestLogs.current = logsByDay; }, [logsByDay]);
   const { weightsByDay } = useWeights();
   const [notice, setNotice] = useState(null);
   // 0 = today, -1 = yesterday, …; the header arrows move between days.
   const [showHealth, setShowHealth] = useState(false);
-  const [dayOffset, setDayOffset] = useState(0);
+  const [today, setToday] = useState(() => new Date());
+  const [pinned, setPinned] = useState(null);
+  const dayOffset = pinned ? calendarOffset(pinned, today) : 0;
+  const setDayOffset = (offset) => setPinned(offset < 0 ? dateForOffset(offset, today) : null);
+
+  useEffect(() => {
+    let timer;
+    const refresh = () => {
+      clearTimeout(timer);
+      const now = new Date();
+      setToday(now);
+      timer = setTimeout(refresh, nextMidnightDelay(now));
+    };
+    refresh();
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') refresh();
+    });
+    const unsubscribe = navigation.addListener('focus', refresh);
+    return () => {
+      clearTimeout(timer);
+      subscription.remove();
+      unsubscribe();
+    };
+  }, [navigation]);
   const noticeTimer = useRef(null);
   const [editing, setEditing] = useState(null); // { entry, dateKey }
   const [copyingMeal, setCopyingMeal] = useState(null);
   const copying = useRef(false); // blocks a second tap before the next render
-  const [copied, setCopied] = useState(null); // { meal, dateKey, tone, message, entryIds, undo? }
+  const [copies, setCopies] = useState({});
+  const batches = useRef(new Map());
 
   const isToday = dayOffset === 0;
-  const selectedDate = dateForOffset(dayOffset);
+  const selectedDate = dateForOffset(dayOffset, today);
   const selectedKey = todayKey(selectedDate);
   const rawTotals = getDayTotals(selectedKey) || {};
   const totals = {
@@ -95,77 +123,66 @@ export default function HomeScreen({ navigation }) {
 
   // Once a copied entry is edited or removed by hand, undoing the copy would throw
   // away that change, so the offer goes.
-  const dropCopyUndo = (entryId) => {
-    setCopied((current) => (current?.entryIds.includes(entryId) ? null : current));
+  const publishBatch = (key, batch) => {
+    if (batch) batches.current.set(key, batch);
+    else batches.current.delete(key);
+    setCopies(Object.fromEntries(batches.current));
   };
 
-  const askRemove = (entry, onConfirmed) => {
+  const dropCopyUndo = (entryId, dateKey) => {
+    for (const [key, batch] of batches.current) {
+      if (batch.dateKey === dateKey && batch.saved.some((row) => row.id === entryId)) publishBatch(key, null);
+    }
+  };
+
+  const askRemove = (entry, onConfirmed, dateKey = selectedKey) => {
+    if (copying.current) return;
     confirmAction({
-      title: `ลบรายการนี้ออกจากบันทึก${isToday ? 'วันนี้' : ''}?`,
+      title: `ลบรายการนี้ออกจากบันทึก${dateKey === todayKey() ? 'วันนี้' : ''}?`,
       message: `${entry.name} · ${Math.round(Number(entry.kcal) || 0)} kcal`,
       confirmLabel: 'ลบรายการ',
       onConfirm: async () => {
+        if (copying.current) return;
+        copying.current = true;
         onConfirmed?.();
         try {
-          await removeFoodLog(entry.id, selectedKey);
-          dropCopyUndo(entry.id);
+          await removeFoodLog(entry.id, dateKey);
+          dropCopyUndo(entry.id, dateKey);
           showNotice(`ลบ "${entry.name}" แล้ว`);
         } catch (error) {
           showNotice(error?.message || 'ลบรายการไม่สำเร็จ กรุณาลองใหม่อีกครั้ง', 'error');
+        } finally {
+          copying.current = false;
         }
       },
     });
   };
 
   const saveEdit = async (patch) => {
-    await updateFoodLog(editing.entry.id, editing.dateKey, patch);
-    dropCopyUndo(editing.entry.id);
-    setEditing(null);
-    showNotice(`แก้ไข "${patch.name || editing.entry.name}" แล้ว`);
+    if (copying.current) throw new Error('กรุณารอให้บันทึกเสร็จ');
+    copying.current = true;
+    try {
+      await updateFoodLog(editing.entry.id, editing.dateKey, patch);
+      dropCopyUndo(editing.entry.id, editing.dateKey);
+      setEditing(null);
+      showNotice(`แก้ไข "${patch.name || editing.entry.name}" แล้ว`);
+    } finally {
+      copying.current = false;
+    }
   };
 
-  // Logs a meal from the day before again, on the day being viewed.
-  const copyMeal = async (meal, entries) => {
-    if (copying.current) return;
+  const runBatch = async (key, batch, undo = false) => {
+    if (copying.current || editing || logsState !== 'ready') return;
+    const current = batches.current.get(key);
+    if (current && current !== batch) return;
+    if (!current && (undo || batch.message || latestLogs.current[batch.dateKey]?.some((e) => e.meal === batch.meal))) return;
     copying.current = true;
-    const dateKey = selectedKey;
-    const savedIds = [];
-    setCopyingMeal(meal);
-    setCopied(null);
-    const undo = async () => {
-      setCopied(null);
-      try {
-        while (savedIds.length) {
-          await removeFoodLog(savedIds[savedIds.length - 1], dateKey);
-          savedIds.pop();
-        }
-      } catch (error) {
-        setCopied({
-          meal,
-          dateKey,
-          tone: 'error',
-          message: error?.message || 'เลิกทำไม่สำเร็จ ลบทีละรายการได้',
-          entryIds: [...savedIds],
-          undo,
-        });
-      }
-    };
+    setCopyingMeal(batch.meal);
     try {
-      for (const entry of entries) {
-        const saved = await addFoodLog(repeatEntry(entry, meal), dateKey);
-        savedIds.push(saved.id);
-      }
-      setCopied({ meal, dateKey, tone: 'success', message: `เพิ่ม ${entries.length} รายการแล้ว`, entryIds: [...savedIds], undo });
-    } catch (error) {
-      const reason = error?.message || 'บันทึกไม่สำเร็จ กรุณาลองใหม่อีกครั้ง';
-      setCopied({
-        meal,
-        dateKey,
-        tone: 'error',
-        message: savedIds.length ? `เพิ่มได้ ${savedIds.length} จาก ${entries.length} รายการ · ${reason}` : reason,
-        entryIds: [...savedIds],
-        undo: savedIds.length ? undo : undefined,
-      });
+      const result = undo
+        ? await undoBatch(batch, (day) => latestLogs.current[day] || [], removeFoodLog)
+        : await copyBatch(batch, (entry, day, retryKey) => addFoodLog(repeatEntry(entry, batch.meal), day, retryKey));
+      publishBatch(key, result);
     } finally {
       copying.current = false;
       setCopyingMeal(null);
@@ -194,7 +211,7 @@ export default function HomeScreen({ navigation }) {
     <View style={styles.dayStrip}>
       {Array.from({ length: dayCount }, (_, i) => {
         const offset = endOffset - dayCount + 1 + i;
-        const date = dateForOffset(offset);
+        const date = dateForOffset(offset, today);
         const active = offset === dayOffset;
         const logged = !!logsByDay[todayKey(date)]?.length;
         return (
@@ -220,7 +237,7 @@ export default function HomeScreen({ navigation }) {
   const dayNav = (
     <View style={[styles.dateSwitcher, isDesktop && styles.dateSwitcherDesktop]}>
       <Pressable
-        onPress={() => setDayOffset((offset) => offset - 1)}
+        onPress={() => setDayOffset(dayOffset - 1)}
         accessibilityRole="button"
         accessibilityLabel="ดูวันก่อนหน้า"
         hitSlop={4}
@@ -233,7 +250,7 @@ export default function HomeScreen({ navigation }) {
         {dayTitle !== dateLabel ? <Text style={styles.dateText}>{dateLabel}</Text> : null}
       </View>
       <Pressable
-        onPress={() => setDayOffset((offset) => Math.min(0, offset + 1))}
+        onPress={() => setDayOffset(Math.min(0, dayOffset + 1))}
         disabled={isToday}
         accessibilityRole="button"
         accessibilityLabel="ดูวันถัดไป"
@@ -256,6 +273,10 @@ export default function HomeScreen({ navigation }) {
     <>
       {/* Scheduled notices from the admin (maintenance, updates…) */}
       <AnnouncementsBanner />
+      {isLogsStale && (
+        <Banner tone="warning" message="กำลังแสดงบันทึกที่เก็บไว้ ข้อมูลล่าสุดยังโหลดไม่สำเร็จ"
+          actionTitle="ลองอีกครั้ง" onAction={() => retryLogs()} />
+      )}
       {isDemoUser(user) ? (
         <Card style={[styles.block, styles.mintCard, styles.demo]}>
           <View style={styles.flex}>
@@ -418,7 +439,8 @@ export default function HomeScreen({ navigation }) {
       <View style={styles.block}>
         {mealGroups.map((group) => {
           const copyable = group.entries.length ? [] : dayBeforeEntries.filter((entry) => entry.meal === group.key);
-          const copyNotice = copied?.meal === group.key && copied.dateKey === selectedKey ? copied : null;
+          const batchKey = selectedKey + ':' + group.key;
+          const copyNotice = copies[batchKey];
           const groupKcal = group.entries.reduce((sum, entry) => sum + (Number(entry.kcal) || 0), 0);
           return (
             <View key={group.key} style={styles.mealGroup}>
@@ -450,14 +472,16 @@ export default function HomeScreen({ navigation }) {
                   tone={copyNotice.tone}
                   message={copyNotice.message}
                   actionTitle="เลิกทำ"
-                  onAction={copyNotice.undo}
-                  onDismiss={() => setCopied(null)}
+                  onAction={!copyingMeal && copyNotice.saved.length ? () => runBatch(batchKey, copyNotice, true) : undefined}
+                  onDismiss={!copyingMeal ? () => publishBatch(batchKey, null) : undefined}
                   style={styles.mealNotice}
                 />
               ) : null}
-              {copyable.length > 0 ? (
+              {copyNotice && copyNotice.items.length > copyNotice.saved.length ? (
+                <PrimaryButton title="ลองเพิ่มรายการที่เหลือ" disabled={!!copyingMeal} onPress={() => runBatch(batchKey, copyNotice)} />
+              ) : !copyNotice && copyable.length > 0 ? (
                 <PressableScale
-                  onPress={() => copyMeal(group.key, copyable)}
+                  onPress={() => runBatch(batchKey, mealBatch(selectedKey, group.key, copyable))}
                   disabled={!!copyingMeal}
                   accessibilityRole="button"
                   accessibilityLabel={`เพิ่ม${group.label}เหมือน${isToday ? 'เมื่อวาน' : 'วันก่อนหน้า'} ${copyable.map((entry) => entry.name).join(' ')}`}
@@ -489,8 +513,8 @@ export default function HomeScreen({ navigation }) {
                   unit={entry.unit}
                   grams={entry.grams}
                   kcal={entry.kcal}
-                  onEdit={() => setEditing({ entry, dateKey: selectedKey })}
-                  onRemove={() => askRemove(entry)}
+                  onEdit={copyingMeal ? undefined : () => !copying.current && setEditing({ entry, dateKey: selectedKey })}
+                  onRemove={copyingMeal ? undefined : () => askRemove(entry)}
                 />
               ))}
               </View>
@@ -509,7 +533,7 @@ export default function HomeScreen({ navigation }) {
     : `${dayTitle} · ${kcalLeft >= 0 ? 'เหลือ' : 'เกินเป้า'} ${formatNumber(Math.abs(kcalLeft))} kcal`;
 
   const editSheet = (
-    <EntryEditSheet entry={editing?.entry ?? null} onClose={() => setEditing(null)} onSave={saveEdit} onRemove={() => askRemove(editing.entry, () => setEditing(null))} />
+    <EntryEditSheet entry={editing?.entry ?? null} onClose={() => setEditing(null)} onSave={saveEdit} onRemove={() => askRemove(editing.entry, () => setEditing(null), editing.dateKey)} />
   );
 
   const nextMealKey = defaultMealForNow();
@@ -545,7 +569,22 @@ export default function HomeScreen({ navigation }) {
     </Card>
   ) : null;
 
-  // ----- Layouts ------------------------------------------------------------------
+  if (logsState !== 'ready') {
+    return (
+      <SafeAreaView style={styles.safe} edges={['top']}>
+        <View style={styles.content}>
+          {noticeBanner}
+          {logsState === 'error' ? (
+            <Banner tone="error" message="โหลดบันทึกอาหารไม่สำเร็จ" actionTitle="ลองอีกครั้ง" onAction={() => retryLogs()} />
+          ) : (
+            <ActivityIndicator accessibilityLabel="กำลังโหลดบันทึกอาหาร" color={colors.primary} />
+          )}
+        </View>
+        {editSheet}
+      </SafeAreaView>
+    );
+  }
+
 
   if (isDesktop) {
     return (

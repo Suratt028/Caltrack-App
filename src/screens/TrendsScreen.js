@@ -1,5 +1,6 @@
-import React, { useMemo, useState } from 'react';
-import { View, Pressable, Platform, useWindowDimensions } from 'react-native';
+import React, { useEffect, useMemo, useState } from 'react';
+import { AppState, View, Pressable, Platform, useWindowDimensions } from 'react-native';
+import { nextMidnightDelay } from '../utils/homeMeal';
 import { Text } from '../components/AppText';
 import { TextInput } from '../components/AppTextInput';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -59,7 +60,7 @@ const shortDateFull = (key) => {
 
 export default function TrendsScreen({ navigation }) {
   const { profile } = useProfile();
-  const { logsByDay } = useFoodLogs();
+  const { logsByDay, isLogsError, isLogsLoading, retryLogs } = useFoodLogs();
   const { weightsByDay, logWeight } = useWeights();
   const { width: windowWidth } = useWindowDimensions();
   // Mirrors the web breakpoints: controls sit side by side from sm (640),
@@ -79,7 +80,21 @@ export default function TrendsScreen({ navigation }) {
   const [weightError, setWeightError] = useState('');
   const [selectedMacroDate, setSelectedMacroDate] = useState(null);
 
-  const today = todayKey();
+  const [today, setToday] = useState(() => todayKey());
+  useEffect(() => {
+    let timer;
+    const refresh = () => {
+      clearTimeout(timer);
+      const now = new Date();
+      setToday(todayKey(now));
+      timer = setTimeout(refresh, nextMidnightDelay(now) + 50);
+    };
+    refresh();
+    const sub = AppState.addEventListener('change', state => {
+      if (state === 'active') refresh();
+    });
+    return () => { clearTimeout(timer); sub.remove(); };
+  }, []);
   const goal = Number(profile?.calorieGoal) > 0 ? Number(profile.calorieGoal) : null;
   const macroGoals = goal ? profile?.macroGoals || calculateAgeBasedMacroGoals(goal, profile) : null;
   const windowLength = Number(range) || 7;
@@ -87,7 +102,8 @@ export default function TrendsScreen({ navigation }) {
   // Selected window: last 7 / 30 days (optionally shifted back) or a custom range.
   const days = useMemo(() => {
     if (range === 'custom') {
-      if (!isDateKey(customFrom) || !isDateKey(customTo) || customFrom > customTo) return [];
+      if (!isDateKey(customFrom) || !isDateKey(customTo) || customFrom > customTo ||
+          customTo > today || customTo > shiftKey(customFrom, 59)) return [];
       const out = [];
       let cursor = customFrom;
       let guard = 0;
@@ -101,7 +117,7 @@ export default function TrendsScreen({ navigation }) {
     const back = rangeOffset * windowLength;
     const base = lastNDays(windowLength);
     return back > 0 ? base.map((key) => shiftKey(key, -back)) : base;
-  }, [range, rangeOffset, windowLength, customFrom, customTo]);
+  }, [range, rangeOffset, windowLength, customFrom, customTo, today]);
 
   const rangeDays = useMemo(() => summarizeDays(logsByDay, days, goal || 0, today), [logsByDay, days, goal, today]);
   const dayData = useMemo(() => rangeDays.filter((day) => day.logged), [rangeDays]);
@@ -151,17 +167,18 @@ export default function TrendsScreen({ navigation }) {
   const customError = range !== 'custom' || days.length > 0
     ? ''
     : isDateKey(customFrom) && isDateKey(customTo)
-      ? 'วันเริ่มต้นต้องไม่เกินวันสิ้นสุด'
+      ? customFrom > customTo ? 'วันเริ่มต้นต้องไม่เกินวันสิ้นสุด'
+        : customTo > today ? 'วันสิ้นสุดต้องไม่เกินวันนี้' : 'เลือกได้สูงสุด 60 วันต่อครั้ง'
       : 'กรอกวันที่ให้ครบ เช่น 2026-12-31';
 
   const canGoForward =
     range === 'custom'
-      ? isDateKey(customFrom) && isDateKey(customTo) && customTo < today
+      ? days.length > 0 && shiftKey(customTo, days.length) <= today
       : rangeOffset > 0;
 
   const moveRange = (direction) => {
     if (range === 'custom') {
-      if (!isDateKey(customFrom) || !isDateKey(customTo)) return;
+      if (!days.length) return;
       const step = Math.max(days.length, 1);
       const nextFrom = shiftKey(customFrom, direction * step);
       const nextTo = shiftKey(customTo, direction * step);
@@ -336,6 +353,13 @@ export default function TrendsScreen({ navigation }) {
           </Card>
         )}
 
+        {isLogsError ? (
+          <Card>
+            <Banner tone="error" message="โหลดบันทึกอาหารไม่สำเร็จ" />
+            <PrimaryButton title="ลองใหม่" onPress={() => retryLogs()} />
+          </Card>
+        ) : isLogsLoading ? <Text>กำลังโหลดบันทึกอาหาร…</Text> : customError ? null : (
+        <>
         <Card style={styles.chartCard}>
           <Text style={styles.cardTitle}>จังหวะการบันทึกพลังงาน</Text>
           <ProfileCalorieCumulativeChart
@@ -496,6 +520,8 @@ export default function TrendsScreen({ navigation }) {
           style={styles.weightCard}
         />
 
+        </>
+        )}
         {/* Weight + BMI: stacked on mobile/tablet, side by side on desktop */}
         <View style={isLgUp ? styles.twoCol : undefined}>
         <Card style={[styles.weightCard, isLgUp && styles.twoColItem]}>
