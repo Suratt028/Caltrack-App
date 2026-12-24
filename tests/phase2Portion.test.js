@@ -19,6 +19,10 @@ test('keep rounded grams across unit changes', () => {
     }
   }
 });
+test('a converted amount has no more decimals than the weight needs', () => {
+  assert.equal(convertAmount(100, 70, 0.5, 20), 1.43);
+  assert.equal(convertAmount(140, 70, 0.5, 20), 2);
+});
 test('reject conversion outside target limits instead of clamping', () => {
   assert.equal(convertAmount(10, 250, 0.5, 20), null);
   assert.equal(convertAmount(2001, 1, 1, 2000), null);

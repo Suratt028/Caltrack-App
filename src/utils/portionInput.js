@@ -16,10 +16,13 @@ export function parseAmount(raw, min, max) {
   return value >= min && value <= max ? value : null;
 }
 
+// The shortest amount that still weighs the same: 100 g of a 70 g bun is 1.43, not 1.42857.
 export function convertAmount(grams, weight, min, max) {
-  const amount = Number((grams / weight).toFixed(5));
-  return amount >= min && amount <= max && Math.round(amount * weight) === grams
-    ? amount : null;
+  for (let digits = 0; digits <= 5; digits += 1) {
+    const amount = Number((grams / weight).toFixed(digits));
+    if (Math.round(amount * weight) === grams) return amount >= min && amount <= max ? amount : null;
+  }
+  return null;
 }
 
 export function missingValue(value) {
