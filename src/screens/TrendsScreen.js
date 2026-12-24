@@ -537,7 +537,7 @@ export default function TrendsScreen({ navigation }) {
           <View style={styles.weightInputRow}>
             <TextInput
               style={styles.weightInput}
-              placeholder={`น้ำหนักวันนี้ (กก.) เช่น ${profile?.weightKg || 60}`}
+              placeholder={`เช่น ${profile?.weightKg || 60} กก.`}
               placeholderTextColor={colors.inkFaint}
               keyboardType="decimal-pad"
               value={weightInput}
