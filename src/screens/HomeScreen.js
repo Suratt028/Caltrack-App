@@ -369,6 +369,10 @@ export default function HomeScreen({ navigation }) {
         <Text style={styles.sectionTitle}>BMI และคำแนะนำสุขภาพ</Text>
         <Ionicons name={showHealth ? 'chevron-up' : 'chevron-down'} size={20} color={colors.primary} />
       </Pressable>
+      {/* Never folded away: the goals above are only an estimate under 18. */}
+      {Number(profile.age) < 18 ? (
+        <Text style={styles.explainText}>ผู้มีอายุต่ำกว่า 18 ปีควรปรึกษาแพทย์หรือนักกำหนดอาหารก่อนใช้เป้าหมายพลังงานหรือสารอาหารในแอป</Text>
+      ) : null}
       {showHealth && (
         <View>
           {bmiCategory ? (
@@ -396,9 +400,6 @@ export default function HomeScreen({ navigation }) {
           <Text style={styles.explainText}>
             หากมีโรคไตหรือการทำงานของไตลดลง หรือมีโรคประจำตัวอื่น เป้าหมายโปรตีนและพลังงานอาจต้องปรับเฉพาะบุคคล ควรปรึกษาแพทย์หรือนักกำหนดอาหารก่อนเปลี่ยนเป้าหมาย
           </Text>
-          {Number(profile.age) < 18 ? (
-            <Text style={styles.explainText}>ผู้มีอายุต่ำกว่า 18 ปีควรปรึกษาแพทย์หรือนักกำหนดอาหารก่อนใช้เป้าหมายพลังงานหรือสารอาหารในแอป</Text>
-          ) : null}
         </View>
       )}
     </Card>
