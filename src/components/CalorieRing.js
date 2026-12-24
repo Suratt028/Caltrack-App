@@ -61,10 +61,10 @@ export default function CalorieRing({ consumed, goal, size = 220, strokeWidth = 
         />
       </Svg>
       <View style={[styles.centerLabel, { pointerEvents: 'none' }]}>
-        <Text style={[typography.stat, styles.value]}>{Math.round(shownNumber).toLocaleString('th-TH')}</Text>
+        <Text numberOfLines={1} adjustsFontSizeToFit style={[typography.stat, styles.value, size <= 168 && styles.smallValue]}>{Math.round(shownNumber).toLocaleString('th-TH')}</Text>
         <Text style={[styles.unit, isOver && styles.unitOver]}>kcal</Text>
         <Text style={[styles.caption, isOver && styles.captionOver]}>
-          {isOver ? 'เกินเป้าหมายวันนี้' : 'เหลือในวันนี้'}
+          {isOver ? 'เกินเป้าหมาย' : 'คงเหลือ'}
         </Text>
       </View>
     </View>

@@ -1,5 +1,5 @@
 import { StyleSheet } from 'react-native';
-import { colors, radius, spacing, size, fontSize, lineHeight, typography, shadows } from '../../theme/colors';
+import { colors, contentWidth, radius, spacing, size, fontSize, lineHeight, typography, shadows } from '../../theme/colors';
 
 export default StyleSheet.create({
   safe: {
@@ -7,6 +7,9 @@ export default StyleSheet.create({
     backgroundColor: colors.bg,
   },
   content: {
+    width: '100%',
+    maxWidth: contentWidth.form,
+    alignSelf: 'center',
     paddingHorizontal: spacing.ml,
     paddingTop: spacing.ml,
     paddingBottom: spacing.xxl,
@@ -15,7 +18,6 @@ export default StyleSheet.create({
     marginBottom: spacing.md,
   },
   mealWrap: {
-    maxWidth: 340,
     marginBottom: spacing.md,
   },
 
@@ -27,7 +29,9 @@ export default StyleSheet.create({
     minHeight: size.controlLg,
     backgroundColor: colors.card,
     borderRadius: radius.input,
-    marginBottom: spacing.lg,
+    marginBottom: spacing.md,
+    borderWidth: 1,
+    borderColor: colors.border,
     ...shadows.soft,
   },
   searchIcon: {
@@ -152,58 +156,22 @@ export default StyleSheet.create({
   },
 
   // Add manually
-  manualSection: {
-    marginTop: spacing.lg,
-  },
-  manualToggle: {
+  modeButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: colors.card,
-    borderWidth: 1,
-    borderColor: 'transparent',
-    borderRadius: radius.md,
-    padding: spacing.md,
-    ...shadows.soft,
-  },
-  manualTogglePressed: {
-    borderColor: colors.primary,
-    opacity: 0.95,
-  },
-  manualTile: {
-    width: 40,
-    height: 40,
-    borderRadius: radius.icon,
+    gap: spacing.xs,
     backgroundColor: colors.mint,
-    alignItems: 'center',
-    justifyContent: 'center',
+    paddingHorizontal: spacing.ms,
+    borderRadius: radius.pill,
+    minHeight: size.touch,
   },
-  manualTextCol: {
-    flex: 1,
-    minWidth: 0,
-    marginHorizontal: spacing.sm,
-  },
-  manualTitle: {
-    fontSize: fontSize.base,
-    fontWeight: '700',
-    color: colors.ink,
-  },
-  manualSubtitle: {
-    fontSize: fontSize.xs,
-    fontWeight: '400',
+  modeText: { ...typography.label, color: colors.primary },
+  formHint: {
     color: colors.inkMuted,
-    marginTop: spacing.xxs,
-  },
-  chevron: {
-    width: 24,
-    height: 24,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  chevronOpen: {
-    transform: [{ rotate: '90deg' }],
-  },
-  manualForm: {
-    marginTop: spacing.sm,
+    fontSize: fontSize.sm,
+    lineHeight: lineHeight.sm,
+    marginTop: spacing.xs,
+    marginBottom: spacing.md,
   },
   inputGroup: {
     marginBottom: spacing.sm,

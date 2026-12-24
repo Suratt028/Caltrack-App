@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, View, ScrollView, Pressable, Platform } from 'react-native';
+import { ActivityIndicator, View, ScrollView, Pressable, Platform, useWindowDimensions } from 'react-native';
 import { Text } from '../components/AppText';
 import PressableScale from '../components/PressableScale';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -42,11 +42,14 @@ export default function HomeScreen({ navigation }) {
   // Desktop web gets the two-column layout from the Figma desktop home.
   const { isDesktop: wide } = useDeviceLayout();
   const isDesktop = Platform.OS === 'web' && wide;
+  const { width, fontScale } = useWindowDimensions();
+  const compact = width / fontScale < 370;
   const { profile } = useProfile();
   const { getDayTotals, logsByDay, addFoodLog, removeFoodLog, updateFoodLog } = useFoodLogs();
   const { weightsByDay } = useWeights();
   const [notice, setNotice] = useState(null);
   // 0 = today, -1 = yesterday, …; the header arrows move between days.
+  const [showHealth, setShowHealth] = useState(false);
   const [dayOffset, setDayOffset] = useState(0);
   const noticeTimer = useRef(null);
   const [editing, setEditing] = useState(null); // { entry, dateKey }
@@ -73,9 +76,6 @@ export default function HomeScreen({ navigation }) {
   const macroGoals = hasGoal ? profile?.macroGoals || calculateAgeBasedMacroGoals(calorieGoal, profile) : null;
   const bmi = profile ? calculateBMI(profile.weightKg, profile.heightCm) : null;
   const bmiCategory = Number(profile?.age) >= 18 ? getBMICategory(bmi) : null;
-  const over = hasGoal && totals.kcal > calorieGoal;
-  const overBy = over ? totals.kcal - calorieGoal : 0;
-
   const greetingName = profile?.displayName || user?.displayName || 'คุณ';
   const dateLabel = selectedDate.toLocaleDateString('th-TH', {
     weekday: 'short',
@@ -182,15 +182,40 @@ export default function HomeScreen({ navigation }) {
   if (otherEntries.length > 0) {
     mealGroups.push({ key: 'other', label: 'อื่น ๆ', entries: otherEntries });
   }
-  const mealsWithEntries = MEALS.filter((meal) =>
-    todayEntries.some((entry) => entry.meal === meal.key)
-  ).length;
-  const dinnerEmpty = !todayEntries.some((entry) => entry.meal === 'dinner');
   const dayBeforeEntries = [...(logsByDay[previousDayKey(selectedKey)] || [])].sort(sortByTime);
   // Most recently eaten entry of the selected day (for the desktop "latest" card).
   const latestEntry = [...todayEntries].sort((a, b) => sortByTime(b, a))[0] || null;
 
   // ----- Blocks (shared by the phone and desktop layouts) ----------------------
+
+  const dayCount = compact ? 5 : 7;
+  const endOffset = Math.ceil(dayOffset / dayCount) * dayCount;
+  const dayStrip = (
+    <View style={styles.dayStrip}>
+      {Array.from({ length: dayCount }, (_, i) => {
+        const offset = endOffset - dayCount + 1 + i;
+        const date = dateForOffset(offset);
+        const active = offset === dayOffset;
+        const logged = !!logsByDay[todayKey(date)]?.length;
+        return (
+          <Pressable
+            key={offset}
+            accessibilityRole="button"
+            accessibilityState={{ selected: active }}
+            accessibilityLabel={date.toLocaleDateString('th-TH', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) + (logged ? ' มีบันทึกอาหาร' : ' ยังไม่มีบันทึก')}
+            onPress={() => setDayOffset(offset)}
+            style={({ pressed }) => [styles.day, active && styles.activeDay, pressed && styles.leafBtnPressed]}
+          >
+            <Text style={[styles.weekday, active && styles.activeInk]}>
+              {offset === 0 ? 'วันนี้' : date.toLocaleDateString('th-TH', { weekday: 'short' })}
+            </Text>
+            <Text style={[styles.dayNumber, active && styles.activeInk]}>{date.getDate()}</Text>
+            <View style={[styles.dot, logged && (active ? styles.activeDot : styles.loggedDot)]} />
+          </Pressable>
+        );
+      })}
+    </View>
+  );
 
   const dayNav = (
     <View style={[styles.dateSwitcher, isDesktop && styles.dateSwitcherDesktop]}>
@@ -232,10 +257,14 @@ export default function HomeScreen({ navigation }) {
       {/* Scheduled notices from the admin (maintenance, updates…) */}
       <AnnouncementsBanner />
       {isDemoUser(user) ? (
-        <Card style={[styles.block, styles.mintCard]}>
-          <Text style={styles.sectionTitle}>กำลังดูข้อมูลจำลอง</Text>
-          <Text style={styles.explainText}>ลองใช้ได้ทุกหน้า สิ่งที่บันทึกจะหายไปเมื่อออกจากตัวอย่าง</Text>
-          <PrimaryButton title="สมัครหรือเข้าสู่ระบบ" icon="log-in-outline" onPress={logout} style={styles.noGoalCta} />
+        <Card style={[styles.block, styles.mintCard, styles.demo]}>
+          <View style={styles.flex}>
+            <Text style={styles.demoTitle}>โหมดทดลอง</Text>
+            <Text style={styles.statLabel}>ข้อมูลจะหายเมื่อออกจากโหมดนี้</Text>
+          </View>
+          <Pressable accessibilityRole="button" onPress={logout} style={styles.headerLink}>
+            <Text style={styles.linkText}>สมัคร / เข้าสู่ระบบ</Text>
+          </Pressable>
         </Card>
       ) : null}
       {notice ? (
@@ -248,22 +277,22 @@ export default function HomeScreen({ navigation }) {
     /* Energy card — ring + consumed/goal stats + macro grid */
     <Card style={styles.block}>
       <View style={styles.energyHeader}>
-        <Text style={styles.sectionTitle}>พลังงาน{isToday ? 'วันนี้' : 'ของวันนั้น'}</Text>
+        <Text style={styles.sectionTitle}>{isToday ? 'พลังงานวันนี้' : 'สรุปพลังงาน'}</Text>
         <Pressable
           onPress={() => navigation.navigate('Profile')}
           accessibilityRole="link"
-          accessibilityLabel="ดูโปรไฟล์"
+          accessibilityLabel="ดูเป้าหมายในโปรไฟล์"
           accessibilityHint="เปิดหน้าโปรไฟล์เพื่อดูหรือแก้ไขเป้าหมายของคุณ"
           hitSlop={8}
           style={styles.headerLink}
         >
-          <Text style={styles.linkText}>ดูโปรไฟล์</Text>
+          <Text style={styles.linkText}>ดูเป้าหมาย ›</Text>
         </Pressable>
       </View>
 
-      <View style={styles.energyRow}>
+      <View style={[styles.energyRow, compact && styles.energyColumn]}>
         <CalorieRing consumed={totals.kcal} goal={calorieGoal} size={168} strokeWidth={14} />
-        <View style={styles.energyStats}>
+        <View style={compact ? styles.horizontalStats : styles.energyStats}>
           <View>
             <Text style={styles.statLabel}>กินแล้ว</Text>
             <Text style={styles.statValue}>
@@ -281,22 +310,12 @@ export default function HomeScreen({ navigation }) {
         </View>
       </View>
 
-      {over ? (
-        <Text style={styles.overText}>มากกว่าเป้าหมายที่ตั้งไว้ {formatNumber(overBy)} kcal</Text>
-      ) : null}
-
       <View style={styles.divider} />
 
-      <View style={[styles.macroGrid, isDesktop && styles.macroGridStacked]}>
-        <View style={styles.macroCell}>
-          <MacroBar label="โปรตีน" consumed={totals.protein} goal={macroGoals.protein} color={colors.protein} />
-        </View>
-        <View style={styles.macroCell}>
-          <MacroBar label="คาร์บ" consumed={totals.carbs} goal={macroGoals.carbs} color={colors.carbs} />
-        </View>
-        <View style={styles.macroCell}>
-          <MacroBar label="ไขมัน" consumed={totals.fat} goal={macroGoals.fat} color={colors.fat} />
-        </View>
+      <View style={styles.macroGrid}>
+        <MacroBar label="โปรตีน" consumed={totals.protein} goal={macroGoals.protein} color={colors.protein} />
+        <MacroBar label="คาร์บ" consumed={totals.carbs} goal={macroGoals.carbs} color={colors.carbs} />
+        <MacroBar label="ไขมัน" consumed={totals.fat} goal={macroGoals.fat} color={colors.fat} />
       </View>
     </Card>
   ) : (
@@ -341,42 +360,55 @@ export default function HomeScreen({ navigation }) {
 
   const healthBlock = profile ? (
     <Card style={styles.block}>
-      <Text style={styles.sectionTitle}>ข้อเสนอแนะสุขภาพ</Text>
-      {bmiCategory ? (
-        <Text style={styles.explainText}>
-          BMI ประมาณ {bmi.toFixed(1)} · {bmiCategory.label} (เกณฑ์คัดกรองผู้ใหญ่เอเชีย)
-        </Text>
-      ) : (
-        <Text style={styles.explainText}>BMI สำหรับผู้มีอายุต่ำกว่า 18 ปีต้องแปลผลด้วยเกณฑ์เฉพาะอายุและเพศ</Text>
-      )}
-      {bmiCategory?.key === 'low' ? (
-        <Text style={styles.explainText}>BMI ต่ำกว่าช่วงอ้างอิง ไม่ควรตั้งเป้าลดน้ำหนักจากตัวเลขนี้เพียงอย่างเดียว</Text>
-      ) : null}
-      {bmiCategory?.key === 'at_risk' ? (
-        <Text style={styles.explainText}>เริ่มมีความเสี่ยงตามเกณฑ์คัดกรอง ลองปรับพฤติกรรมอย่างค่อยเป็นค่อยไป โดย BMI ไม่ใช่การวินิจฉัยโรค</Text>
-      ) : null}
-      {bmiCategory?.key === 'obesity_1' || bmiCategory?.key === 'obesity_2' ? (
-        <Text style={styles.explainText}>BMI สูงกว่าช่วงอ้างอิง ไม่จำเป็นต้องลดน้ำหนักอย่างเร่งด่วนจากตัวเลข BMI เพียงค่าเดียว</Text>
-      ) : null}
-      {bmiCategory?.key === 'normal' && profile.goal === 'gain' ? (
-        <Text style={styles.explainText}>หากต้องการเพิ่มมวลกล้ามเนื้อ การฝึกแรงต้านและโภชนาการที่เหมาะสมเป็นทางเลือกได้ ไม่จำเป็นต้องลดน้ำหนักเพียงเพราะ BMI</Text>
-      ) : null}
-      <Text style={styles.explainText}>
-        โปรตีนคำนวณจากน้ำหนักและค่าอ้างอิงตามวัย (ผู้ใหญ่ 19 ปีขึ้นไปใช้ 0.8 กรัม/กก./วัน) แล้วแบ่งพลังงานที่เหลือเป็นคาร์บ 60% และไขมัน 40% เป็นค่าอ้างอิงทั่วไป ไม่ใช่เป้าหมายรักษาโรคหรือเพิ่มกล้ามเนื้อโดยเฉพาะ
-      </Text>
-      <Text style={styles.explainText}>
-        หากมีโรคไตหรือการทำงานของไตลดลง หรือมีโรคประจำตัวอื่น เป้าหมายโปรตีนและพลังงานอาจต้องปรับเฉพาะบุคคล ควรปรึกษาแพทย์หรือนักกำหนดอาหารก่อนเปลี่ยนเป้าหมาย
-      </Text>
+      <Pressable
+        style={styles.disclosure}
+        onPress={() => setShowHealth((shown) => !shown)}
+        accessibilityRole="button"
+        accessibilityState={{ expanded: showHealth }}
+      >
+        <Text style={styles.sectionTitle}>BMI และคำแนะนำสุขภาพ</Text>
+        <Ionicons name={showHealth ? 'chevron-up' : 'chevron-down'} size={20} color={colors.primary} />
+      </Pressable>
+      {/* Never folded away: the goals above are only an estimate under 18. */}
       {Number(profile.age) < 18 ? (
         <Text style={styles.explainText}>ผู้มีอายุต่ำกว่า 18 ปีควรปรึกษาแพทย์หรือนักกำหนดอาหารก่อนใช้เป้าหมายพลังงานหรือสารอาหารในแอป</Text>
       ) : null}
+      {showHealth && (
+        <View>
+          {bmiCategory ? (
+            <Text style={styles.explainText}>
+              BMI ประมาณ {bmi.toFixed(1)} · {bmiCategory.label} (เกณฑ์คัดกรองผู้ใหญ่เอเชีย)
+            </Text>
+          ) : (
+            <Text style={styles.explainText}>BMI สำหรับผู้มีอายุต่ำกว่า 18 ปีต้องแปลผลด้วยเกณฑ์เฉพาะอายุและเพศ</Text>
+          )}
+          {bmiCategory?.key === 'low' ? (
+            <Text style={styles.explainText}>BMI ต่ำกว่าช่วงอ้างอิง ไม่ควรตั้งเป้าลดน้ำหนักจากตัวเลขนี้เพียงอย่างเดียว</Text>
+          ) : null}
+          {bmiCategory?.key === 'at_risk' ? (
+            <Text style={styles.explainText}>เริ่มมีความเสี่ยงตามเกณฑ์คัดกรอง ลองปรับพฤติกรรมอย่างค่อยเป็นค่อยไป โดย BMI ไม่ใช่การวินิจฉัยโรค</Text>
+          ) : null}
+          {bmiCategory?.key === 'obesity_1' || bmiCategory?.key === 'obesity_2' ? (
+            <Text style={styles.explainText}>BMI สูงกว่าช่วงอ้างอิง ไม่จำเป็นต้องลดน้ำหนักอย่างเร่งด่วนจากตัวเลข BMI เพียงค่าเดียว</Text>
+          ) : null}
+          {bmiCategory?.key === 'normal' && profile.goal === 'gain' ? (
+            <Text style={styles.explainText}>หากต้องการเพิ่มมวลกล้ามเนื้อ การฝึกแรงต้านและโภชนาการที่เหมาะสมเป็นทางเลือกได้ ไม่จำเป็นต้องลดน้ำหนักเพียงเพราะ BMI</Text>
+          ) : null}
+          <Text style={styles.explainText}>
+            โปรตีนคำนวณจากน้ำหนักและค่าอ้างอิงตามวัย (ผู้ใหญ่ 19 ปีขึ้นไปใช้ 0.8 กรัม/กก./วัน) แล้วแบ่งพลังงานที่เหลือเป็นคาร์บ 60% และไขมัน 40% เป็นค่าอ้างอิงทั่วไป ไม่ใช่เป้าหมายรักษาโรคหรือเพิ่มกล้ามเนื้อโดยเฉพาะ
+          </Text>
+          <Text style={styles.explainText}>
+            หากมีโรคไตหรือการทำงานของไตลดลง หรือมีโรคประจำตัวอื่น เป้าหมายโปรตีนและพลังงานอาจต้องปรับเฉพาะบุคคล ควรปรึกษาแพทย์หรือนักกำหนดอาหารก่อนเปลี่ยนเป้าหมาย
+          </Text>
+        </View>
+      )}
     </Card>
   ) : null;
 
   const foodBlock = (
     <>
       <View style={styles.foodHeader}>
-        <Text style={styles.sectionTitle}>อาหาร{isToday ? 'วันนี้' : 'ของวันนั้น'}</Text>
+        <Text style={styles.sectionTitle}>{isToday ? 'อาหารวันนี้' : 'บันทึกอาหาร'}</Text>
         <Text style={styles.countText}>{todayEntries.length} รายการ</Text>
       </View>
 
@@ -480,51 +512,24 @@ export default function HomeScreen({ navigation }) {
     <EntryEditSheet entry={editing?.entry ?? null} onClose={() => setEditing(null)} onSave={saveEdit} onRemove={() => askRemove(editing.entry, () => setEditing(null))} />
   );
 
-  const reflectBlock = isToday && todayEntries.length > 0 ? (
-    <Card style={[styles.block, styles.mintCard]}>
-      <View style={styles.reflectHead}>
-        <Ionicons name="leaf-outline" size={20} color={colors.primary} />
-        <Text style={styles.sectionTitle}>วันนี้ในแบบของคุณ</Text>
-      </View>
-      <Text style={styles.reflectBody}>บันทึกแล้ว {todayEntries.length} รายการ จาก {mealsWithEntries} มื้อ</Text>
-      {dinnerEmpty ? (
-        <Text style={styles.reflectBody}>มื้อเย็นยังว่างอยู่ เพิ่มเมื่อคุณพร้อมได้เลย</Text>
-      ) : null}
-    </Card>
-  ) : null;
-
-  // ----- Desktop-only cards (Figma "CalTrack · Desktop web home") --------------
-
   const nextMealKey = defaultMealForNow();
-  const nextMealCard = isToday ? (
-    <Card style={[styles.block, styles.nextCard]}>
-      <Text style={styles.nextTitle}>มื้อต่อไป บันทึกได้ง่าย ๆ</Text>
-      <Text style={styles.nextBody}>
-        ค้นหาเมนูที่ทาน หรือถ่ายรูปจานอาหาร ตรวจสอบปริมาณก่อนบันทึกได้เสมอ
-      </Text>
+  const quickActions = isToday ? (
+    <View style={[styles.actions, compact && styles.vertical]}>
       <PrimaryButton
-        title="บันทึกอาหาร"
+        title="เพิ่มอาหาร"
         icon="add"
         onPress={() => navigation.navigate('Log', { meal: nextMealKey, requestedAt: Date.now() })}
         accessibilityHint={`เปิดหน้าบันทึกอาหาร ${MEAL_LABEL[nextMealKey]}`}
-        style={styles.nextPrimary}
+        style={styles.action}
       />
       <PrimaryButton
-        title="สแกนอาหารด้วย AI"
+        title="สแกนด้วย AI"
         icon="scan-outline"
         variant="outline"
         onPress={() => navigation.navigate('Scan')}
-        style={styles.nextSecondary}
+        style={styles.action}
       />
-      {latestEntry ? (
-        <View style={styles.nextLatest}>
-          <Ionicons name="time-outline" size={16} color={colors.inkMuted} />
-          <Text style={styles.nextLatestText} numberOfLines={1}>
-            {`เมนูล่าสุด: ${latestEntry.name} · ${formatNumber(latestEntry.kcal)} kcal`}
-          </Text>
-        </View>
-      ) : null}
-    </Card>
+    </View>
   ) : null;
 
   const latestMealCard = latestEntry ? (
@@ -540,25 +545,6 @@ export default function HomeScreen({ navigation }) {
     </Card>
   ) : null;
 
-  const goalCard = hasGoal ? (
-    <Card style={styles.block}>
-      <Text style={styles.sectionTitle}>เป้าหมายในโปรไฟล์</Text>
-      <Text style={styles.goalLine}>{`พลังงาน ${formatNumber(calorieGoal)} kcal ต่อวัน`}</Text>
-      <Text style={styles.goalSub}>
-        {`โปรตีน ${formatNumber(macroGoals.protein)} · คาร์บ ${formatNumber(macroGoals.carbs)} · ไขมัน ${formatNumber(macroGoals.fat)} กรัม`}
-      </Text>
-      <Text style={styles.goalSub}>คำนวณจากข้อมูลของคุณ ไม่ใช่เป้าหมายเดียวสำหรับทุกคน</Text>
-      <Pressable
-        onPress={() => navigation.navigate('Profile')}
-        accessibilityRole="link"
-        hitSlop={8}
-        style={styles.goalLink}
-      >
-        <Text style={styles.linkText}>ดูและแก้ไขโปรไฟล์ →</Text>
-      </Pressable>
-    </Card>
-  ) : null;
-
   // ----- Layouts ------------------------------------------------------------------
 
   if (isDesktop) {
@@ -569,11 +555,12 @@ export default function HomeScreen({ navigation }) {
             <View style={styles.desktopHeaderText}>
               <Text style={styles.desktopGreeting} numberOfLines={1}>สวัสดี {greetingName}</Text>
               <Text style={styles.desktopSubtitle}>
-                {`${selectedDate.toLocaleDateString('th-TH', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })} · วันนี้ดูแลตัวเองแค่ไหนก็พอ`}
+                {todayEntries.length ? `บันทึกแล้ว ${todayEntries.length} รายการ · ${formatNumber(totals.kcal)} kcal` : 'ยังไม่มีบันทึกอาหารสำหรับวันที่เลือก'}
               </Text>
             </View>
             <View style={styles.desktopDayNav}>
               {dayNav}
+              {dayStrip}
               {backToToday}
             </View>
           </View>
@@ -583,17 +570,11 @@ export default function HomeScreen({ navigation }) {
             <View style={styles.desktopLeft}>
               {energyBlock}
               {weekBlock}
-              {reflectBlock}
-              {goalCard}
               {healthBlock}
             </View>
             <View style={styles.desktopRight}>
-              {(nextMealCard || latestMealCard) && (
-                <View style={styles.desktopTopRow}>
-                  {nextMealCard ? <View style={styles.desktopNextCol}>{nextMealCard}</View> : null}
-                  {latestMealCard ? <View style={styles.desktopLatestCol}>{latestMealCard}</View> : null}
-                </View>
-              )}
+              {quickActions}
+              {latestMealCard}
               {foodBlock}
             </View>
           </View>
@@ -609,15 +590,15 @@ export default function HomeScreen({ navigation }) {
         {/* Header */}
         <Text style={styles.greetingSmall} numberOfLines={1}>สวัสดี {greetingName}</Text>
         {dayNav}
+        {dayStrip}
         {backToToday}
         {noticeBanner}
         {energyBlock}
+        {quickActions}
         {/* Food for the selected day, grouped by meal */}
         {foodBlock}
         {weekBlock}
         {healthBlock}
-        {/* Reflective card — today only. Logging lives in the tab bar (Log / Scan). */}
-        {reflectBlock}
       </ScreenScroll>
       {editSheet}
     </SafeAreaView>
