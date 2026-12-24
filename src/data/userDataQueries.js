@@ -101,10 +101,10 @@ function updateLogsCache(queryClient, user, update) {
 
 // Returns the saved entry, so the caller can offer to undo it. An entry added to an
 // earlier day gets no time: the clock now says nothing about when it was eaten.
-export async function addFoodLog(queryClient, user, entry, dateKey = todayKey()) {
+export async function addFoodLog(queryClient, user, entry, dateKey = todayKey(), clientId) {
   const nextEntry = {
     ...entry,
-    id: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+    id: clientId ?? `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
     ...(dateKey === todayKey() && { time: new Date().toISOString() }),
   };
   let savedEntry = nextEntry;
@@ -115,7 +115,8 @@ export async function addFoodLog(queryClient, user, entry, dateKey = todayKey())
   }
   updateLogsCache(queryClient, user, (current) => ({
     ...current,
-    [dateKey]: [...(current[dateKey] || []), savedEntry],
+    [dateKey]: (current[dateKey] || []).some(item => item.id === savedEntry.id)
+      ? current[dateKey] : [...(current[dateKey] || []), savedEntry],
   }));
   return savedEntry;
 }

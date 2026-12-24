@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, View } from 'react-native';
 import { Text } from './AppText';
 import { TextInput } from './AppTextInput';
@@ -14,8 +14,10 @@ import Banner from './Banner';
 import FoodResultList from './FoodResultList';
 import styles from '../style/components/FoodScanReviewStyles';
 
+import { validNutrition, validGrams, checkedBreakdown, servingGrams } from '../utils/scanReview';
+
 const MAX_GRAMS = 5000;
-// Portion chips are multiples of the AI's estimate (or 100 g for a manual pick).
+// Portion chips scale the AI estimate or the serving shown in search.
 const PORTION_STEPS = [
   { factor: 0.5, label: '½' },
   { factor: 1, label: '1' },
@@ -24,11 +26,6 @@ const PORTION_STEPS = [
 ];
 const MAX_CANDIDATE_CHIPS = 3;
 const DEFAULT_MANUAL_GRAMS = 100;
-
-function validGrams(value) {
-  const grams = Number(value);
-  return Number.isFinite(grams) && grams > 0 && grams <= MAX_GRAMS;
-}
 
 function calculationKey(items) {
   return items
@@ -55,12 +52,6 @@ function displayNutrition(nutrition) {
     iron: read('iron', 'iron_mg'),
     vitaminC: read('vitaminC', 'vitaminC_mg'),
   };
-}
-
-function hasCoreNutrition(nutrition) {
-  return Boolean(nutrition) && ['kcal', 'protein', 'carbs', 'fat'].every(
-    (key) => nutrition[key] != null && Number.isFinite(Number(nutrition[key]))
-  );
 }
 
 function formatAmount(value, digits = 1) {
@@ -104,21 +95,22 @@ function initialItem(item, index) {
   // (exact dish name or a listed variant, complete nutrition, not raw), start
   // from database values; the AI estimate stays one tap away.
   const best = !item.foodId && candidates[0]?.confident ? candidates[0] : null;
-  const aiGrams = Number(item.estimated_grams?.likely ?? item.estimatedGrams) || 0;
-  const baseGrams = aiGrams || DEFAULT_MANUAL_GRAMS;
+  const estimate = item.estimated_grams?.likely ?? item.estimatedGrams;
+  const aiGrams = validGrams(estimate) ? Number(estimate) : 0;
+  const baseGrams = aiGrams || servingGrams(item.servingUnit);
   const chosen = best || (item.foodId
     ? {
         foodId: String(item.foodId),
         name: aiName,
         nameEn: item.name_en || '',
-        servingUnit: servingUnitFor({ foodId: item.foodId, nameTh: aiName, nameEn: item.name_en }),
+        servingUnit: item.servingUnit || null,
         per100g: item.per100g || null,
         estimated: [],
       }
     : null);
   return {
     ...item,
-    id: item.id || `${Date.now()}_${index}`,
+    id: `${Date.now()}_${index}`,
     included: true,
     name: chosen ? chosen.name : aiName,
     aiName,
@@ -149,6 +141,7 @@ export default function FoodScanReview({ analysis, onConfirm, onReset }) {
   const [calculating, setCalculating] = useState(false);
   const [calculationError, setCalculationError] = useState('');
   const [calculationAttempt, setCalculationAttempt] = useState(0);
+  const savingRef = useRef(false);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
 
@@ -180,12 +173,7 @@ export default function FoodScanReview({ analysis, onConfirm, onReset }) {
         }
         if (!active) return;
 
-        const nextValues = {};
-        dbItems.forEach((item, index) => {
-          const breakdown = response.breakdown?.[index];
-          if (breakdown) nextValues[item.id] = displayNutrition(breakdown.nutrition);
-        });
-        setComputedByItem(nextValues);
+        setComputedByItem(checkedBreakdown(dbItems, response.breakdown, displayNutrition));
         setComputedKey(currentCalculationKey);
       } catch (error) {
         if (active) setCalculationError(error.message || 'คำนวณสารอาหารจากฐานข้อมูลไม่สำเร็จ');
@@ -229,7 +217,10 @@ export default function FoodScanReview({ analysis, onConfirm, onReset }) {
   };
 
   const chooseFood = (item, food) => {
+    const baseGrams = item.estimatedGrams || servingGrams(food.servingUnit);
     updateItem(item.id, {
+      baseGrams,
+      grams: Number(item.grams) === item.baseGrams ? String(baseGrams) : item.grams,
       foodId: food.foodId,
       name: food.name,
       nameEn: food.nameEn,
@@ -261,12 +252,12 @@ export default function FoodScanReview({ analysis, onConfirm, onReset }) {
   };
 
   const getItemNutrition = (item) => {
-    if (item.foodId) return computedByItem[item.id] || null;
+    if (item.foodId) return computedKey === currentCalculationKey ? computedByItem[item.id] || null : null;
     if (!item.estimatedNutrition) return null;
     const base = displayNutrition(item.estimatedNutrition);
     const baselineGrams = item.estimatedGrams;
     const grams = Number(item.grams);
-    if (!baselineGrams || !Number.isFinite(grams) || grams <= 0) return base;
+    if (!baselineGrams || !Number.isFinite(grams) || grams <= 0 || !validNutrition(base)) return null;
     const factor = grams / baselineGrams;
     return Object.fromEntries(
       Object.entries(base).map(([key, value]) => [key, value == null ? null : Number(value) * factor])
@@ -288,24 +279,24 @@ export default function FoodScanReview({ analysis, onConfirm, onReset }) {
 
   const unchosenItems = includedItems.filter((item) => !item.foodId && !item.estimatedNutrition);
   const invalidGramItems = includedItems.filter((item) => !validGrams(item.grams));
-  const missingNutrition = includedItems.some((item) => {
-    if (!item.foodId && !item.estimatedNutrition) return false; // reported as unchosen
-    const nutrition = item.foodId ? computedByItem[item.id] : displayNutrition(item.estimatedNutrition);
-    if (item.foodId && !nutrition) return false; // still calculating
-    return !hasCoreNutrition(nutrition);
-  });
   const dbCalculationPending = dbItems.length > 0 && computedKey !== currentCalculationKey;
+  const missingNutrition = includedItems.some((item) => {
+    if (item.foodId && dbCalculationPending) return false;
+    if (!item.foodId && !item.estimatedNutrition) return false;
+    return !item.name?.trim() || !validNutrition(getItemNutrition(item));
+  });
   const canSave =
     includedItems.length > 0 &&
     unchosenItems.length === 0 &&
     invalidGramItems.length === 0 &&
     !missingNutrition &&
+    validNutrition(totals) &&
     !calculating &&
     !dbCalculationPending &&
     !calculationError;
 
   const confirm = async () => {
-    if (saving || !canSave) return;
+    if (savingRef.current || saving || !canSave) return;
     // Only ticked items are saved; candidate lists are only needed on this screen.
     const reviewItems = includedItems.map(
       ({ candidates: _candidates, candidateList: _candidateList, included: _included, baseGrams: _baseGrams, ...item }) => ({
@@ -315,11 +306,13 @@ export default function FoodScanReview({ analysis, onConfirm, onReset }) {
         nutritionSource: item.foodId ? 'database' : 'ai_estimate',
       })
     );
+    savingRef.current = true;
     setSaving(true);
     setSaveError('');
     try {
       await onConfirm({ items: reviewItems, totals });
     } catch (error) {
+      savingRef.current = false;
       setSaveError(error?.message || 'บันทึกไม่สำเร็จ กรุณาลองใหม่อีกครั้ง');
     } finally {
       setSaving(false);
@@ -369,7 +362,7 @@ export default function FoodScanReview({ analysis, onConfirm, onReset }) {
           const current = item.candidateList.find((c) => c.foodId === item.foodId);
           if (current) chips[chips.length - 1] = current;
         }
-        const aiChipAvailable = Boolean(item.aiName) && hasCoreNutrition(displayNutrition(item.estimatedNutrition));
+        const aiChipAvailable = Boolean(item.aiName) && validGrams(item.estimatedGrams) && validNutrition(displayNutrition(item.estimatedNutrition));
         const isSearchOpen = searchOpen[item.id] || (!item.foodId && !aiChipAvailable && chips.length === 0);
         const title = item.name || 'เลือกเมนู';
         const grams = Number(item.grams);
@@ -494,7 +487,7 @@ export default function FoodScanReview({ analysis, onConfirm, onReset }) {
                               ? '—'
                               : Math.round(
                                   Number(food.per100g.kcal) *
-                                    (food.servingUnit?.grams || 100) /
+                                    servingGrams(food.servingUnit) /
                                     100
                                 )}{' '}
                             kcal {food.servingUnit
@@ -511,7 +504,7 @@ export default function FoodScanReview({ analysis, onConfirm, onReset }) {
                 )}
 
                 <Text style={styles.label}>
-                  {item.estimatedGrams ? 'ปริมาณ (เท่าของที่ AI ประเมิน)' : `ปริมาณ (เท่าของ ${DEFAULT_MANUAL_GRAMS} กรัม)`}
+                    {item.estimatedGrams ? 'ปริมาณ (เท่าของที่ AI ประเมิน)' : `ปริมาณ (เท่าของ ${item.baseGrams} กรัม)`}
                 </Text>
                 <View style={styles.portionRow}>
                   {PORTION_STEPS.map((step) => {

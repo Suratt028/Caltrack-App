@@ -24,6 +24,8 @@ import ScreenScroll from '../components/ScreenScroll';
 import SegmentedControl from '../components/SegmentedControl';
 import { POPULAR_FOODS, recentFoods, repeatEntry } from '../utils/quickPicks';
 import { dayLabel, pastDayParam } from '../utils/logDate';
+import { todayKey } from '../utils/calculations';
+import { parseLogKcal, runManualSave, saveRepeatWithUndo } from '../utils/logScreenActions';
 import useFoodSearch from '../utils/useFoodSearch';
 import { formatServingUnit } from '../utils/foodPortions';
 import styles from '../style/screens/LogScreenStyles';
@@ -37,7 +39,8 @@ const MAX_KCAL = 10000;
  * Before searching, foods logged earlier can be logged again in one tap.
  */
 export default function LogScreen({ navigation, route }) {
-  const { addFoodLog, removeFoodLog, logsByDay } = useFoodLogs();
+  const { addFoodLog, removeFoodLog, logsByDay, isLogsLoading, isLogsError, retryLogs } = useFoodLogs();
+  const manualPending = useRef(false);
 
   // Rebuilt when the screen opens, not after each save: the list must not move
   // under the user's finger between two taps.
@@ -68,6 +71,7 @@ export default function LogScreen({ navigation, route }) {
     if (!pastDay) return undefined;
     return navigation.addListener('tabPress', (event) => {
       event.preventDefault();
+      if (manualPending.current) return;
       switchToToday();
     });
   }, [navigation, pastDay, switchToToday]);
@@ -81,6 +85,7 @@ export default function LogScreen({ navigation, route }) {
     logsBeforePortion.current = null;
     setRecents(recentFoods(latestLogs.current));
     setRepeated(null);
+    setSavedNotice('');
   }, []));
   useEffect(() => {
     if (!logsBeforePortion.current || logsBeforePortion.current === logsByDay) return;
@@ -105,6 +110,10 @@ export default function LogScreen({ navigation, route }) {
   const [repeatingName, setRepeatingName] = useState('');
   const repeating = useRef(false); // blocks a second tap before the next render
   const [repeated, setRepeated] = useState(null); // { message, tone, undo? }
+  useEffect(() => {
+    setSavedNotice('');
+    setRepeated(null);
+  }, [meal, pastDay, route?.params?.requestedAt]);
 
   // "เลือกตามสไตล์มื้อนี้": foods whose energy leans on protein / carbs / fat.
   const [focus, setFocus] = useState(null);
@@ -116,6 +125,7 @@ export default function LogScreen({ navigation, route }) {
 
   useEffect(() => {
     if (!focus) {
+      setFocusLoading(false);
       setFocusFoods([]);
       setFocusError('');
       return undefined;
@@ -182,17 +192,17 @@ export default function LogScreen({ navigation, route }) {
     if (repeating.current) return;
     repeating.current = true;
     setRepeatingName(entry.name);
+    setSavedNotice('');
     setRepeated(null);
     try {
-      const dateKey = pastDay || undefined;
-      const savedEntry = await addFoodLog(repeatEntry(entry, meal), dateKey);
+      const undo = await saveRepeatWithUndo(repeatEntry(entry, meal), pastDay || todayKey(), addFoodLog, removeFoodLog);
       setRepeated({
         tone: 'success',
         message: `บันทึก "${entry.name}" ใน${savedTo}แล้ว`,
         undo: async () => {
           setRepeated(null);
           try {
-            await removeFoodLog(savedEntry.id, dateKey);
+            await undo();
           } catch (error) {
             setRepeated({ tone: 'error', message: error?.message || 'เลิกทำไม่สำเร็จ ลบรายการได้ที่หน้าหลัก' });
           }
@@ -210,9 +220,9 @@ export default function LogScreen({ navigation, route }) {
   // database, otherwise search for the name.
   const adjustRecent = (entry) => (entry.foodId ? openPortion(entry.foodId) : setQuery(entry.name));
 
-  const saveManual = async () => {
+  const saveManual = () => runManualSave(manualPending, async () => {
     const name = manualName.trim();
-    const kcal = Number(manualKcal.replace(',', '.'));
+    const kcal = parseLogKcal(manualKcal);
     if (!name || saving) return;
     if (!manualKcal.trim() || !Number.isFinite(kcal) || kcal < 0 || kcal > MAX_KCAL) {
       setSaveError(`กรอกพลังงานเป็นตัวเลข 0–${MAX_KCAL.toLocaleString('th-TH')} kcal`);
@@ -244,7 +254,7 @@ export default function LogScreen({ navigation, route }) {
     } finally {
       setSaving(false);
     }
-  };
+  });
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
@@ -259,7 +269,9 @@ export default function LogScreen({ navigation, route }) {
           right={
             <PressableScale
               onPress={() => {
+                if (manualPending.current) return;
                 setSavedNotice('');
+                setRepeated(null);
                 setSaveError('');
                 setManualOpen(!manualOpen);
               }}
@@ -280,14 +292,16 @@ export default function LogScreen({ navigation, route }) {
             icon="calendar-outline"
             message={`กำลังบันทึกลง${pastDayText}`}
             actionTitle="เปลี่ยนเป็นวันนี้"
-            onAction={switchToToday}
+            onAction={saving ? undefined : switchToToday}
             style={styles.pastDay}
           />
         ) : null}
 
         {/* Meal */}
         <View style={styles.mealWrap}>
-          <SegmentedControl options={MEAL_SEGMENTS} value={meal} onChange={setMeal} label="มื้ออาหาร" />
+          <SegmentedControl options={MEAL_SEGMENTS} value={meal} onChange={(next) => {
+            if (!manualPending.current) setMeal(next);
+          }} label="มื้ออาหาร" />
         </View>
 
         {!!savedNotice && (
@@ -302,7 +316,12 @@ export default function LogScreen({ navigation, route }) {
               <TextInput
                 style={styles.manualInput}
                 value={manualName}
-                onChangeText={setManualName}
+                editable={!saving}
+                onChangeText={(text) => {
+                  if (manualPending.current) return;
+                  setSaveError('');
+                  setManualName(text);
+                }}
                 placeholder="เช่น ข้าวกะเพราไก่"
                 placeholderTextColor={colors.inkFaint}
                 accessibilityLabel="ชื่ออาหาร"
@@ -315,10 +334,15 @@ export default function LogScreen({ navigation, route }) {
               <TextInput
                 style={styles.manualInput}
                 value={manualKcal}
-                onChangeText={setManualKcal}
+                editable={!saving}
+                onChangeText={(text) => {
+                  if (manualPending.current) return;
+                  setSaveError('');
+                  setManualKcal(text);
+                }}
                 placeholder="เช่น 560"
                 placeholderTextColor={colors.inkFaint}
-                keyboardType="numeric"
+                keyboardType="decimal-pad"
                 accessibilityLabel="พลังงาน (kcal)"
                 returnKeyType="done"
               />
@@ -333,7 +357,7 @@ export default function LogScreen({ navigation, route }) {
                 icon="checkmark"
                 onPress={saveManual}
                 loading={saving}
-                disabled={!manualName.trim() || !manualKcal.trim()}
+                disabled={saving || !manualName.trim() || !manualKcal.trim()}
                 style={[styles.actionGap, { flex: 1 }]}
               />
               <PrimaryButton
@@ -341,6 +365,7 @@ export default function LogScreen({ navigation, route }) {
                 compact
                 variant="outline"
                 onPress={() => {
+                  if (manualPending.current) return;
                   setManualOpen(false);
                   setManualName('');
                   setManualKcal('');
@@ -424,13 +449,18 @@ export default function LogScreen({ navigation, route }) {
               ) : (
                 <View>
                   <Text style={styles.focusHint}>
-                    {`เรียงจากเมนูที่พลังงานส่วนใหญ่มาจาก${focusInfo.badge}มากที่สุด · ค่าต่อ 100 กรัม`}
+                    {`เรียงตามสัดส่วนพลังงานจาก${focusInfo.badge}มากที่สุด · kcal ตามปริมาณที่ระบุในแต่ละรายการ`}
                   </Text>
                   {focusFoods.map(renderFoodRow)}
                 </View>
               )
             ) : !query.trim() ? (
               <View>
+                {isLogsError ? (
+                  <Banner tone="error" message="โหลดประวัติอาหารไม่สำเร็จ" actionTitle="ลองอีกครั้ง" onAction={retryLogs} />
+                ) : isLogsLoading ? (
+                  <ActivityIndicator accessibilityLabel="กำลังโหลดประวัติอาหาร" color={colors.primary} />
+                ) : null}
                 {repeated ? (
                   <Banner
                     tone={repeated.tone}
