@@ -68,3 +68,23 @@ test('rows with incomplete nutrition are never confident', () => {
 test('no shared dish word means no candidate', () => {
   assert.deepEqual(rankFoodCandidates(FOODS, 'โจ๊กหมู', 'Pork congee'), []);
 });
+
+test('the same words in another order are the same dish', () => {
+  const core = { kcal: 1, protein_g: 1, fat_g: 1, carbAvailable_g: 1 };
+  const foods = [
+    { foodId: 'mock', nameTh: 'หมูย่าง, อาหารเจ', ...core },
+    { foodId: 'neck', nameTh: 'หมู, คอ, ย่าง', ...core },
+    { foodId: 'fried', nameTh: 'หมู, คอ, ทอด', ...core },
+  ];
+  const [first] = rankFoodCandidates(foods, 'คอหมู, ย่าง', '');
+  assert.equal(first.foodId, 'neck');
+  assert.equal(first.matchType, 'variant');
+});
+
+test('a vegetarian imitation is only pre-selected when asked for', () => {
+  const core = { kcal: 1, protein_g: 1, fat_g: 1, carbAvailable_g: 1 };
+  const mock = (nameTh) => [{ foodId: 'mock', nameTh, ...core }];
+  assert.equal(isConfidentMatch(rankFoodCandidates(mock('หมูย่าง, อาหารเจ'), 'หมูย่าง', '')[0]), false);
+  assert.equal(isConfidentMatch(rankFoodCandidates(mock('ไข่เจียว, อาหารเจ'), 'ไข่เจียว', '')[0]), false);
+  assert.equal(isConfidentMatch(rankFoodCandidates(mock('หมูย่าง, อาหารเจ'), 'หมูย่าง, อาหารเจ', '')[0]), true);
+});

@@ -286,6 +286,7 @@ export default StyleSheet.create({
   },
   weightInput: {
     flex: 1,
+    minWidth: 0, // a web input won't shrink below its default width otherwise
     backgroundColor: colors.surfaceMuted,
     borderRadius: radius.sm,
     borderWidth: 1.5,

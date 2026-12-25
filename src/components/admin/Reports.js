@@ -3,9 +3,7 @@ import { View, Pressable, ActivityIndicator, Platform } from 'react-native';
 import { Text } from '../AppText';
 import styles from '../../style/screens/AdminScreenStyles';
 import { colors } from '../../theme/colors';
-import { API_BASE_URL } from '../../config';
-import { fetchWithTimeout } from '../../services/atlasService';
-import { Title, Stat, Card, adminRequest, notify } from './AdminCommon';
+import { Title, Stat, Card, notify, useAdminTabActive } from './AdminCommon';
 
 const EXPORTS = [
   { key: 'logs', label: 'Export User Logs (CSV)', path: '/admin/export/user-foods.csv', filename: 'caltrack-user-logs.csv' },
@@ -17,29 +15,30 @@ function formatGrowth(pct) {
   return `${pct >= 0 ? '+' : ''}${pct.toFixed(1)}%`;
 }
 
-export default function Reports({ token }) {
+export default function Reports({ session }) {
+  const active = useAdminTabActive(session);
   const [report, setReport] = useState(null);
   const [error, setError] = useState('');
-  const [loading, setLoading] = useState(Boolean(token));
+  const [loading, setLoading] = useState(Boolean(session));
   const [exporting, setExporting] = useState('');
 
   const load = useCallback(async () => {
     setLoading(true);
     setError('');
     try {
-      setReport(await adminRequest('/admin/reports', token));
+      setReport(await session.request('/admin/reports'));
     } catch (err) {
       setError(err.message || 'โหลดรายงานไม่สำเร็จ');
     } finally {
       setLoading(false);
     }
-  }, [token]);
+  }, [session]);
 
   useEffect(() => {
-    if (token) load();
-  }, [token, load]);
+    if (session) load();
+  }, [session, load]);
 
-  // The export needs the admin token header, so fetch it and save the blob
+  // The export needs the admin authorization header, so fetch it and save the blob
   // instead of opening the URL directly.
   const runExport = async ({ key, path, filename }) => {
     if (Platform.OS !== 'web') {
@@ -48,16 +47,9 @@ export default function Reports({ token }) {
     }
     setExporting(key);
     try {
-      const response = await fetchWithTimeout(
-        `${API_BASE_URL}${path}`,
-        { headers: { Authorization: `Bearer ${token}` } },
-        { timeoutMs: 60000 } // exports can be large
-      );
-      if (!response.ok) {
-        const data = await response.json().catch(() => ({}));
-        throw new Error(data.error || `Export failed (${response.status})`);
-      }
-      const url = URL.createObjectURL(await response.blob());
+      const blob = await session.request(path, { download: true });
+      if (!active()) return;
+      const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
       link.download = filename;
@@ -66,7 +58,7 @@ export default function Reports({ token }) {
       link.remove();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (err) {
-      notify(err.message || 'Export ไม่สำเร็จ');
+      if (active()) notify(err.message || 'Export ไม่สำเร็จ');
     } finally {
       setExporting('');
     }

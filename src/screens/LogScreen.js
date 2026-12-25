@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { View, Pressable, ActivityIndicator } from 'react-native';
+import { View, Pressable, ActivityIndicator, Platform } from 'react-native';
 import { Text } from '../components/AppText';
 import PressableScale from '../components/PressableScale';
 import { TextInput } from '../components/AppTextInput';
@@ -24,6 +24,8 @@ import ScreenScroll from '../components/ScreenScroll';
 import SegmentedControl from '../components/SegmentedControl';
 import { POPULAR_FOODS, recentFoods, repeatEntry } from '../utils/quickPicks';
 import { dayLabel, pastDayParam } from '../utils/logDate';
+import { todayKey } from '../utils/calculations';
+import { parseLogKcal, runManualSave, saveRepeatWithUndo } from '../utils/logScreenActions';
 import useFoodSearch from '../utils/useFoodSearch';
 import { formatServingUnit } from '../utils/foodPortions';
 import styles from '../style/screens/LogScreenStyles';
@@ -37,7 +39,8 @@ const MAX_KCAL = 10000;
  * Before searching, foods logged earlier can be logged again in one tap.
  */
 export default function LogScreen({ navigation, route }) {
-  const { addFoodLog, removeFoodLog, logsByDay } = useFoodLogs();
+  const { addFoodLog, removeFoodLog, logsByDay, isLogsLoading, isLogsError, retryLogs } = useFoodLogs();
+  const manualPending = useRef(false);
 
   // Rebuilt when the screen opens, not after each save: the list must not move
   // under the user's finger between two taps.
@@ -68,9 +71,11 @@ export default function LogScreen({ navigation, route }) {
     if (!pastDay) return undefined;
     return navigation.addListener('tabPress', (event) => {
       event.preventDefault();
+      if (manualPending.current) return;
       switchToToday();
     });
   }, [navigation, pastDay, switchToToday]);
+  const searchRef = useRef(null);
   const [query, setQuery] = useState('');
 
   // This screen stays open under the portion screen. Once something is saved
@@ -80,6 +85,7 @@ export default function LogScreen({ navigation, route }) {
     logsBeforePortion.current = null;
     setRecents(recentFoods(latestLogs.current));
     setRepeated(null);
+    setSavedNotice('');
   }, []));
   useEffect(() => {
     if (!logsBeforePortion.current || logsBeforePortion.current === logsByDay) return;
@@ -104,6 +110,10 @@ export default function LogScreen({ navigation, route }) {
   const [repeatingName, setRepeatingName] = useState('');
   const repeating = useRef(false); // blocks a second tap before the next render
   const [repeated, setRepeated] = useState(null); // { message, tone, undo? }
+  useEffect(() => {
+    setSavedNotice('');
+    setRepeated(null);
+  }, [meal, pastDay, route?.params?.requestedAt]);
 
   // "เลือกตามสไตล์มื้อนี้": foods whose energy leans on protein / carbs / fat.
   const [focus, setFocus] = useState(null);
@@ -115,6 +125,7 @@ export default function LogScreen({ navigation, route }) {
 
   useEffect(() => {
     if (!focus) {
+      setFocusLoading(false);
       setFocusFoods([]);
       setFocusError('');
       return undefined;
@@ -151,12 +162,9 @@ export default function LogScreen({ navigation, route }) {
     <FoodSearchRow
       key={String(food.id)}
       name={food.name}
-      subtitle={[
-        food.nameEn,
-        food.servingUnit
-          ? formatServingUnit(food.servingUnit)
-          : 'ต่อ 100 กรัม',
-      ].filter(Boolean).join(' · ')}
+      // What the kcal are for has its own line, so a long English name can't cut it off.
+      serving={food.servingUnit ? formatServingUnit(food.servingUnit) : 'ต่อ 100 กรัม'}
+      subtitle={food.nameEn}
       kcal={food.servingUnit && food.per100g?.kcal != null
         ? Number(food.per100g.kcal) * food.servingUnit.grams / 100
         : food.per100g?.kcal}
@@ -184,17 +192,17 @@ export default function LogScreen({ navigation, route }) {
     if (repeating.current) return;
     repeating.current = true;
     setRepeatingName(entry.name);
+    setSavedNotice('');
     setRepeated(null);
     try {
-      const dateKey = pastDay || undefined;
-      const savedEntry = await addFoodLog(repeatEntry(entry, meal), dateKey);
+      const undo = await saveRepeatWithUndo(repeatEntry(entry, meal), pastDay || todayKey(), addFoodLog, removeFoodLog);
       setRepeated({
         tone: 'success',
         message: `บันทึก "${entry.name}" ใน${savedTo}แล้ว`,
         undo: async () => {
           setRepeated(null);
           try {
-            await removeFoodLog(savedEntry.id, dateKey);
+            await undo();
           } catch (error) {
             setRepeated({ tone: 'error', message: error?.message || 'เลิกทำไม่สำเร็จ ลบรายการได้ที่หน้าหลัก' });
           }
@@ -212,9 +220,9 @@ export default function LogScreen({ navigation, route }) {
   // database, otherwise search for the name.
   const adjustRecent = (entry) => (entry.foodId ? openPortion(entry.foodId) : setQuery(entry.name));
 
-  const saveManual = async () => {
+  const saveManual = () => runManualSave(manualPending, async () => {
     const name = manualName.trim();
-    const kcal = Number(manualKcal.replace(',', '.'));
+    const kcal = parseLogKcal(manualKcal);
     if (!name || saving) return;
     if (!manualKcal.trim() || !Number.isFinite(kcal) || kcal < 0 || kcal > MAX_KCAL) {
       setSaveError(`กรอกพลังงานเป็นตัวเลข 0–${MAX_KCAL.toLocaleString('th-TH')} kcal`);
@@ -237,6 +245,8 @@ export default function LogScreen({ navigation, route }) {
       setManualName('');
       setManualKcal('');
       setManualOpen(false);
+      setQuery('');
+      setFocus(null);
       setSavedNotice(`บันทึก "${name}" ใน${savedTo}แล้ว`);
     } catch (error) {
       // Keep the form open (with the typed values) so the user can retry.
@@ -244,7 +254,7 @@ export default function LogScreen({ navigation, route }) {
     } finally {
       setSaving(false);
     }
-  };
+  });
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
@@ -253,7 +263,28 @@ export default function LogScreen({ navigation, route }) {
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
-        <ScreenHeader title="บันทึกอาหาร" subtitle="เลือกมื้อ แล้วค้นหาอาหารที่ทาน" />
+        <ScreenHeader
+          title="บันทึกอาหาร"
+          subtitle={pastDay ? savedTo : `วันนี้ · ${MEAL_LABEL[meal]}`}
+          right={
+            <PressableScale
+              onPress={() => {
+                if (manualPending.current) return;
+                setSavedNotice('');
+                setRepeated(null);
+                setSaveError('');
+                setManualOpen(!manualOpen);
+              }}
+              disabled={saving}
+              accessibilityRole="button"
+              accessibilityState={{ expanded: manualOpen, disabled: saving }}
+              style={({ pressed }) => [styles.modeButton, pressed && styles.chipPressed]}
+            >
+              <Ionicons name={manualOpen ? 'search' : 'pencil'} size={16} color={colors.primary} />
+              <Text style={styles.modeText}>{manualOpen ? 'ค้นหา' : 'กรอกเอง'}</Text>
+            </PressableScale>
+          }
+        />
 
         {pastDay ? (
           <Banner
@@ -261,246 +292,258 @@ export default function LogScreen({ navigation, route }) {
             icon="calendar-outline"
             message={`กำลังบันทึกลง${pastDayText}`}
             actionTitle="เปลี่ยนเป็นวันนี้"
-            onAction={switchToToday}
+            onAction={saving ? undefined : switchToToday}
             style={styles.pastDay}
           />
         ) : null}
 
         {/* Meal */}
         <View style={styles.mealWrap}>
-          <SegmentedControl options={MEAL_SEGMENTS} value={meal} onChange={setMeal} label="มื้ออาหาร" />
+          <SegmentedControl options={MEAL_SEGMENTS} value={meal} onChange={(next) => {
+            if (!manualPending.current) setMeal(next);
+          }} label="มื้ออาหาร" />
         </View>
 
-        {/* Search field */}
-        <View style={styles.searchWrap}>
-          <Ionicons name="search" size={20} color={colors.inkMuted} style={styles.searchIcon} />
-          <TextInput
-            style={styles.searchInput}
-            value={query}
-            onChangeText={setQuery}
-            placeholder="ค้นหาอาหาร เช่น ข้าวกะเพราไก่"
-            placeholderTextColor={colors.inkFaint}
-            returnKeyType="search"
-            autoFocus
-            accessibilityLabel="ค้นหาอาหาร"
-          />
-          {query.length > 0 && (
-            <Pressable
-              onPress={() => setQuery('')}
-              hitSlop={8}
-              accessibilityRole="button"
-              accessibilityLabel="ล้างคำค้น"
-              style={({ pressed }) => [styles.clearBtn, pressed && styles.clearBtnPressed]}
-            >
-              <Ionicons name="close" size={20} color={colors.inkMuted} />
-            </Pressable>
-          )}
-        </View>
-
-        {/* Meal style: protein / carbs / fat */}
-        <View style={styles.focusWrap}>
-          <FoodFocusPicker value={focus} onChange={setFocus} />
-        </View>
-
-        {/* Results */}
-        <View style={styles.resultsHeader}>
-          <Text style={styles.resultsTitle}>
-            {query.trim() ? 'อาหารที่พบ' : focusInfo ? focusInfo.listTitle : recents.length ? 'ทานล่าสุด' : 'เมนูยอดนิยม'}
-          </Text>
-          {!!query.trim() && !searching && !searchError && (
-            <Text style={styles.resultsCount}>{results.filter((food) => !food.similar).length} รายการ</Text>
-          )}
-          {!query.trim() && focusInfo && !focusLoading && !focusError && (
-            <Text style={styles.resultsCount}>{focusFoods.length} รายการ</Text>
-          )}
-        </View>
-
-        {!query.trim() && focusInfo ? (
-          focusLoading ? (
-            <View style={styles.loadingRow}>
-              <ActivityIndicator size="small" color={focusInfo.color} />
-              <Text style={styles.loadingText}>{`กำลังเลือก${focusInfo.listTitle}…`}</Text>
-            </View>
-          ) : focusError ? (
-            <Card style={styles.emptyCard}>
-              <EmptyState
-                icon="cloud-offline-outline"
-                title="โหลดเมนูแนะนำไม่สำเร็จ"
-                message={focusError}
-                actionTitle="ลองใหม่"
-                onAction={() => setFocusAttempt((attempt) => attempt + 1)}
+        {!!savedNotice && (
+          <Banner tone="success" message={savedNotice} onDismiss={() => setSavedNotice('')} style={styles.repeatNotice} />
+        )}
+        {manualOpen ? (
+          <Card>
+            <Text style={styles.resultsTitle}>เพิ่มอาหารเอง</Text>
+            <Text style={styles.formHint}>บันทึกเฉพาะพลังงาน ไม่รวมโปรตีน คาร์บ และไขมัน</Text>
+            <View style={styles.inputGroup}>
+              <Text style={styles.fieldLabel}>ชื่ออาหาร</Text>
+              <TextInput
+                style={styles.manualInput}
+                value={manualName}
+                editable={!saving}
+                onChangeText={(text) => {
+                  if (manualPending.current) return;
+                  setSaveError('');
+                  setManualName(text);
+                }}
+                placeholder="เช่น ข้าวกะเพราไก่"
+                placeholderTextColor={colors.inkFaint}
+                accessibilityLabel="ชื่ออาหาร"
+                returnKeyType="done"
               />
-            </Card>
-          ) : focusFoods.length === 0 ? (
-            <Card style={styles.emptyCard}>
-              <EmptyState icon="restaurant-outline" title="ยังไม่มีเมนูในหมวดนี้" message="ลองค้นหาชื่ออาหารที่ต้องการได้เลย" />
-            </Card>
-          ) : (
-            <View>
-              <Text style={styles.focusHint}>
-                {`เรียงจากเมนูที่พลังงานส่วนใหญ่มาจาก${focusInfo.badge}มากที่สุด · ค่าต่อ 100 กรัม`}
-              </Text>
-              {focusFoods.map(renderFoodRow)}
             </View>
-          )
-        ) : !query.trim() ? (
-          <View>
-            {repeated ? (
-              <Banner
-                tone={repeated.tone}
-                message={repeated.message}
-                actionTitle="เลิกทำ"
-                onAction={repeated.undo}
-                onDismiss={() => setRepeated(null)}
-                style={styles.repeatNotice}
+
+            <View style={styles.inputGroup}>
+              <Text style={styles.fieldLabel}>พลังงาน (kcal)</Text>
+              <TextInput
+                style={styles.manualInput}
+                value={manualKcal}
+                editable={!saving}
+                onChangeText={(text) => {
+                  if (manualPending.current) return;
+                  setSaveError('');
+                  setManualKcal(text);
+                }}
+                placeholder="เช่น 560"
+                placeholderTextColor={colors.inkFaint}
+                keyboardType="decimal-pad"
+                accessibilityLabel="พลังงาน (kcal)"
+                returnKeyType="done"
               />
-            ) : null}
-            {recents.length ? (
-              recents.map((entry) => (
-                <RecentFoodRow
-                  key={entry.name}
-                  entry={entry}
-                  busy={repeatingName === entry.name}
-                  disabled={!!repeatingName}
-                  onRepeat={() => repeatFood(entry)}
-                  onAdjust={() => adjustRecent(entry)}
-                />
-              ))
-            ) : (
-              <View style={styles.chipRow}>
-                {POPULAR_FOODS.map((name) => (
-                  <PressableScale
-                    key={name}
-                    onPress={() => setQuery(name)}
-                    accessibilityRole="button"
-                    accessibilityLabel={`ค้นหา ${name}`}
-                    style={({ pressed }) => [styles.chip, pressed && styles.chipPressed]}
-                  >
-                    <Text style={styles.chipText} numberOfLines={1}>{name}</Text>
-                  </PressableScale>
-                ))}
-              </View>
-            )}
-            <Text style={styles.quickPickHint}>
-              {recents.length
-                ? `"ซ้ำ" บันทึกปริมาณเดิมลง${savedTo}ทันที หรือแตะชื่อเพื่อเปลี่ยนปริมาณ`
-                : 'แตะเพื่อค้นหา หรือพิมพ์ชื่ออาหารได้ทั้งไทยและอังกฤษ'}
-            </Text>
-          </View>
-        ) : searching ? (
-          <View style={styles.loadingRow}>
-            <ActivityIndicator size="small" color={colors.primary} />
-            <Text style={styles.loadingText}>กำลังค้นหา…</Text>
-          </View>
-        ) : searchOffline ? (
-          <Card style={styles.emptyCard}>
-            <OfflineState
-              timedOut={searchOffline.timedOut}
-              onRetry={retrySearch}
-            />
-          </Card>
-        ) : searchError ? (
-          <Banner tone="error" message={searchError} />
-        ) : results.length === 0 ? (
-          <Card style={styles.emptyCard}>
-            <EmptyState
-              icon="restaurant-outline"
-              title={`ไม่พบเมนูที่ตรงกับ “${query}”`}
-              message="ลองพิมพ์คำอื่นสั้นลง หรือเพิ่มชื่ออาหารและโภชนาการเองได้เลย"
-            />
+            </View>
+
+            {!!saveError && <Banner tone="error" message={saveError} onDismiss={() => setSaveError('')} />}
+
+            <View style={styles.manualActions}>
+              <PrimaryButton
+                title="บันทึก"
+                compact
+                icon="checkmark"
+                onPress={saveManual}
+                loading={saving}
+                disabled={saving || !manualName.trim() || !manualKcal.trim()}
+                style={[styles.actionGap, { flex: 1 }]}
+              />
+              <PrimaryButton
+                title="ยกเลิก"
+                compact
+                variant="outline"
+                onPress={() => {
+                  if (manualPending.current) return;
+                  setManualOpen(false);
+                  setManualName('');
+                  setManualKcal('');
+                  setSaveError('');
+                }}
+                disabled={saving}
+                style={{ flex: 1 }}
+              />
+            </View>
           </Card>
         ) : (
-          <View><FoodResultList foods={results} renderFood={renderFoodRow} headingStyle={styles.similarHeading} /></View>
+          <>
+            {/* Search field */}
+            <View style={styles.searchWrap}>
+              <Ionicons name="search" size={20} color={colors.inkMuted} style={styles.searchIcon} />
+              <TextInput
+                ref={searchRef}
+                style={styles.searchInput}
+                value={query}
+                onChangeText={setQuery}
+                placeholder="ค้นหาอาหาร เช่น ข้าวกะเพราไก่"
+                placeholderTextColor={colors.inkFaint}
+                returnKeyType="search"
+                autoFocus={Platform.OS === 'web'}
+                accessibilityLabel="ค้นหาอาหาร"
+              />
+              {query.length > 0 && (
+                <Pressable
+                  onPress={() => {
+                    setQuery('');
+                    searchRef.current?.focus();
+                  }}
+                  hitSlop={8}
+                  accessibilityRole="button"
+                  accessibilityLabel="ล้างคำค้น"
+                  style={({ pressed }) => [styles.clearBtn, pressed && styles.clearBtnPressed]}
+                >
+                  <Ionicons name="close" size={20} color={colors.inkMuted} />
+                </Pressable>
+              )}
+            </View>
+
+            {/* Nutrient suggestions */}
+            <View style={styles.focusWrap}>
+              <FoodFocusPicker value={focus} onChange={setFocus} />
+            </View>
+
+            {/* Results */}
+            <View style={styles.resultsHeader}>
+              <Text style={styles.resultsTitle}>
+                {query.trim() ? 'อาหารที่พบ' : focusInfo ? focusInfo.listTitle : recents.length ? 'ทานล่าสุด' : 'เมนูยอดนิยม'}
+              </Text>
+              {!!query.trim() && !searching && !searchError && (
+                <Text style={styles.resultsCount}>{results.filter((food) => !food.similar).length} รายการ</Text>
+              )}
+              {!query.trim() && focusInfo && !focusLoading && !focusError && (
+                <Text style={styles.resultsCount}>{focusFoods.length} รายการ</Text>
+              )}
+            </View>
+
+            {!query.trim() && focusInfo ? (
+              focusLoading ? (
+                <View style={styles.loadingRow}>
+                  <ActivityIndicator size="small" color={focusInfo.color} />
+                  <Text style={styles.loadingText}>{`กำลังเลือก${focusInfo.listTitle}…`}</Text>
+                </View>
+              ) : focusError ? (
+                <Card style={styles.emptyCard}>
+                  <EmptyState
+                    icon="cloud-offline-outline"
+                    title="โหลดเมนูแนะนำไม่สำเร็จ"
+                    message={focusError}
+                    actionTitle="ลองใหม่"
+                    onAction={() => setFocusAttempt((attempt) => attempt + 1)}
+                  />
+                </Card>
+              ) : focusFoods.length === 0 ? (
+                <Card style={styles.emptyCard}>
+                  <EmptyState icon="restaurant-outline" title="ยังไม่มีเมนูในหมวดนี้" message="ลองค้นหาชื่ออาหารที่ต้องการได้เลย" />
+                </Card>
+              ) : (
+                <View>
+                  <Text style={styles.focusHint}>
+                    {`เรียงตามสัดส่วนพลังงานจาก${focusInfo.badge}มากที่สุด · kcal ตามปริมาณที่ระบุในแต่ละรายการ`}
+                  </Text>
+                  {focusFoods.map(renderFoodRow)}
+                </View>
+              )
+            ) : !query.trim() ? (
+              <View>
+                {isLogsError ? (
+                  <Banner tone="error" message="โหลดประวัติอาหารไม่สำเร็จ" actionTitle="ลองอีกครั้ง" onAction={retryLogs} />
+                ) : isLogsLoading ? (
+                  <ActivityIndicator accessibilityLabel="กำลังโหลดประวัติอาหาร" color={colors.primary} />
+                ) : null}
+                {repeated ? (
+                  <Banner
+                    tone={repeated.tone}
+                    message={repeated.message}
+                    actionTitle="เลิกทำ"
+                    onAction={repeated.undo}
+                    onDismiss={() => setRepeated(null)}
+                    style={styles.repeatNotice}
+                  />
+                ) : null}
+                {recents.length ? (
+                  recents.map((entry) => (
+                    <RecentFoodRow
+                      key={entry.name}
+                      entry={entry}
+                      busy={repeatingName === entry.name}
+                      disabled={!!repeatingName}
+                      onRepeat={() => repeatFood(entry)}
+                      onAdjust={() => adjustRecent(entry)}
+                    />
+                  ))
+                ) : (
+                  <View style={styles.chipRow}>
+                    {POPULAR_FOODS.map((name) => (
+                      <PressableScale
+                        key={name}
+                        onPress={() => setQuery(name)}
+                        accessibilityRole="button"
+                        accessibilityLabel={`ค้นหา ${name}`}
+                        style={({ pressed }) => [styles.chip, pressed && styles.chipPressed]}
+                      >
+                        <Text style={styles.chipText} numberOfLines={1}>{name}</Text>
+                      </PressableScale>
+                    ))}
+                  </View>
+                )}
+                <Text style={styles.quickPickHint}>
+                  {recents.length
+                    ? `แตะชื่อเพื่อปรับปริมาณ หรือกด “บันทึกซ้ำ” เพื่อเพิ่มลง${savedTo}ทันที`
+                    : 'แตะเพื่อค้นหา หรือพิมพ์ชื่ออาหารได้ทั้งไทยและอังกฤษ'}
+                </Text>
+              </View>
+            ) : searching ? (
+              <View style={styles.loadingRow}>
+                <ActivityIndicator size="small" color={colors.primary} />
+                <Text style={styles.loadingText}>กำลังค้นหา…</Text>
+              </View>
+            ) : searchOffline ? (
+              <Card style={styles.emptyCard}>
+                <OfflineState
+                  timedOut={searchOffline.timedOut}
+                  onRetry={retrySearch}
+                />
+              </Card>
+            ) : searchError ? (
+              <Banner tone="error" message={searchError} />
+            ) : results.length === 0 ? (
+              <Card style={styles.emptyCard}>
+                <EmptyState
+                  icon="restaurant-outline"
+                  title={`ไม่พบเมนูที่ตรงกับ “${query}”`}
+                  message="ลองใช้ชื่อสั้นลง หรือกรอกพลังงานเอง"
+                  actionTitle="กรอกเอง"
+                  onAction={() => {
+                    if (!manualName && !manualKcal) setManualName(query.trim());
+                    setManualOpen(true);
+                  }}
+                />
+              </Card>
+            ) : (
+              <View><FoodResultList foods={results} renderFood={renderFoodRow} headingStyle={styles.similarHeading} /></View>
+            )}
+
+            {/* Gentle info notice */}
+            <View style={styles.noticeCard}>
+              <Ionicons name="information-circle" size={20} color={colors.primaryDark} style={styles.noticeIcon} />
+              <View style={styles.noticeTextCol}>
+                <Text style={styles.noticeText}>เลือก + เพื่อปรับปริมาณก่อนบันทึก</Text>
+                <Text style={styles.noticeSub}>ข้อมูลโภชนาการอาจต่างกันตามสูตรและวัตถุดิบ</Text>
+              </View>
+            </View>
+          </>
         )}
-
-        {/* Add manually */}
-        <View style={styles.manualSection}>
-          <PressableScale
-            onPress={() => {
-              setSavedNotice('');
-              setManualOpen((open) => !open);
-            }}
-            accessibilityRole="button"
-            accessibilityLabel="ไม่พบเมนูที่ต้องการ? เพิ่มชื่ออาหารและโภชนาการเอง"
-            accessibilityState={{ expanded: manualOpen }}
-            style={({ pressed }) => [styles.manualToggle, pressed && styles.manualTogglePressed]}
-          >
-            <View style={styles.manualTile}>
-              <Ionicons name="pencil" size={20} color={colors.primary} />
-            </View>
-            <View style={styles.manualTextCol}>
-              <Text style={styles.manualTitle}>ไม่พบเมนูที่ต้องการ?</Text>
-              <Text style={styles.manualSubtitle}>เพิ่มชื่ออาหารและโภชนาการเอง</Text>
-            </View>
-            <View style={[styles.chevron, manualOpen && styles.chevronOpen]}>
-              <Ionicons name="chevron-forward" size={20} color={colors.inkMuted} />
-            </View>
-          </PressableScale>
-
-          {!!savedNotice && (
-            <Banner tone="success" message={savedNotice} onDismiss={() => setSavedNotice('')} style={{ marginTop: 8 }} />
-          )}
-
-          {manualOpen && (
-            <Card style={styles.manualForm}>
-              <View style={styles.inputGroup}>
-                <Text style={styles.fieldLabel}>ชื่ออาหาร</Text>
-                <TextInput
-                  style={styles.manualInput}
-                  value={manualName}
-                  onChangeText={setManualName}
-                  placeholder="เช่น ข้าวกะเพราไก่"
-                  placeholderTextColor={colors.inkFaint}
-                  accessibilityLabel="ชื่ออาหาร"
-                  returnKeyType="done"
-                />
-              </View>
-
-              <View style={styles.inputGroup}>
-                <Text style={styles.fieldLabel}>พลังงาน (kcal)</Text>
-                <TextInput
-                  style={styles.manualInput}
-                  value={manualKcal}
-                  onChangeText={setManualKcal}
-                  placeholder="เช่น 560"
-                  placeholderTextColor={colors.inkFaint}
-                  keyboardType="numeric"
-                  accessibilityLabel="พลังงาน (kcal)"
-                  returnKeyType="done"
-                />
-              </View>
-
-              {!!saveError && <Banner tone="error" message={saveError} onDismiss={() => setSaveError('')} />}
-
-              <View style={styles.manualActions}>
-                <PrimaryButton
-                  title="บันทึก"
-                  icon="checkmark"
-                  onPress={saveManual}
-                  loading={saving}
-                  disabled={!manualName.trim() || !manualKcal.trim()}
-                  style={[styles.actionGap, { flex: 1 }]}
-                />
-                <PrimaryButton
-                  title="ยกเลิก"
-                  variant="outline"
-                  onPress={() => setManualOpen(false)}
-                  disabled={saving}
-                  style={{ flex: 1 }}
-                />
-              </View>
-            </Card>
-          )}
-        </View>
-
-        {/* Gentle info notice */}
-        <View style={styles.noticeCard}>
-          <Ionicons name="information-circle" size={20} color={colors.primaryDark} style={styles.noticeIcon} />
-          <View style={styles.noticeTextCol}>
-            <Text style={styles.noticeText}>เลือก + เพื่อปรับปริมาณก่อนบันทึก</Text>
-            <Text style={styles.noticeSub}>ข้อมูลโภชนาการอาจต่างกันตามสูตรและวัตถุดิบ</Text>
-          </View>
-        </View>
       </ScreenScroll>
     </SafeAreaView>
   );

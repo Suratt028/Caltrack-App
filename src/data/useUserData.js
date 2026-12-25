@@ -1,6 +1,7 @@
 // Hooks screens use for the signed-in user's data. Each hook subscribes only to
 // its own query, so adding a food log no longer re-renders the profile screens.
-import { useCallback } from 'react';
+import { useCallback, useMemo } from 'react';
+import { createFoodLogWriter, foodLogAttempts } from './foodLogWrites';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useApp } from '../context/AppContext';
 import { todayKey } from '../utils/calculations';
@@ -37,20 +38,27 @@ export function useProfile() {
   };
 }
 
+function useLogWriter(queryClient, user) {
+  const userId = user?.id;
+  return useMemo(() => createFoodLogWriter(
+    (entry, dateKey, clientId) => ops.addFoodLog(queryClient, { id: userId }, entry, dateKey, clientId),
+    todayKey,
+    foodLogAttempts(queryClient, userId),
+  ), [queryClient, userId]);
+}
+
 export function useFoodLogs() {
   const { user } = useApp();
   const queryClient = useQueryClient();
-  const { data } = useQuery(ops.logsQuery(user));
+  const query = useQuery(ops.logsQuery(user));
+  const { data } = query;
   const logsByDay = data ?? EMPTY;
 
   const getDayTotals = useCallback(
     (dateKey = todayKey()) => sumDayTotals(logsByDay[dateKey]),
     [logsByDay]
   );
-  const addFoodLog = useCallback(
-    (entry, dateKey) => ops.addFoodLog(queryClient, user, entry, dateKey),
-    [queryClient, user]
-  );
+  const addFoodLog = useLogWriter(queryClient, user);
   const removeFoodLog = useCallback(
     (entryId, dateKey) => ops.removeFoodLog(queryClient, user, entryId, dateKey),
     [queryClient, user]
@@ -60,17 +68,20 @@ export function useFoodLogs() {
     [queryClient, user]
   );
 
-  return { logsByDay, getDayTotals, addFoodLog, removeFoodLog, updateFoodLog };
+  return {
+    logsByDay, getDayTotals, addFoodLog, removeFoodLog, updateFoodLog,
+    isLogsLoading: query.isLoading,
+    isLogsError: (query.isError || query.isPaused) && data === undefined,
+    isLogsStale: (query.isError || query.isPaused) && data !== undefined,
+    retryLogs: query.refetch,
+  };
 }
 
 // Write-only: for screens that add logs but never show them (no subscription).
 export function useFoodLogActions() {
   const { user } = useApp();
   const queryClient = useQueryClient();
-  const addFoodLog = useCallback(
-    (entry, dateKey) => ops.addFoodLog(queryClient, user, entry, dateKey),
-    [queryClient, user]
-  );
+  const addFoodLog = useLogWriter(queryClient, user);
   return { addFoodLog };
 }
 

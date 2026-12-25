@@ -18,6 +18,9 @@ export default function PortionStepper({
   max = 20,
   label = 'จำนวน',
   unit,
+  inputValue,
+  onInputChange,
+  disabled = false,
 }) {
   const [draft, setDraft] = useState(String(amount));
 
@@ -25,6 +28,7 @@ export default function PortionStepper({
     setDraft(String(amount));
   }, [amount]);
 
+  const controlled = onInputChange != null;
   const clamp = (value) => Math.min(max, Math.max(min, value));
 
   const parse = (raw) => (String(raw).trim() === '' ? NaN : Number(String(raw).replace(',', '.')));
@@ -55,21 +59,22 @@ export default function PortionStepper({
       <View style={styles.stepper}>
         <Pressable
           onPress={() => stepBy(-step)}
-          disabled={amount <= min}
+          disabled={(disabled || amount == null || amount <= min)}
           accessibilityRole="button"
           accessibilityLabel="ลดจำนวน"
-          accessibilityState={{ disabled: amount <= min }}
+          accessibilityState={{ disabled: (disabled || amount == null || amount <= min) }}
           hitSlop={6}
-          style={({ pressed }) => [styles.button, amount <= min && styles.buttonDisabled, pressed && styles.buttonPressed]}
+          style={({ pressed }) => [styles.button, (disabled || amount == null || amount <= min) && styles.buttonDisabled, pressed && styles.buttonPressed]}
         >
           <Ionicons name="remove" size={22} color={colors.primary} />
         </Pressable>
 
         <TextInput
-          value={draft}
-          onChangeText={type}
-          onBlur={() => commit(draft)}
-          onSubmitEditing={() => commit(draft)}
+          editable={!disabled}
+          value={controlled ? inputValue : draft}
+          onChangeText={onInputChange ?? type}
+          onBlur={controlled ? undefined : () => commit(draft)}
+          onSubmitEditing={controlled ? undefined : () => commit(draft)}
           keyboardType="decimal-pad"
           returnKeyType="done"
           selectTextOnFocus
@@ -79,12 +84,12 @@ export default function PortionStepper({
 
         <Pressable
           onPress={() => stepBy(step)}
-          disabled={amount >= max}
+          disabled={(disabled || amount == null || amount >= max)}
           accessibilityRole="button"
           accessibilityLabel="เพิ่มจำนวน"
-          accessibilityState={{ disabled: amount >= max }}
+          accessibilityState={{ disabled: (disabled || amount == null || amount >= max) }}
           hitSlop={6}
-          style={({ pressed }) => [styles.button, amount >= max && styles.buttonDisabled, pressed && styles.buttonPressed]}
+          style={({ pressed }) => [styles.button, (disabled || amount == null || amount >= max) && styles.buttonDisabled, pressed && styles.buttonPressed]}
         >
           <Ionicons name="add" size={22} color={colors.primary} />
         </Pressable>

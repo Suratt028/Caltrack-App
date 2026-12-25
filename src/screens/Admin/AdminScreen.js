@@ -1,3 +1,4 @@
+import { createAdminSession, createLogInspector } from './adminSession';
 import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, Platform, ScrollView, View, Modal, StyleSheet } from 'react-native';
 import { Text } from '../../components/AppText';
@@ -42,12 +43,75 @@ const numberOrUndefined = (value) => (String(value).trim() === '' ? undefined : 
 
 export default function AdminScreen() {
   const { logout: clearAppSession, user } = useApp();
+  const [session, setSession] = useState(null);
+  const [ready, setReady] = useState(false);
+  const [notice, setNotice] = useState('');
+  const current = useRef(null);
+  const generation = useRef(0);
+
+  function start(token) {
+    current.current?.close();
+    const next = createAdminSession(token, adminRequest, async () => {
+      const id = ++generation.current;
+      current.current = null;
+      setReady(false);
+      setSession(null);
+      setNotice('เซสชันแอดมินหมดอายุหรือไม่ถูกต้อง กรุณาเข้าสู่ระบบใหม่');
+      try { await saveAdminToken(null); } catch {}
+      if (id === generation.current) setReady(true);
+    });
+    current.current = next;
+    setSession(next);
+  }
+
+  useEffect(() => {
+    const id = ++generation.current;
+    loadAdminToken().catch(() => null).then(saved => {
+      if (id !== generation.current) return;
+      if (saved) start(saved);
+      setReady(true);
+    });
+    return () => {
+      generation.current++;
+      current.current?.close();
+    };
+  }, []);
+
+  async function login(token) {
+    const id = ++generation.current;
+    try { await saveAdminToken(token); } catch {}
+    if (id === generation.current) start(token);
+  }
+
+  async function logout() {
+    const id = ++generation.current;
+    current.current?.close();
+    current.current = null;
+    setSession(null);
+    setReady(false);
+    setNotice('');
+    try { await clearAuthTokens(); } catch {}
+    try {
+      await clearAppSession();
+      if (Platform.OS === 'web') window.location.href = '/';
+    } catch {
+      if (id === generation.current) setNotice('ออกจากระบบไม่สำเร็จ กรุณาลองอีกครั้ง');
+    } finally {
+      if (id === generation.current) setReady(true);
+    }
+  }
+
+  if (!ready) return <View style={styles.login}><ActivityIndicator color={colors.primary} /></View>;
+  if (!session) return <AdminLogin notice={notice} onLoggedIn={login} onExit={logout} />;
+  return <AdminConsole session={session} user={user} logout={logout} />;
+}
+
+// Unmount all private state, including child tabs and forms, on session end.
+function AdminConsole({ session, user, logout }) {
+  const { request: send } = session;
   // The fixed sidebar and wide tables only fit from desktop width up.
   const { isDesktop } = useDeviceLayout();
   const foodRequest = useRef(0);
-  const [token, setToken] = useState(null);
-  const [authChecked, setAuthChecked] = useState(false);
-  const [loginNotice, setLoginNotice] = useState('');
   const [page, setPage] = useState('dashboard');
   const [summary, setSummary] = useState(null);
   const [users, setUsers] = useState([]);
@@ -76,98 +140,51 @@ export default function AdminScreen() {
     setGlobalSearch('');
   }
 
-  async function signOutAdmin(notice = '') {
-    try {
-      await saveAdminToken(null);
-    } catch (e) {}
-    setToken(null);
-    setLoginNotice(notice);
-  }
-
   // Answers to an older search are dropped, so fast typing can't show stale rows.
-  async function loadFoods(activeToken) {
+  async function loadFoods() {
     const request = ++foodRequest.current;
     const search = query.trim() ? `q=${encodeURIComponent(query.trim())}&` : '';
-    const data = await adminRequest(`/admin/foods?${search}limit=100`, activeToken);
+    const data = await send(`/admin/foods?${search}limit=100`);
     if (request === foodRequest.current) setFoods(data.foods || []);
   }
 
-  async function refresh(nextToken) {
-    const activeToken = nextToken || token;
-    if (!activeToken) return;
-
+  async function refresh() {
     setBusy(true);
     setError('');
     try {
       const [overview, userData] = await Promise.all([
-        adminRequest('/admin/overview', activeToken),
-        adminRequest('/admin/users', activeToken),
-        loadFoods(activeToken),
+        send('/admin/overview'),
+        send('/admin/users'),
+        loadFoods(),
       ]);
       setSummary(overview);
       setUsers(userData.users || []);
       setUserTotal(userData.total ?? (userData.users || []).length);
     } catch (requestError) {
-      if (requestError.status === 401) {
-        await signOutAdmin('เซสชันแอดมินหมดอายุหรือไม่ถูกต้อง กรุณาเข้าสู่ระบบใหม่');
-        return;
-      }
       setError(requestError.message);
     } finally {
       setBusy(false);
     }
   }
 
-  async function handleAdminLogin(nextToken) {
-    try {
-      await saveAdminToken(nextToken);
-    } catch (e) {}
-    setLoginNotice('');
-    setToken(nextToken);
-    refresh(nextToken);
-  }
+  useEffect(() => { refresh(); }, []);
 
   useEffect(() => {
-    (async () => {
-      let saved = null;
-      try {
-        saved = await loadAdminToken();
-      } catch (e) {}
-      setToken(saved);
-      setAuthChecked(true);
-      if (saved) refresh(saved);
-    })();
-  }, []);
-
-  useEffect(() => {
-    if (token && page === 'foods') {
+    if (page === 'foods') {
       const timer = setTimeout(() => {
-        loadFoods(token).catch((requestError) => setError(requestError.message));
+        loadFoods().catch((requestError) => setError(requestError.message));
       }, 300);
       return () => clearTimeout(timer);
     }
     return undefined;
-  }, [query, page, token]);
-
-  async function logout() {
-    try {
-      await clearAuthTokens();
-    } catch (e) {}
-    // Also clears the user record, legacy data keys and the query cache.
-    await clearAppSession();
-    setToken(null);
-    // Native has a window object but no location.
-    if (Platform.OS === 'web') {
-      window.location.href = '/';
-    }
-  }
+  }, [query, page, session]);
 
   async function removeFood(foodId) {
     if (!foodId) return setError('รายการนี้ไม่มี Food ID จึงลบผ่านหน้านี้ไม่ได้');
     if (!(await confirmAsync({ title: `ลบอาหาร ${foodId} ออกจากฐานข้อมูลใช่หรือไม่?`, confirmLabel: 'ลบ' }))) return;
     try {
-      await adminRequest(`/admin/foods/${encodeURIComponent(foodId)}`, token, { method: 'DELETE' });
-      await refresh(token);
+      await send(`/admin/foods/${encodeURIComponent(foodId)}`, { method: 'DELETE' });
+      await refresh();
     } catch (requestError) {
       setError(requestError.message);
     }
@@ -183,7 +200,7 @@ export default function AdminScreen() {
       return setError('ค่าสารอาหารต้องเป็นตัวเลขตั้งแต่ 0 ขึ้นไป');
     }
     try {
-      await adminRequest('/admin/foods', token, {
+      await send('/admin/foods', {
         method: 'POST',
         body: JSON.stringify({
           foodId: foodForm.foodId.trim(),
@@ -194,22 +211,10 @@ export default function AdminScreen() {
       });
       setFoodForm(EMPTY_FOOD);
       setFoodFormOpen(false);
-      await refresh(token);
+      await refresh();
     } catch (requestError) {
       setError(requestError.message);
     }
-  }
-
-  if (!authChecked) {
-    return (
-      <View style={styles.login}>
-        <ActivityIndicator color={colors.primary} />
-      </View>
-    );
-  }
-
-  if (!token) {
-    return <AdminLogin notice={loginNotice} onLoggedIn={handleAdminLogin} onExit={logout} />;
   }
 
   const navItem = ([key, label]) => (
@@ -273,8 +278,8 @@ export default function AdminScreen() {
               initialQuery={userSearch.text}
               users={users}
               userTotal={userTotal}
-              token={token}
-              onRefresh={() => refresh(token)}
+              send={send}
+              onRefresh={() => refresh()}
             />
           )}
           {page === 'foods' && (
@@ -291,11 +296,12 @@ export default function AdminScreen() {
             />
           )}
 
-          {page === 'ai' && <AiScan token={token} />}
-          {page === 'reports' && <Reports token={token} />}
-          {page === 'announcements' && <Announcements token={token} />}
-          {page === 'settings' && <Settings token={token} />}
-          {page === 'support' && <Support token={token} />}
+          {/* Existing JSON tabs forward their token prop to adminRequest. */}
+          {page === 'ai' && <AiScan token={session} />}
+          {page === 'reports' && <Reports session={session} />}
+          {page === 'announcements' && <Announcements token={session} />}
+          {page === 'settings' && <Settings token={session} />}
+          {page === 'support' && <Support session={session} />}
         </ScrollView>
       </View>
     </View>
@@ -321,7 +327,7 @@ function AdminLogin({ notice, onLoggedIn, onExit }) {
       const data = await response.json().catch(() => ({}));
       if (!response.ok || !data.token) throw new Error(data.error || 'เข้าสู่ระบบไม่สำเร็จ');
       setPassword('');
-      onLoggedIn(data.token);
+      await onLoggedIn(data.token);
     } catch (err) {
       setLoginError(err.message === 'invalid admin credentials' ? 'อีเมลหรือรหัสผ่านแอดมินไม่ถูกต้อง' : err.message);
     } finally {
@@ -361,7 +367,7 @@ function AdminLogin({ notice, onLoggedIn, onExit }) {
         >
           <Text style={styles.primaryText}>{submitting ? 'กำลังเข้าสู่ระบบ…' : 'เข้าสู่ระบบ'}</Text>
         </Pressable>
-        <Pressable onPress={onExit} style={[styles.textButton, { alignSelf: 'center' }]}>
+        <Pressable disabled={submitting} onPress={onExit} style={[styles.textButton, { alignSelf: 'center' }]}>
           <Text style={styles.link}>กลับไปหน้าแอป</Text>
         </Pressable>
       </Card>
@@ -426,7 +432,7 @@ function Dashboard({ summary, onFoods }) {
   );
 }
 
-function Users({ initialQuery = '', users, userTotal, token, onRefresh }) {
+function Users({ initialQuery = '', users, userTotal, send, onRefresh }) {
   const [userQuery, setUserQuery] = useState(initialQuery);
   const [addUserOpen, setAddUserOpen] = useState(false);
   const [newUser, setNewUser] = useState({ email: '', password: '', displayName: '', role: 'user' });
@@ -453,7 +459,7 @@ function Users({ initialQuery = '', users, userTotal, token, onRefresh }) {
     const timer = setTimeout(async () => {
       setSearching(true);
       try {
-        const data = await adminRequest(`/admin/users?q=${encodeURIComponent(trimmedQuery)}&limit=500`, token);
+        const data = await send(`/admin/users?q=${encodeURIComponent(trimmedQuery)}&limit=500`);
         if (!cancelled) setSearchResult({ users: data.users || [], total: data.total ?? 0 });
       } catch (err) {
         if (!cancelled) setActionError(err.message || 'ค้นหาผู้ใช้ไม่สำเร็จ');
@@ -465,7 +471,7 @@ function Users({ initialQuery = '', users, userTotal, token, onRefresh }) {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [trimmedQuery, token, users]);
+  }, [trimmedQuery, send, users]);
 
   const filteredUsers = searchResult ? searchResult.users : users;
   const totalMatching = searchResult ? searchResult.total : userTotal;
@@ -475,7 +481,7 @@ function Users({ initialQuery = '', users, userTotal, token, onRefresh }) {
   const handleCreateUser = async () => {
     setActionError('');
     try {
-      await adminRequest('/admin/users', token, {
+      await send('/admin/users', {
         method: 'POST',
         body: JSON.stringify(newUser),
       });
@@ -497,7 +503,7 @@ function Users({ initialQuery = '', users, userTotal, token, onRefresh }) {
     if (!editingUser) return;
     setActionError('');
     try {
-      await adminRequest(`/admin/users/${editingUser._id}`, token, {
+      await send(`/admin/users/${editingUser._id}`, {
         method: 'PATCH',
         body: JSON.stringify(editForm),
       });
@@ -516,26 +522,30 @@ function Users({ initialQuery = '', users, userTotal, token, onRefresh }) {
     }))) return;
     setActionError('');
     try {
-      await adminRequest(`/admin/users/${userId}`, token, { method: 'DELETE' });
+      await send(`/admin/users/${userId}`, { method: 'DELETE' });
       onRefresh();
     } catch (err) {
       setActionError(err.message || 'ไม่สามารถลบผู้ใช้ได้');
     }
   };
 
-  const handleInspectLogs = async (user) => {
+  const [inspector] = useState(createLogInspector);
+  useEffect(() => () => inspector.cancel(), [inspector]);
+  const closeLogs = () => {
+    inspector.cancel();
+    setInspectingUser(null);
+    setUserLogs([]);
+  };
+  const handleInspectLogs = (user) => {
     setInspectingUser(user);
     setLoadingLogs(true);
     setLogsError('');
     setUserLogs([]);
-    try {
-      const data = await adminRequest(`/admin/users/${user._id}/logs`, token);
-      setUserLogs(data.logs || []);
-    } catch (err) {
-      setLogsError(err.message || 'ไม่สามารถดึงบันทึกอาหารได้');
-    } finally {
+    inspector.load(() => send(`/admin/users/${user._id}/logs`), ({ logs, error }) => {
+      if (error) setLogsError(error.message || 'ไม่สามารถดึงบันทึกอาหารได้');
+      else setUserLogs(logs);
       setLoadingLogs(false);
-    }
+    });
   };
 
   const renderUserRows = (list, isAdmin = false) =>
@@ -708,14 +718,14 @@ function Users({ initialQuery = '', users, userTotal, token, onRefresh }) {
 
       {/* Inspect Food Logs Modal */}
       {inspectingUser && (
-        <Modal visible transparent animationType="fade" onRequestClose={() => setInspectingUser(null)}>
+        <Modal visible transparent animationType="fade" onRequestClose={closeLogs}>
           <View style={modalStyles.overlay}>
             <View style={modalStyles.container}>
               <View style={modalStyles.header}>
                 <Text style={modalStyles.title}>
                   รายการอาหารของ: {inspectingUser.displayName || inspectingUser.email}
                 </Text>
-                <Pressable onPress={() => setInspectingUser(null)} accessibilityRole="button" accessibilityLabel="ปิด" hitSlop={12} style={styles.textButton}>
+                <Pressable onPress={closeLogs} accessibilityRole="button" accessibilityLabel="ปิด" hitSlop={12} style={styles.textButton}>
                   <Text style={{ color: colors.ink, fontSize: 18, fontWeight: 'bold' }}>✕</Text>
                 </Pressable>
               </View>
@@ -758,7 +768,7 @@ function Users({ initialQuery = '', users, userTotal, token, onRefresh }) {
                 )}
               </ScrollView>
 
-              <Pressable style={[styles.primarySmall, { marginTop: 12, alignSelf: 'flex-end' }]} onPress={() => setInspectingUser(null)}>
+              <Pressable style={[styles.primarySmall, { marginTop: 12, alignSelf: 'flex-end' }]} onPress={closeLogs}>
                 <Text style={styles.primaryText}>ปิด</Text>
               </Pressable>
             </View>

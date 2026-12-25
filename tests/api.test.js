@@ -249,7 +249,7 @@ describe('admin user management guards', () => {
     assert.equal(stored.role, 'admin');
   });
 
-  test('the last admin cannot be deleted or demoted', async () => {
+  test('a demoted admin\'s old token cannot remove the last admin', async () => {
     const created = await request('POST', '/api/admin/users', {
       token: adminToken,
       body: { email: 'second-admin@caltrack.test', password: 'second-pass-1', role: 'admin' },
@@ -262,12 +262,11 @@ describe('admin user management guards', () => {
     assert.equal(demote.status, 200);
     assert.equal(demote.body.user.role, 'user');
 
-    // Its still-valid admin token now targets the only admin left.
+    // Its unexpired admin token stopped working with the demotion.
     const del = await request('DELETE', `/api/admin/users/${adminId}`, { token: secondToken });
-    assert.equal(del.status, 400);
-    assert.match(del.body.error, /at least one admin/i);
+    assert.equal(del.status, 401);
     const demoteLast = await request('PATCH', `/api/admin/users/${adminId}`, { token: secondToken, body: { role: 'user' } });
-    assert.equal(demoteLast.status, 400);
+    assert.equal(demoteLast.status, 401);
 
     const stored = await api.model('User').findById(adminId).lean();
     assert.equal(stored.role, 'admin');

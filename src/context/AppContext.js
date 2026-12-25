@@ -197,6 +197,7 @@ export function AppProvider({ children }) {
 
   const resetAllData = useCallback(async () => {
     if (isRemoteUser(userRef.current)) await clearUserData(userRef.current.id);
+    await clearNoLogReminders().catch(() => {});
     await clearSessionData();
   }, [clearSessionData]);
 

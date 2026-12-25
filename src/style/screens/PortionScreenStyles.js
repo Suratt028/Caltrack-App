@@ -34,6 +34,11 @@ export default StyleSheet.create({
     ...typography.h3,
     color: colors.ink,
   },
+  identityServing: {
+    ...typography.bodyBold,
+    color: colors.primaryDark,
+    marginTop: spacing.xs,
+  },
   identityMeta: {
     fontSize: fontSize.sm,
     fontWeight: '400',
@@ -88,6 +93,10 @@ export default StyleSheet.create({
   eggSizeOptionText: {
     fontSize: fontSize.sm,
     fontWeight: '600',
+    color: colors.inkMuted,
+  },
+  eggSizeOptionGrams: {
+    fontSize: fontSize.xs,
     color: colors.inkMuted,
   },
   eggSizeOptionTextSelected: {

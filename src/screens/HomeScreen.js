@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, View, ScrollView, Pressable, Platform } from 'react-native';
+import { AppState, ActivityIndicator, View, ScrollView, Pressable, Platform, useWindowDimensions } from 'react-native';
 import { Text } from '../components/AppText';
 import PressableScale from '../components/PressableScale';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -22,17 +22,18 @@ import { isDemoUser } from '../data/demoData';
 import AnnouncementsBanner from '../components/AnnouncementsBanner';
 import { calculateAgeBasedMacroGoals, calculateBMI, getBMICategory, todayKey } from '../utils/calculations';
 import { confirmAction } from '../utils/confirm';
-import { entryClock, entryMinutes, entryServing } from '../utils/logEntry';
+import { compareEntryTimes, entryClock, entryServing } from '../utils/logEntry';
 import { previousDayKey } from '../utils/logDate';
 import { repeatEntry } from '../utils/quickPicks';
+import { calendarOffset, nextMidnightDelay, homeLogsState, mealBatch, copyBatch, undoBatch } from '../utils/homeMeal';
 import styles from '../style/screens/HomeScreenStyles';
 
 const formatNumber = (v) => Math.round(Number(v) || 0).toLocaleString('th-TH');
 
-const sortByTime = (a, b) => entryMinutes(a.time) - entryMinutes(b.time);
+const sortByTime = (a, b) => compareEntryTimes(a.time, b.time);
 
-function dateForOffset(offset) {
-  const date = new Date();
+function dateForOffset(offset, today) {
+  const date = new Date(today);
   date.setDate(date.getDate() + offset);
   return date;
 }
@@ -42,20 +43,50 @@ export default function HomeScreen({ navigation }) {
   // Desktop web gets the two-column layout from the Figma desktop home.
   const { isDesktop: wide } = useDeviceLayout();
   const isDesktop = Platform.OS === 'web' && wide;
+  const { width, fontScale } = useWindowDimensions();
+  const compact = width / fontScale < 370;
   const { profile } = useProfile();
-  const { getDayTotals, logsByDay, addFoodLog, removeFoodLog, updateFoodLog } = useFoodLogs();
+  const { isLogsLoading, isLogsError, isLogsStale, retryLogs, getDayTotals, logsByDay, addFoodLog, removeFoodLog, updateFoodLog } = useFoodLogs();
+  const logsState = homeLogsState(isLogsLoading, isLogsError);
+  const latestLogs = useRef(logsByDay);
+  React.useLayoutEffect(() => { latestLogs.current = logsByDay; }, [logsByDay]);
   const { weightsByDay } = useWeights();
   const [notice, setNotice] = useState(null);
   // 0 = today, -1 = yesterday, …; the header arrows move between days.
-  const [dayOffset, setDayOffset] = useState(0);
+  const [showHealth, setShowHealth] = useState(false);
+  const [today, setToday] = useState(() => new Date());
+  const [pinned, setPinned] = useState(null);
+  const dayOffset = pinned ? calendarOffset(pinned, today) : 0;
+  const setDayOffset = (offset) => setPinned(offset < 0 ? dateForOffset(offset, today) : null);
+
+  useEffect(() => {
+    let timer;
+    const refresh = () => {
+      clearTimeout(timer);
+      const now = new Date();
+      setToday(now);
+      timer = setTimeout(refresh, nextMidnightDelay(now));
+    };
+    refresh();
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') refresh();
+    });
+    const unsubscribe = navigation.addListener('focus', refresh);
+    return () => {
+      clearTimeout(timer);
+      subscription.remove();
+      unsubscribe();
+    };
+  }, [navigation]);
   const noticeTimer = useRef(null);
   const [editing, setEditing] = useState(null); // { entry, dateKey }
   const [copyingMeal, setCopyingMeal] = useState(null);
   const copying = useRef(false); // blocks a second tap before the next render
-  const [copied, setCopied] = useState(null); // { meal, dateKey, tone, message, undo? }
+  const [copies, setCopies] = useState({});
+  const batches = useRef(new Map());
 
   const isToday = dayOffset === 0;
-  const selectedDate = dateForOffset(dayOffset);
+  const selectedDate = dateForOffset(dayOffset, today);
   const selectedKey = todayKey(selectedDate);
   const rawTotals = getDayTotals(selectedKey) || {};
   const totals = {
@@ -73,9 +104,6 @@ export default function HomeScreen({ navigation }) {
   const macroGoals = hasGoal ? profile?.macroGoals || calculateAgeBasedMacroGoals(calorieGoal, profile) : null;
   const bmi = profile ? calculateBMI(profile.weightKg, profile.heightCm) : null;
   const bmiCategory = Number(profile?.age) >= 18 ? getBMICategory(bmi) : null;
-  const over = hasGoal && totals.kcal > calorieGoal;
-  const overBy = over ? totals.kcal - calorieGoal : 0;
-
   const greetingName = profile?.displayName || user?.displayName || 'คุณ';
   const dateLabel = selectedDate.toLocaleDateString('th-TH', {
     weekday: 'short',
@@ -93,63 +121,68 @@ export default function HomeScreen({ navigation }) {
     noticeTimer.current = setTimeout(() => setNotice(null), 2800);
   }, []);
 
-  const askRemove = (entry, onConfirmed) => {
+  // Once a copied entry is edited or removed by hand, undoing the copy would throw
+  // away that change, so the offer goes.
+  const publishBatch = (key, batch) => {
+    if (batch) batches.current.set(key, batch);
+    else batches.current.delete(key);
+    setCopies(Object.fromEntries(batches.current));
+  };
+
+  const dropCopyUndo = (entryId, dateKey) => {
+    for (const [key, batch] of batches.current) {
+      if (batch.dateKey === dateKey && batch.saved.some((row) => row.id === entryId)) publishBatch(key, null);
+    }
+  };
+
+  const askRemove = (entry, onConfirmed, dateKey = selectedKey) => {
+    if (copying.current) return;
     confirmAction({
-      title: `ลบรายการนี้ออกจากบันทึก${isToday ? 'วันนี้' : ''}?`,
+      title: `ลบรายการนี้ออกจากบันทึก${dateKey === todayKey() ? 'วันนี้' : ''}?`,
       message: `${entry.name} · ${Math.round(Number(entry.kcal) || 0)} kcal`,
       confirmLabel: 'ลบรายการ',
       onConfirm: async () => {
+        if (copying.current) return;
+        copying.current = true;
         onConfirmed?.();
         try {
-          await removeFoodLog(entry.id, selectedKey);
+          await removeFoodLog(entry.id, dateKey);
+          dropCopyUndo(entry.id, dateKey);
           showNotice(`ลบ "${entry.name}" แล้ว`);
         } catch (error) {
           showNotice(error?.message || 'ลบรายการไม่สำเร็จ กรุณาลองใหม่อีกครั้ง', 'error');
+        } finally {
+          copying.current = false;
         }
       },
     });
   };
 
   const saveEdit = async (patch) => {
-    await updateFoodLog(editing.entry.id, editing.dateKey, patch);
-    setEditing(null);
-    showNotice(`แก้ไข "${patch.name || editing.entry.name}" แล้ว`);
+    if (copying.current) throw new Error('กรุณารอให้บันทึกเสร็จ');
+    copying.current = true;
+    try {
+      await updateFoodLog(editing.entry.id, editing.dateKey, patch);
+      dropCopyUndo(editing.entry.id, editing.dateKey);
+      setEditing(null);
+      showNotice(`แก้ไข "${patch.name || editing.entry.name}" แล้ว`);
+    } finally {
+      copying.current = false;
+    }
   };
 
-  // Logs a meal from the day before again, on the day being viewed.
-  const copyMeal = async (meal, entries) => {
-    if (copying.current) return;
+  const runBatch = async (key, batch, undo = false) => {
+    if (copying.current || editing || logsState !== 'ready') return;
+    const current = batches.current.get(key);
+    if (current && current !== batch) return;
+    if (!current && (undo || batch.message || latestLogs.current[batch.dateKey]?.some((e) => e.meal === batch.meal))) return;
     copying.current = true;
-    const dateKey = selectedKey;
-    const savedIds = [];
-    setCopyingMeal(meal);
-    setCopied(null);
-    const undo = async () => {
-      setCopied(null);
-      try {
-        while (savedIds.length) {
-          await removeFoodLog(savedIds[savedIds.length - 1], dateKey);
-          savedIds.pop();
-        }
-      } catch (error) {
-        setCopied({ meal, dateKey, tone: 'error', message: error?.message || 'เลิกทำไม่สำเร็จ ลบทีละรายการได้', undo });
-      }
-    };
+    setCopyingMeal(batch.meal);
     try {
-      for (const entry of entries) {
-        const saved = await addFoodLog(repeatEntry(entry, meal), dateKey);
-        savedIds.push(saved.id);
-      }
-      setCopied({ meal, dateKey, tone: 'success', message: `เพิ่ม ${entries.length} รายการแล้ว`, undo });
-    } catch (error) {
-      const reason = error?.message || 'บันทึกไม่สำเร็จ กรุณาลองใหม่อีกครั้ง';
-      setCopied({
-        meal,
-        dateKey,
-        tone: 'error',
-        message: savedIds.length ? `เพิ่มได้ ${savedIds.length} จาก ${entries.length} รายการ · ${reason}` : reason,
-        undo: savedIds.length ? undo : undefined,
-      });
+      const result = undo
+        ? await undoBatch(batch, (day) => latestLogs.current[day] || [], removeFoodLog)
+        : await copyBatch(batch, (entry, day, retryKey) => addFoodLog(repeatEntry(entry, batch.meal), day, retryKey));
+      publishBatch(key, result);
     } finally {
       copying.current = false;
       setCopyingMeal(null);
@@ -166,20 +199,45 @@ export default function HomeScreen({ navigation }) {
   if (otherEntries.length > 0) {
     mealGroups.push({ key: 'other', label: 'อื่น ๆ', entries: otherEntries });
   }
-  const mealsWithEntries = MEALS.filter((meal) =>
-    todayEntries.some((entry) => entry.meal === meal.key)
-  ).length;
-  const dinnerEmpty = !todayEntries.some((entry) => entry.meal === 'dinner');
   const dayBeforeEntries = [...(logsByDay[previousDayKey(selectedKey)] || [])].sort(sortByTime);
   // Most recently eaten entry of the selected day (for the desktop "latest" card).
   const latestEntry = [...todayEntries].sort((a, b) => sortByTime(b, a))[0] || null;
 
   // ----- Blocks (shared by the phone and desktop layouts) ----------------------
 
+  const dayCount = compact ? 5 : 7;
+  const endOffset = Math.ceil(dayOffset / dayCount) * dayCount;
+  const dayStrip = (
+    <View style={styles.dayStrip}>
+      {Array.from({ length: dayCount }, (_, i) => {
+        const offset = endOffset - dayCount + 1 + i;
+        const date = dateForOffset(offset, today);
+        const active = offset === dayOffset;
+        const logged = !!logsByDay[todayKey(date)]?.length;
+        return (
+          <Pressable
+            key={offset}
+            accessibilityRole="button"
+            accessibilityState={{ selected: active }}
+            accessibilityLabel={date.toLocaleDateString('th-TH', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) + (logged ? ' มีบันทึกอาหาร' : ' ยังไม่มีบันทึก')}
+            onPress={() => setDayOffset(offset)}
+            style={({ pressed }) => [styles.day, active && styles.activeDay, pressed && styles.leafBtnPressed]}
+          >
+            <Text style={[styles.weekday, active && styles.activeInk]}>
+              {offset === 0 ? 'วันนี้' : date.toLocaleDateString('th-TH', { weekday: 'short' })}
+            </Text>
+            <Text style={[styles.dayNumber, active && styles.activeInk]}>{date.getDate()}</Text>
+            <View style={[styles.dot, logged && (active ? styles.activeDot : styles.loggedDot)]} />
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+
   const dayNav = (
     <View style={[styles.dateSwitcher, isDesktop && styles.dateSwitcherDesktop]}>
       <Pressable
-        onPress={() => setDayOffset((offset) => offset - 1)}
+        onPress={() => setDayOffset(dayOffset - 1)}
         accessibilityRole="button"
         accessibilityLabel="ดูวันก่อนหน้า"
         hitSlop={4}
@@ -192,7 +250,7 @@ export default function HomeScreen({ navigation }) {
         {dayTitle !== dateLabel ? <Text style={styles.dateText}>{dateLabel}</Text> : null}
       </View>
       <Pressable
-        onPress={() => setDayOffset((offset) => Math.min(0, offset + 1))}
+        onPress={() => setDayOffset(Math.min(0, dayOffset + 1))}
         disabled={isToday}
         accessibilityRole="button"
         accessibilityLabel="ดูวันถัดไป"
@@ -215,11 +273,19 @@ export default function HomeScreen({ navigation }) {
     <>
       {/* Scheduled notices from the admin (maintenance, updates…) */}
       <AnnouncementsBanner />
+      {isLogsStale && (
+        <Banner tone="warning" message="กำลังแสดงบันทึกที่เก็บไว้ ข้อมูลล่าสุดยังโหลดไม่สำเร็จ"
+          actionTitle="ลองอีกครั้ง" onAction={() => retryLogs()} />
+      )}
       {isDemoUser(user) ? (
-        <Card style={[styles.block, styles.mintCard]}>
-          <Text style={styles.sectionTitle}>กำลังดูข้อมูลจำลอง</Text>
-          <Text style={styles.explainText}>ลองใช้ได้ทุกหน้า สิ่งที่บันทึกจะหายไปเมื่อออกจากตัวอย่าง</Text>
-          <PrimaryButton title="สมัครหรือเข้าสู่ระบบ" icon="log-in-outline" onPress={logout} style={styles.noGoalCta} />
+        <Card style={[styles.block, styles.mintCard, styles.demo]}>
+          <View style={styles.flex}>
+            <Text style={styles.demoTitle}>โหมดทดลอง</Text>
+            <Text style={styles.statLabel}>ข้อมูลจะหายเมื่อออกจากโหมดนี้</Text>
+          </View>
+          <Pressable accessibilityRole="button" onPress={logout} style={styles.headerLink}>
+            <Text style={styles.linkText}>สมัคร / เข้าสู่ระบบ</Text>
+          </Pressable>
         </Card>
       ) : null}
       {notice ? (
@@ -232,22 +298,22 @@ export default function HomeScreen({ navigation }) {
     /* Energy card — ring + consumed/goal stats + macro grid */
     <Card style={styles.block}>
       <View style={styles.energyHeader}>
-        <Text style={styles.sectionTitle}>พลังงาน{isToday ? 'วันนี้' : 'ของวันนั้น'}</Text>
+        <Text style={styles.sectionTitle}>{isToday ? 'พลังงานวันนี้' : 'สรุปพลังงาน'}</Text>
         <Pressable
           onPress={() => navigation.navigate('Profile')}
           accessibilityRole="link"
-          accessibilityLabel="ดูโปรไฟล์"
+          accessibilityLabel="ดูเป้าหมายในโปรไฟล์"
           accessibilityHint="เปิดหน้าโปรไฟล์เพื่อดูหรือแก้ไขเป้าหมายของคุณ"
           hitSlop={8}
           style={styles.headerLink}
         >
-          <Text style={styles.linkText}>ดูโปรไฟล์</Text>
+          <Text style={styles.linkText}>ดูเป้าหมาย ›</Text>
         </Pressable>
       </View>
 
-      <View style={styles.energyRow}>
+      <View style={[styles.energyRow, compact && styles.energyColumn]}>
         <CalorieRing consumed={totals.kcal} goal={calorieGoal} size={168} strokeWidth={14} />
-        <View style={styles.energyStats}>
+        <View style={compact ? styles.horizontalStats : styles.energyStats}>
           <View>
             <Text style={styles.statLabel}>กินแล้ว</Text>
             <Text style={styles.statValue}>
@@ -265,22 +331,12 @@ export default function HomeScreen({ navigation }) {
         </View>
       </View>
 
-      {over ? (
-        <Text style={styles.overText}>มากกว่าเป้าหมายที่ตั้งไว้ {formatNumber(overBy)} kcal</Text>
-      ) : null}
-
       <View style={styles.divider} />
 
-      <View style={[styles.macroGrid, isDesktop && styles.macroGridStacked]}>
-        <View style={styles.macroCell}>
-          <MacroBar label="โปรตีน" consumed={totals.protein} goal={macroGoals.protein} color={colors.protein} />
-        </View>
-        <View style={styles.macroCell}>
-          <MacroBar label="คาร์บ" consumed={totals.carbs} goal={macroGoals.carbs} color={colors.carbs} />
-        </View>
-        <View style={styles.macroCell}>
-          <MacroBar label="ไขมัน" consumed={totals.fat} goal={macroGoals.fat} color={colors.fat} />
-        </View>
+      <View style={styles.macroGrid}>
+        <MacroBar label="โปรตีน" consumed={totals.protein} goal={macroGoals.protein} color={colors.protein} />
+        <MacroBar label="คาร์บ" consumed={totals.carbs} goal={macroGoals.carbs} color={colors.carbs} />
+        <MacroBar label="ไขมัน" consumed={totals.fat} goal={macroGoals.fat} color={colors.fat} />
       </View>
     </Card>
   ) : (
@@ -325,42 +381,55 @@ export default function HomeScreen({ navigation }) {
 
   const healthBlock = profile ? (
     <Card style={styles.block}>
-      <Text style={styles.sectionTitle}>ข้อเสนอแนะสุขภาพ</Text>
-      {bmiCategory ? (
-        <Text style={styles.explainText}>
-          BMI ประมาณ {bmi.toFixed(1)} · {bmiCategory.label} (เกณฑ์คัดกรองผู้ใหญ่เอเชีย)
-        </Text>
-      ) : (
-        <Text style={styles.explainText}>BMI สำหรับผู้มีอายุต่ำกว่า 18 ปีต้องแปลผลด้วยเกณฑ์เฉพาะอายุและเพศ</Text>
-      )}
-      {bmiCategory?.key === 'low' ? (
-        <Text style={styles.explainText}>BMI ต่ำกว่าช่วงอ้างอิง ไม่ควรตั้งเป้าลดน้ำหนักจากตัวเลขนี้เพียงอย่างเดียว</Text>
-      ) : null}
-      {bmiCategory?.key === 'at_risk' ? (
-        <Text style={styles.explainText}>เริ่มมีความเสี่ยงตามเกณฑ์คัดกรอง ลองปรับพฤติกรรมอย่างค่อยเป็นค่อยไป โดย BMI ไม่ใช่การวินิจฉัยโรค</Text>
-      ) : null}
-      {bmiCategory?.key === 'obesity_1' || bmiCategory?.key === 'obesity_2' ? (
-        <Text style={styles.explainText}>BMI สูงกว่าช่วงอ้างอิง ไม่จำเป็นต้องลดน้ำหนักอย่างเร่งด่วนจากตัวเลข BMI เพียงค่าเดียว</Text>
-      ) : null}
-      {bmiCategory?.key === 'normal' && profile.goal === 'gain' ? (
-        <Text style={styles.explainText}>หากต้องการเพิ่มมวลกล้ามเนื้อ การฝึกแรงต้านและโภชนาการที่เหมาะสมเป็นทางเลือกได้ ไม่จำเป็นต้องลดน้ำหนักเพียงเพราะ BMI</Text>
-      ) : null}
-      <Text style={styles.explainText}>
-        โปรตีนคำนวณจากน้ำหนักและค่าอ้างอิงตามวัย (ผู้ใหญ่ 19 ปีขึ้นไปใช้ 0.8 กรัม/กก./วัน) แล้วแบ่งพลังงานที่เหลือเป็นคาร์บ 60% และไขมัน 40% เป็นค่าอ้างอิงทั่วไป ไม่ใช่เป้าหมายรักษาโรคหรือเพิ่มกล้ามเนื้อโดยเฉพาะ
-      </Text>
-      <Text style={styles.explainText}>
-        หากมีโรคไตหรือการทำงานของไตลดลง หรือมีโรคประจำตัวอื่น เป้าหมายโปรตีนและพลังงานอาจต้องปรับเฉพาะบุคคล ควรปรึกษาแพทย์หรือนักกำหนดอาหารก่อนเปลี่ยนเป้าหมาย
-      </Text>
+      <Pressable
+        style={styles.disclosure}
+        onPress={() => setShowHealth((shown) => !shown)}
+        accessibilityRole="button"
+        accessibilityState={{ expanded: showHealth }}
+      >
+        <Text style={styles.sectionTitle}>BMI และคำแนะนำสุขภาพ</Text>
+        <Ionicons name={showHealth ? 'chevron-up' : 'chevron-down'} size={20} color={colors.primary} />
+      </Pressable>
+      {/* Never folded away: the goals above are only an estimate under 18. */}
       {Number(profile.age) < 18 ? (
         <Text style={styles.explainText}>ผู้มีอายุต่ำกว่า 18 ปีควรปรึกษาแพทย์หรือนักกำหนดอาหารก่อนใช้เป้าหมายพลังงานหรือสารอาหารในแอป</Text>
       ) : null}
+      {showHealth && (
+        <View>
+          {bmiCategory ? (
+            <Text style={styles.explainText}>
+              BMI ประมาณ {bmi.toFixed(1)} · {bmiCategory.label} (เกณฑ์คัดกรองผู้ใหญ่เอเชีย)
+            </Text>
+          ) : (
+            <Text style={styles.explainText}>BMI สำหรับผู้มีอายุต่ำกว่า 18 ปีต้องแปลผลด้วยเกณฑ์เฉพาะอายุและเพศ</Text>
+          )}
+          {bmiCategory?.key === 'low' ? (
+            <Text style={styles.explainText}>BMI ต่ำกว่าช่วงอ้างอิง ไม่ควรตั้งเป้าลดน้ำหนักจากตัวเลขนี้เพียงอย่างเดียว</Text>
+          ) : null}
+          {bmiCategory?.key === 'at_risk' ? (
+            <Text style={styles.explainText}>เริ่มมีความเสี่ยงตามเกณฑ์คัดกรอง ลองปรับพฤติกรรมอย่างค่อยเป็นค่อยไป โดย BMI ไม่ใช่การวินิจฉัยโรค</Text>
+          ) : null}
+          {bmiCategory?.key === 'obesity_1' || bmiCategory?.key === 'obesity_2' ? (
+            <Text style={styles.explainText}>BMI สูงกว่าช่วงอ้างอิง ไม่จำเป็นต้องลดน้ำหนักอย่างเร่งด่วนจากตัวเลข BMI เพียงค่าเดียว</Text>
+          ) : null}
+          {bmiCategory?.key === 'normal' && profile.goal === 'gain' ? (
+            <Text style={styles.explainText}>หากต้องการเพิ่มมวลกล้ามเนื้อ การฝึกแรงต้านและโภชนาการที่เหมาะสมเป็นทางเลือกได้ ไม่จำเป็นต้องลดน้ำหนักเพียงเพราะ BMI</Text>
+          ) : null}
+          <Text style={styles.explainText}>
+            โปรตีนคำนวณจากน้ำหนักและค่าอ้างอิงตามวัย (ผู้ใหญ่ 19 ปีขึ้นไปใช้ 0.8 กรัม/กก./วัน) แล้วแบ่งพลังงานที่เหลือเป็นคาร์บ 60% และไขมัน 40% เป็นค่าอ้างอิงทั่วไป ไม่ใช่เป้าหมายรักษาโรคหรือเพิ่มกล้ามเนื้อโดยเฉพาะ
+          </Text>
+          <Text style={styles.explainText}>
+            หากมีโรคไตหรือการทำงานของไตลดลง หรือมีโรคประจำตัวอื่น เป้าหมายโปรตีนและพลังงานอาจต้องปรับเฉพาะบุคคล ควรปรึกษาแพทย์หรือนักกำหนดอาหารก่อนเปลี่ยนเป้าหมาย
+          </Text>
+        </View>
+      )}
     </Card>
   ) : null;
 
   const foodBlock = (
     <>
       <View style={styles.foodHeader}>
-        <Text style={styles.sectionTitle}>อาหาร{isToday ? 'วันนี้' : 'ของวันนั้น'}</Text>
+        <Text style={styles.sectionTitle}>{isToday ? 'อาหารวันนี้' : 'บันทึกอาหาร'}</Text>
         <Text style={styles.countText}>{todayEntries.length} รายการ</Text>
       </View>
 
@@ -370,7 +439,8 @@ export default function HomeScreen({ navigation }) {
       <View style={styles.block}>
         {mealGroups.map((group) => {
           const copyable = group.entries.length ? [] : dayBeforeEntries.filter((entry) => entry.meal === group.key);
-          const copyNotice = copied?.meal === group.key && copied.dateKey === selectedKey ? copied : null;
+          const batchKey = selectedKey + ':' + group.key;
+          const copyNotice = copies[batchKey];
           const groupKcal = group.entries.reduce((sum, entry) => sum + (Number(entry.kcal) || 0), 0);
           return (
             <View key={group.key} style={styles.mealGroup}>
@@ -402,14 +472,16 @@ export default function HomeScreen({ navigation }) {
                   tone={copyNotice.tone}
                   message={copyNotice.message}
                   actionTitle="เลิกทำ"
-                  onAction={copyNotice.undo}
-                  onDismiss={() => setCopied(null)}
+                  onAction={!copyingMeal && copyNotice.saved.length ? () => runBatch(batchKey, copyNotice, true) : undefined}
+                  onDismiss={!copyingMeal ? () => publishBatch(batchKey, null) : undefined}
                   style={styles.mealNotice}
                 />
               ) : null}
-              {copyable.length > 0 ? (
+              {copyNotice && copyNotice.items.length > copyNotice.saved.length ? (
+                <PrimaryButton title="ลองเพิ่มรายการที่เหลือ" disabled={!!copyingMeal} onPress={() => runBatch(batchKey, copyNotice)} />
+              ) : !copyNotice && copyable.length > 0 ? (
                 <PressableScale
-                  onPress={() => copyMeal(group.key, copyable)}
+                  onPress={() => runBatch(batchKey, mealBatch(selectedKey, group.key, copyable))}
                   disabled={!!copyingMeal}
                   accessibilityRole="button"
                   accessibilityLabel={`เพิ่ม${group.label}เหมือน${isToday ? 'เมื่อวาน' : 'วันก่อนหน้า'} ${copyable.map((entry) => entry.name).join(' ')}`}
@@ -441,8 +513,8 @@ export default function HomeScreen({ navigation }) {
                   unit={entry.unit}
                   grams={entry.grams}
                   kcal={entry.kcal}
-                  onEdit={() => setEditing({ entry, dateKey: selectedKey })}
-                  onRemove={() => askRemove(entry)}
+                  onEdit={copyingMeal ? undefined : () => !copying.current && setEditing({ entry, dateKey: selectedKey })}
+                  onRemove={copyingMeal ? undefined : () => askRemove(entry)}
                 />
               ))}
               </View>
@@ -461,54 +533,27 @@ export default function HomeScreen({ navigation }) {
     : `${dayTitle} · ${kcalLeft >= 0 ? 'เหลือ' : 'เกินเป้า'} ${formatNumber(Math.abs(kcalLeft))} kcal`;
 
   const editSheet = (
-    <EntryEditSheet entry={editing?.entry ?? null} onClose={() => setEditing(null)} onSave={saveEdit} onRemove={() => askRemove(editing.entry, () => setEditing(null))} />
+    <EntryEditSheet entry={editing?.entry ?? null} onClose={() => setEditing(null)} onSave={saveEdit} onRemove={() => askRemove(editing.entry, () => setEditing(null), editing.dateKey)} />
   );
 
-  const reflectBlock = isToday && todayEntries.length > 0 ? (
-    <Card style={[styles.block, styles.mintCard]}>
-      <View style={styles.reflectHead}>
-        <Ionicons name="leaf-outline" size={20} color={colors.primary} />
-        <Text style={styles.sectionTitle}>วันนี้ในแบบของคุณ</Text>
-      </View>
-      <Text style={styles.reflectBody}>บันทึกแล้ว {todayEntries.length} รายการ จาก {mealsWithEntries} มื้อ</Text>
-      {dinnerEmpty ? (
-        <Text style={styles.reflectBody}>มื้อเย็นยังว่างอยู่ เพิ่มเมื่อคุณพร้อมได้เลย</Text>
-      ) : null}
-    </Card>
-  ) : null;
-
-  // ----- Desktop-only cards (Figma "CalTrack · Desktop web home") --------------
-
   const nextMealKey = defaultMealForNow();
-  const nextMealCard = isToday ? (
-    <Card style={[styles.block, styles.nextCard]}>
-      <Text style={styles.nextTitle}>มื้อต่อไป บันทึกได้ง่าย ๆ</Text>
-      <Text style={styles.nextBody}>
-        ค้นหาเมนูที่ทาน หรือถ่ายรูปจานอาหาร ตรวจสอบปริมาณก่อนบันทึกได้เสมอ
-      </Text>
+  const quickActions = isToday ? (
+    <View style={[styles.actions, compact && styles.vertical]}>
       <PrimaryButton
-        title="บันทึกอาหาร"
+        title="เพิ่มอาหาร"
         icon="add"
         onPress={() => navigation.navigate('Log', { meal: nextMealKey, requestedAt: Date.now() })}
         accessibilityHint={`เปิดหน้าบันทึกอาหาร ${MEAL_LABEL[nextMealKey]}`}
-        style={styles.nextPrimary}
+        style={styles.action}
       />
       <PrimaryButton
-        title="สแกนอาหารด้วย AI"
+        title="สแกนด้วย AI"
         icon="scan-outline"
         variant="outline"
         onPress={() => navigation.navigate('Scan')}
-        style={styles.nextSecondary}
+        style={styles.action}
       />
-      {latestEntry ? (
-        <View style={styles.nextLatest}>
-          <Ionicons name="time-outline" size={16} color={colors.inkMuted} />
-          <Text style={styles.nextLatestText} numberOfLines={1}>
-            {`เมนูล่าสุด: ${latestEntry.name} · ${formatNumber(latestEntry.kcal)} kcal`}
-          </Text>
-        </View>
-      ) : null}
-    </Card>
+    </View>
   ) : null;
 
   const latestMealCard = latestEntry ? (
@@ -524,26 +569,22 @@ export default function HomeScreen({ navigation }) {
     </Card>
   ) : null;
 
-  const goalCard = hasGoal ? (
-    <Card style={styles.block}>
-      <Text style={styles.sectionTitle}>เป้าหมายในโปรไฟล์</Text>
-      <Text style={styles.goalLine}>{`พลังงาน ${formatNumber(calorieGoal)} kcal ต่อวัน`}</Text>
-      <Text style={styles.goalSub}>
-        {`โปรตีน ${formatNumber(macroGoals.protein)} · คาร์บ ${formatNumber(macroGoals.carbs)} · ไขมัน ${formatNumber(macroGoals.fat)} กรัม`}
-      </Text>
-      <Text style={styles.goalSub}>คำนวณจากข้อมูลของคุณ ไม่ใช่เป้าหมายเดียวสำหรับทุกคน</Text>
-      <Pressable
-        onPress={() => navigation.navigate('Profile')}
-        accessibilityRole="link"
-        hitSlop={8}
-        style={styles.goalLink}
-      >
-        <Text style={styles.linkText}>ดูและแก้ไขโปรไฟล์ →</Text>
-      </Pressable>
-    </Card>
-  ) : null;
+  if (logsState !== 'ready') {
+    return (
+      <SafeAreaView style={styles.safe} edges={['top']}>
+        <View style={styles.content}>
+          {noticeBanner}
+          {logsState === 'error' ? (
+            <Banner tone="error" message="โหลดบันทึกอาหารไม่สำเร็จ" actionTitle="ลองอีกครั้ง" onAction={() => retryLogs()} />
+          ) : (
+            <ActivityIndicator accessibilityLabel="กำลังโหลดบันทึกอาหาร" color={colors.primary} />
+          )}
+        </View>
+        {editSheet}
+      </SafeAreaView>
+    );
+  }
 
-  // ----- Layouts ------------------------------------------------------------------
 
   if (isDesktop) {
     return (
@@ -553,11 +594,12 @@ export default function HomeScreen({ navigation }) {
             <View style={styles.desktopHeaderText}>
               <Text style={styles.desktopGreeting} numberOfLines={1}>สวัสดี {greetingName}</Text>
               <Text style={styles.desktopSubtitle}>
-                {`${selectedDate.toLocaleDateString('th-TH', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })} · วันนี้ดูแลตัวเองแค่ไหนก็พอ`}
+                {todayEntries.length ? `บันทึกแล้ว ${todayEntries.length} รายการ · ${formatNumber(totals.kcal)} kcal` : 'ยังไม่มีบันทึกอาหารสำหรับวันที่เลือก'}
               </Text>
             </View>
             <View style={styles.desktopDayNav}>
               {dayNav}
+              {dayStrip}
               {backToToday}
             </View>
           </View>
@@ -567,17 +609,11 @@ export default function HomeScreen({ navigation }) {
             <View style={styles.desktopLeft}>
               {energyBlock}
               {weekBlock}
-              {reflectBlock}
-              {goalCard}
               {healthBlock}
             </View>
             <View style={styles.desktopRight}>
-              {(nextMealCard || latestMealCard) && (
-                <View style={styles.desktopTopRow}>
-                  {nextMealCard ? <View style={styles.desktopNextCol}>{nextMealCard}</View> : null}
-                  {latestMealCard ? <View style={styles.desktopLatestCol}>{latestMealCard}</View> : null}
-                </View>
-              )}
+              {quickActions}
+              {latestMealCard}
               {foodBlock}
             </View>
           </View>
@@ -593,15 +629,15 @@ export default function HomeScreen({ navigation }) {
         {/* Header */}
         <Text style={styles.greetingSmall} numberOfLines={1}>สวัสดี {greetingName}</Text>
         {dayNav}
+        {dayStrip}
         {backToToday}
         {noticeBanner}
         {energyBlock}
+        {quickActions}
         {/* Food for the selected day, grouped by meal */}
         {foodBlock}
         {weekBlock}
         {healthBlock}
-        {/* Reflective card — today only. Logging lives in the tab bar (Log / Scan). */}
-        {reflectBlock}
       </ScreenScroll>
       {editSheet}
     </SafeAreaView>

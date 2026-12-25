@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { View, Image, ActivityIndicator, Pressable, Switch } from 'react-native';
 import { Text } from '../components/AppText';
 import { TextInput } from '../components/AppTextInput';
@@ -24,6 +24,8 @@ import useFoodSearch from '../utils/useFoodSearch';
 import { formatServingUnit } from '../utils/foodPortions';
 import { hapticSuccess } from '../utils/haptics';
 import styles from '../style/screens/ScanScreenStyles';
+
+import { validScan, reviewName, servingGrams } from '../utils/scanReview';
 
 const SEARCH_LIMIT = 8;
 
@@ -98,7 +100,10 @@ export default function ScanScreen({ navigation }) {
   const [analysisOffline, setAnalysisOffline] = useState(null);
   const [storeImageConsent, setStoreImageConsent] = useState(false);
 
+  const busy = useRef(false);
   const runAiAnalysis = async (asset, storeImage) => {
+    if (busy.current) return;
+    busy.current = true;
     setAnalyzing(true);
     setResult(null);
     setSaved(false);
@@ -114,33 +119,49 @@ export default function ScanScreen({ navigation }) {
       const aiResult = isDemoUser(user)
         ? await analyzeFoodImageTrial(upload.base64, upload.mimeType)
         : await analyzeFoodImage(upload.base64, upload.mimeType, user?.id, storeImage);
+      if (!validScan(aiResult)) throw new Error('ผลสแกนไม่สมบูรณ์ กรุณาลองใหม่');
       setResult({ ...aiResult, reviewKey: aiResult.scanId || `scan_${Date.now()}` });
     } catch (err) {
       console.error('Analysis error:', err);
       if (isOfflineError(err)) setAnalysisOffline({ timedOut: !!err.timedOut });
       setAnalysisError(err.message || 'วิเคราะห์ภาพไม่สำเร็จ กรุณาลองใหม่หรือค้นหาอาหารด้วยตนเอง');
     } finally {
+      busy.current = false;
       setAnalyzing(false);
     }
   };
 
   const pickFrom = async (source) => {
-    setNotice('');
-    const perm =
-      source === 'camera'
-        ? await ImagePicker.requestCameraPermissionsAsync()
-        : await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!perm.granted) {
-      setNotice(
+    if (busy.current) return;
+    busy.current = true;
+    let res;
+    try {
+      setNotice('');
+      const perm =
         source === 'camera'
-          ? 'ต้องอนุญาตให้ใช้กล้องก่อนจึงจะสแกนได้ หรือเลือกจากคลังภาพแทน'
-          : 'ต้องอนุญาตให้เข้าถึงรูปภาพก่อนจึงจะเลือกจากคลังภาพได้'
-      );
+          ? await ImagePicker.requestCameraPermissionsAsync()
+          : await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!perm.granted) {
+        setNotice(
+          source === 'camera'
+            ? 'ต้องอนุญาตให้ใช้กล้องก่อนจึงจะสแกนได้ หรือเลือกจากคลังภาพแทน'
+            : 'ต้องอนุญาตให้เข้าถึงรูปภาพก่อนจึงจะเลือกจากคลังภาพได้'
+        );
+        return;
+      }
+
+      const picker = source === 'camera' ? ImagePicker.launchCameraAsync : ImagePicker.launchImageLibraryAsync;
+      res = await picker({ quality: 0.7, base64: true, allowsEditing: true, aspect: [1, 1] });
+    } catch {
+      setNotice('เปิดกล้องหรือคลังภาพไม่ได้ กรุณาลองใหม่');
+      return;
+    } finally {
+      busy.current = false;
+    }
+    if (!res?.canceled && !res?.assets?.[0]?.uri) {
+      setNotice('อ่านรูปภาพไม่ได้ กรุณาเลือกรูปใหม่');
       return;
     }
-
-    const picker = source === 'camera' ? ImagePicker.launchCameraAsync : ImagePicker.launchImageLibraryAsync;
-    const res = await picker({ quality: 0.7, base64: true, allowsEditing: true, aspect: [1, 1] });
     if (!res.canceled && res.assets?.[0]?.uri) {
       setImageUri(res.assets[0].uri);
       runAiAnalysis(res.assets[0], storeImageConsent);
@@ -149,6 +170,7 @@ export default function ScanScreen({ navigation }) {
   };
 
   const selectFoodFromDatabase = (food) => {
+    if (busy.current) return;
     setImageUri(null);
     setLastScan(null);
     setFoodQuery('');
@@ -164,6 +186,7 @@ export default function ScanScreen({ navigation }) {
         name_en: food.nameEn,
         foodId: food.foodId,
         per100g: food.per100g,
+        servingUnit: food.servingUnit || null,
         estimated_grams: null,
         estimated_nutrition: null,
         confidence: 1,
@@ -176,7 +199,7 @@ export default function ScanScreen({ navigation }) {
 
   const confirmAdd = async ({ items, totals }) => {
     await addFoodLog({
-      name: items.map((item) => item.name).join(' + '),
+      name: reviewName(items),
       meal,
       kcal: totals.kcal,
       protein: totals.protein,
@@ -197,12 +220,15 @@ export default function ScanScreen({ navigation }) {
       servings: 1,
       source: result?.source || 'ai_scan',
       scanId: result?.scanId || null,
-    });
+    }, undefined, String(result.reviewKey));
     hapticSuccess();
     setSaved(true);
   };
 
   const reset = () => {
+    if (busy.current) return;
+    setFoodQuery('');
+    setMeal(defaultMealForNow());
     setImageUri(null);
     setLastScan(null);
     setResult(null);
@@ -264,7 +290,7 @@ export default function ScanScreen({ navigation }) {
                   {foodSearchError || 'ไม่พบอาหารที่ค้นหา ลองใช้ชื่อเมนูอื่น'}
                 </Text>
               )}
-              {foodResults.length > 0 && (
+              {!searchingFoods && foodResults.length > 0 && (
                 <View style={styles.searchResults}>
                   <FoodResultList
                     foods={foodResults}
@@ -287,7 +313,7 @@ export default function ScanScreen({ navigation }) {
                               ? '—'
                               : Math.round(
                                   Number(food.per100g.kcal) *
-                                    (food.servingUnit?.grams || 100) /
+                                    servingGrams(food.servingUnit) /
                                     100
                                 )}{' '}
                             kcal {food.servingUnit

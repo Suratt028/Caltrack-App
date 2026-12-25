@@ -7,6 +7,13 @@ function isRetryable(error) {
     !error?.status;
 }
 
+// Trying the same model again won't help: it was already given its full time, or it is
+// out of quota (free plan: 20 scans a day, so a second try would also waste one).
+function isWorthRepeating(error) {
+  return isRetryable(error) && Number(error?.status) !== 429 && !['AbortError', 'TimeoutError'].includes(error?.name)
+    && !String(error?.code || '').toUpperCase().includes('RESOURCE_EXHAUSTED');
+}
+
 function wait(milliseconds) {
   return new Promise((resolve) => setTimeout(resolve, milliseconds));
 }
@@ -33,7 +40,7 @@ async function requestWithGeminiFallback(models, request, options = {}) {
         const retryable = isRetryable(error);
         const canTryAnotherModel = modelIndex < models.length - 1 &&
           (retryable || Number(error?.status) === 404);
-        const canRetryModel = retryable && attempt < maxAttempts - 1;
+        const canRetryModel = isWorthRepeating(error) && attempt < maxAttempts - 1;
 
         if (!canRetryModel && !canTryAnotherModel) {
           throw error;

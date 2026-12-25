@@ -10,6 +10,7 @@ const fs = require('fs');
 const path = require('path');
 const mongoose = require('mongoose');
 const { summarizeShadowScans } = require('../server/shadowScan');
+const { summarizeTeam } = require('../server/scanTeam');
 
 const MIN_PHOTOS = 100; // below this one photo moves the score by more than a point
 const LABEL_MAP = path.join(__dirname, '..', 'ml', 'label-map.json');
@@ -22,8 +23,8 @@ function knownFoodIds(file = LABEL_MAP) {
 
 async function loadScans(db, since) {
   const scans = await db.collection('scanLogs')
-    .find({ createdAt: { $gte: since }, shadow: { $exists: true } })
-    .project({ userId: 1, items: 1, shadow: 1 }).toArray();
+    .find({ createdAt: { $gte: since }, $or: [{ shadow: { $exists: true } }, { team: { $exists: true } }] })
+    .project({ userId: 1, items: 1, shadow: 1, team: 1 }).toArray();
   const logs = await db.collection('logs')
     .find({ 'entry.aiPredictions.scanLogId': { $in: scans.map((scan) => String(scan._id)) } })
     .project({ userId: 1, 'entry.items.foodId': 1, 'entry.items.name': 1, 'entry.aiPredictions.scanLogId': 1 }).toArray();
@@ -63,6 +64,32 @@ function formatReport(result, days) {
   ].join('\n');
 }
 
+const SOURCE_NAMES = { gemini: 'Gemini', own: 'โมเดลเรา', vote: '**ผลโหวตรวม**' };
+const CASE_NAMES = {
+  agree: 'Gemini ตรงกับโมเดลเรา', disagree: 'Gemini ขัดกับโมเดลเรา', unsure: 'Gemini ไม่มั่นใจ',
+  'no-food-match': 'ชื่อไม่ตรงกับฐานข้อมูล', 'gemini-only': 'โมเดลเราไม่รู้จัก แต่ Gemini มั่นใจ', 'several-dishes': 'หลายจานในรูป',
+};
+
+/** The part about several models working together; empty when that test wasn't on. */
+function formatTeam(team) {
+  if (!team.photos) return '';
+  const share = (n, of) => (of ? `${n}/${of} (${Math.round((n / of) * 100)}%)` : '-');
+  const median = (list) => (list.length ? `${(list.sort((a, b) => a - b)[Math.floor(list.length / 2)] / 1000).toFixed(1)} วินาที` : '-');
+  const order = ['vote', 'gemini', 'own'];
+  const names = [...order.filter((name) => team.sources[name]), ...Object.keys(team.sources).filter((name) => !order.includes(name))];
+  return [
+    '', '## ทุกโมเดลทำงานร่วมกัน', '',
+    '| โมเดล | ตอบถูก | เวลา (ค่ากลาง) | เรียกไม่สำเร็จ |', '| --- | ---: | ---: | ---: |',
+    ...names.map((name) => {
+      const row = team.sources[name];
+      return `| ${SOURCE_NAMES[name] || name} | ${share(row.right, row.answers)} | ${median(row.latencies)} | ${team.failures[name] || 0} |`;
+    }),
+    '', '| เคส | รูป | Gemini ถูก | โหวตรวมถูก |', '| --- | ---: | ---: | ---: |',
+    ...Object.entries(team.cases).map(([name, row]) => `| ${CASE_NAMES[name] || name} | ${row.photos} | ${share(row.gemini, row.photos)} | ${share(row.vote, row.photos)} |`),
+    ...(team.auto.photos ? ['', `ถ้าใช้โหมด auto กับรูปเดียวกัน: ถูก ${share(team.auto.right, team.auto.photos)} และเรียก API เสริม ${team.auto.calls} ครั้ง แทน ${team.auto.allCalls} ครั้ง`] : []),
+  ].join('\n');
+}
+
 async function main(argv = process.argv.slice(2)) {
   const flag = argv.indexOf('--days');
   const days = flag === -1 ? 30 : Number(argv[flag + 1]);
@@ -74,7 +101,8 @@ async function main(argv = process.argv.slice(2)) {
   try {
     const { scans, logs } = await loadScans(mongoose.connection.db, new Date(Date.now() - days * 24 * 60 * 60 * 1000));
     if (!scans.length) return console.log('ยังไม่มีผลทดสอบเบื้องหลัง ตรวจว่าเปิด ml/serve.py และตั้ง SHADOW_SCAN_URL แล้ว');
-    return console.log(formatReport(summarizeShadowScans(scans, logs, knownFoodIds()), days));
+    console.log(formatReport(summarizeShadowScans(scans, logs, knownFoodIds()), days));
+    return console.log(formatTeam(summarizeTeam(scans, logs)));
   } finally {
     await mongoose.disconnect();
   }
@@ -87,4 +115,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { formatReport, knownFoodIds, loadScans };
+module.exports = { formatReport, formatTeam, knownFoodIds, loadScans };

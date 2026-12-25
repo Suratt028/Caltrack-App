@@ -65,3 +65,16 @@ test('moves to the next model when the configured model is not found', async () 
   assert.deepEqual(calls, ['missing', 'available']);
   assert.deepEqual(result, { model: 'available' });
 });
+
+test('a model that timed out or ran out of quota is not asked twice', async () => {
+  for (const failure of [{ name: 'AbortError' }, { status: 429, code: 'RESOURCE_EXHAUSTED' }]) {
+    const calls = [];
+    const result = await requestWithGeminiFallback(['primary', 'fallback'], async (model) => {
+      calls.push(model);
+      if (model === 'primary') throw Object.assign(new Error('no'), failure);
+      return 'ok';
+    }, { delay: async () => {} });
+    assert.equal(result, 'ok');
+    assert.deepEqual(calls, ['primary', 'fallback']);
+  }
+});

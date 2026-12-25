@@ -10,6 +10,7 @@ import PrimaryButton from './PrimaryButton';
 import SegmentedControl from './SegmentedControl';
 import { colors } from '../theme/colors';
 import { amountPatch, entryAmount, isTypedEntry } from '../utils/entryEdit';
+import { parseLogKcal } from '../utils/logScreenActions';
 import styles from '../style/components/EntryEditSheetStyles';
 
 const MAX_KCAL = 10000;
@@ -40,11 +41,11 @@ function EntryForm({ entry, onClose, onSave, onRemove }) {
   const [meal, setMeal] = useState(entry.meal);
   const [amount, setAmount] = useState(control.amount);
   const [name, setName] = useState(entry.name || '');
-  const [kcalText, setKcalText] = useState(String(Math.round(Number(entry.kcal) || 0)));
+  const [kcalText, setKcalText] = useState(String(Number(entry.kcal) || 0));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
-  const kcal = kcalText.trim() ? Number(kcalText.replace(',', '.')) : NaN;
+  const kcal = parseLogKcal(kcalText);
   const patch = {
     ...(meal !== entry.meal && { meal }),
     ...(typed
@@ -101,7 +102,7 @@ function EntryForm({ entry, onClose, onSave, onRemove }) {
             style={styles.input}
             value={kcalText}
             onChangeText={setKcalText}
-            keyboardType="numeric"
+            keyboardType="decimal-pad"
             accessibilityLabel="พลังงาน (kcal)"
           />
         </>

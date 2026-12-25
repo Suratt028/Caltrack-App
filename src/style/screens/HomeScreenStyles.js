@@ -14,17 +14,38 @@ export default StyleSheet.create({
 
   /* ------------------------------- header -------------------------------- */
   greetingSmall: {
-    ...typography.body,
-    color: colors.inkMuted,
-    marginBottom: spacing.sm,
+    ...typography.h2,
+    color: colors.ink,
+    marginBottom: spacing.ms,
   },
+  dayStrip: {
+    width: '100%',
+    flexDirection: 'row',
+    gap: spacing.xxs,
+    marginBottom: spacing.ms,
+  },
+  day: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: radius.md,
+    paddingVertical: spacing.sm,
+    gap: spacing.xxs,
+  },
+  weekday: { ...typography.label, fontSize: fontSize.xs, color: colors.inkMuted },
+  dayNumber: { ...typography.h3, color: colors.ink },
+  activeDay: { backgroundColor: colors.primary },
+  activeInk: { color: colors.white },
+  dot: { width: 6, height: 6, borderRadius: radius.pill },
+  loggedDot: { backgroundColor: colors.primary },
+  activeDot: { backgroundColor: colors.white },
   dateSwitcher: {
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: colors.surface,
     borderRadius: radius.md,
     padding: spacing.xs,
-    marginBottom: spacing.md,
+    marginBottom: spacing.xs,
   },
   dateArrow: {
     width: size.touch,
@@ -125,31 +146,19 @@ export default StyleSheet.create({
     fontWeight: '400',
     color: colors.inkMuted,
   },
-  overText: {
-    ...typography.label,
-    fontSize: fontSize.sm,
-    color: colors.carbStrong,
-    marginTop: spacing.md,
-    textAlign: 'center',
+  horizontalStats: {
+    gap: spacing.sm,
+    flexDirection: 'row',
+    alignSelf: 'stretch',
+    justifyContent: 'space-around',
+    flexWrap: 'wrap',
   },
   divider: {
     height: 1,
     backgroundColor: colors.border,
     marginVertical: spacing.md,
   },
-  macroGrid: {
-    flexDirection: 'row',
-    gap: spacing.sm,
-  },
-  macroCell: {
-    flex: 1,
-    minWidth: 0,
-  },
-  // Desktop left column is narrow: one macro per row reads better.
-  macroGridStacked: {
-    flexDirection: 'column',
-    gap: spacing.md,
-  },
+  macroGrid: { gap: spacing.ms },
 
   /* ----------------------------- no-goal cards --------------------------- */
   sproutTile: {
@@ -264,23 +273,20 @@ export default StyleSheet.create({
     justifyContent: 'center',
   },
 
-  /* ---------------------------- reflective card -------------------------- */
-  reflectBody: {
-    ...typography.body,
-    fontSize: fontSize.md,
-    color: colors.primaryDark,
-    lineHeight: lineHeight.md,
-    marginTop: spacing.sm,
-  },
-  reflectHead: {
+  flex: { flex: 1 },
+  demo: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.sm },
+  demoTitle: { ...typography.bodyBold, color: colors.primary },
+  disclosure: {
     flexDirection: 'row',
+    justifyContent: 'space-between',
     alignItems: 'center',
-    gap: spacing.sm,
+    minHeight: size.touch,
   },
-
-  /* ------------------------- desktop two-column ------------------------- */
-  // Figma "CalTrack · Desktop web home": header, then energy/pattern/goal on
-  // the left and "มื้อต่อไป" + latest meal + today's food on the right.
+  actions: { flexDirection: 'row', gap: spacing.sm, marginBottom: spacing.md },
+  action: { flexGrow: 1, paddingHorizontal: spacing.ms },
+  energyColumn: { flexDirection: 'column' },
+  vertical: { flexDirection: 'column', alignItems: 'stretch' },
+  /* Desktop */
   contentDesktop: {
     paddingHorizontal: spacing.xl,
     paddingTop: spacing.lg,
@@ -306,10 +312,10 @@ export default StyleSheet.create({
     marginTop: spacing.xs,
   },
   desktopDayNav: {
-    alignItems: 'flex-end',
+    width: 360,
   },
   dateSwitcherDesktop: {
-    minWidth: 280,
+    width: '100%',
     marginBottom: 0,
     borderWidth: 1,
     borderColor: colors.border,
@@ -327,57 +333,9 @@ export default StyleSheet.create({
     flex: 7,
     minWidth: 0,
   },
-  desktopTopRow: {
-    flexDirection: 'row',
-    alignItems: 'stretch',
-    gap: spacing.md,
-  },
-  desktopNextCol: {
-    flex: 3,
-    minWidth: 0,
-  },
-  desktopLatestCol: {
-    flex: 2,
-    minWidth: 0,
-  },
-
-  // "มื้อต่อไป บันทึกได้ง่าย ๆ"
-  nextCard: {
-    flex: 1,
-  },
-  nextTitle: {
-    ...typography.h2,
-    color: colors.ink,
-  },
-  nextBody: {
-    fontSize: fontSize.md,
-    lineHeight: lineHeight.md,
-    color: colors.inkMuted,
-    marginTop: spacing.sm,
-    marginBottom: spacing.md,
-  },
-  nextPrimary: {
-    marginBottom: spacing.sm,
-  },
-  nextSecondary: {
-    marginBottom: spacing.sm,
-  },
-  nextLatest: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    marginTop: spacing.xs,
-  },
-  nextLatestText: {
-    flex: 1,
-    fontSize: fontSize.sm,
-    color: colors.inkMuted,
-  },
-
-  // Latest meal
   latestCard: {
-    flex: 1,
-    justifyContent: 'center',
+    backgroundColor: colors.mint,
+    borderColor: colors.mint,
   },
   latestMeta: {
     fontSize: fontSize.sm,
@@ -400,22 +358,4 @@ export default StyleSheet.create({
     marginTop: spacing.xs,
   },
 
-  // Profile goal
-  goalLine: {
-    fontSize: fontSize.base,
-    fontWeight: '600',
-    color: colors.ink,
-    marginTop: spacing.sm,
-  },
-  goalSub: {
-    fontSize: fontSize.sm,
-    lineHeight: lineHeight.sm,
-    color: colors.inkMuted,
-    marginTop: spacing.xs,
-  },
-  goalLink: {
-    minHeight: size.touch,
-    justifyContent: 'center',
-    alignSelf: 'flex-start',
-  },
 });

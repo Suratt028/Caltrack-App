@@ -11,7 +11,7 @@ export function setConfirmPresenter(presenter) {
 
 /**
  * Ask the user to confirm an action that is hard to undo.
- * Falls back to running the action when no confirmation UI is available.
+ * Cancel if the browser cannot obtain explicit confirmation.
  */
 export function confirmAction({
   title,
@@ -29,9 +29,12 @@ export function confirmAction({
 
   if (Platform.OS === 'web') {
     const text = message ? `${title}\n\n${message}` : title;
-    const ok = typeof window !== 'undefined' && typeof window.confirm === 'function'
-      ? window.confirm(text)
-      : true;
+    let ok = false;
+    try {
+      ok = typeof window !== 'undefined' && window.confirm?.(text) === true;
+    } catch {
+      // Some embedded browsers expose confirm but do not implement it.
+    }
     if (ok && typeof onConfirm === 'function') onConfirm();
     if (!ok && typeof onCancel === 'function') onCancel();
     return;

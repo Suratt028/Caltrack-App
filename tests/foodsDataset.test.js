@@ -17,7 +17,7 @@ const built = build();
 
 const FIELDS = new Set([
   'foodId', 'nameTh', 'nameEn', 'scientificName', 'foodGroupTh', 'foodGroupEn', ...NUTRIENTS,
-  'servingSize', 'servingGrams', 'density_g_per_ml', 'ediblePortion_pct', 'source', 'sourceRef',
+  'servingUnit', 'servingSize', 'servingGrams', 'density_g_per_ml', 'ediblePortion_pct', 'source', 'sourceRef',
   'estimated', 'valueSources', 'originalValues', 'flags', 'duplicateOf', 'mergedFrom',
 ]);
 

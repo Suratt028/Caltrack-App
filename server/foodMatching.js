@@ -21,6 +21,9 @@ const REQUIRED_NUTRIENTS = ['kcal', 'protein_g', 'fat_g', 'carbAvailable_g'];
 const RAW_MARKER = 'ดิบ';
 const COOKED_WHEN_SCANNED_GROUPS = ['ธัญพืช', 'เนื้อสัตว์', 'ปลา', 'ไข่', 'ราก หัว'];
 const RAW_PENALTY = 25;
+// Vegetarian imitations ("หมูย่าง, อาหารเจ") are only meant when the name says so.
+const VEGETARIAN_MARKER = 'อาหารเจ';
+const VEGETARIAN_PENALTY = 25;
 const EN_STOP_WORDS = new Set(['with', 'and', 'the', 'of', 'in', 'a', 'thai', 'style', 'fresh', 'food']);
 
 // A name reached through an alias ranks just below the same match on the name itself.
@@ -183,6 +186,15 @@ function prepareFood(food) {
   };
 }
 
+// As a word of its own: "ไข่เจียว" and "ข้าวเจ้า" hold the same letters.
+const asksForVegetarian = (nameTh) => String(nameTh).trim().endsWith('เจ') || thaiWords(nameTh).includes('เจ');
+
+// "คอหมู, ย่าง" and "หมู, คอ, ย่าง": the same words, only in another order.
+function hasSameWords(rowName, nameTh) {
+  const key = (name) => thaiWords(name).sort().join('|');
+  return thaiWords(nameTh).length > 1 && key(rowName) === key(nameTh);
+}
+
 function scorePrepared(row, nameTh, nameEn) {
   const query = normalize(nameTh);
   const { dbName } = row;
@@ -197,6 +209,9 @@ function scorePrepared(row, nameTh, nameEn) {
   } else if (row.nameTh.startsWith(`${String(nameTh).trim()},`)) {
     // A listed variant of exactly this dish, e.g. AI "ส้มตำ" → "ส้มตำ, ปลาร้า".
     score = 90;
+    matchType = 'variant';
+  } else if (hasSameWords(row.nameTh, nameTh)) {
+    score = 88;
     matchType = 'variant';
   } else if (dbName.includes(query) && query.length >= 3) {
     // Very short names ("ส้ม") are too ambiguous to count as "contains".
@@ -237,6 +252,10 @@ function scorePrepared(row, nameTh, nameEn) {
   score -= Math.min(10, Math.max(0, dbName.length - query.length) / 4);
   if (!hasCompleteNutrition(row.food)) score -= 30;
   if (isRawStaple(row.food)) score -= RAW_PENALTY;
+  if (row.nameTh.includes(VEGETARIAN_MARKER) && !asksForVegetarian(nameTh)) {
+    score -= VEGETARIAN_PENALTY;
+    matchType = 'partial'; // never pre-selected for the real thing
+  }
   return { score: Math.round(score * 10) / 10, matchType };
 }
 

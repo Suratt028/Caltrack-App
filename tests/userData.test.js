@@ -126,3 +126,44 @@ test('adding food returns the saved entry; an earlier day gets no made-up time',
   assert.ok(sent[1].entry.time);
   assert.deepEqual(cache['user/u1/logs']['2026-01-05'].map((entry) => entry.name), ['ข้าวผัด']);
 });
+
+test('removing an entry the server no longer has still clears it; other errors keep it', async () => {
+  const id = 'e'.repeat(24);
+  let failure;
+  const queries = loadModule('src/data/userDataQueries.js', {
+    '@react-native-async-storage/async-storage': {},
+    '@tanstack/react-query': { queryOptions: (options) => options },
+    '../utils/calculations': calculations,
+    '../services/atlasService': {
+      deleteLog: async () => {
+        throw failure;
+      },
+    },
+    './userDataTransforms': transforms,
+  });
+  let logs = { '2026-01-05': [{ id, name: 'น้ำส้ม' }] };
+  const queryClient = {
+    setQueryData: (_key, update) => {
+      logs = update(logs);
+    },
+  };
+
+  failure = Object.assign(new Error('server error'), { status: 500 });
+  await assert.rejects(queries.removeFoodLog(queryClient, { id: 'u1' }, id, '2026-01-05'), /server error/);
+  assert.equal(logs['2026-01-05'].length, 1);
+
+  failure = Object.assign(new Error('log not found'), { status: 404 });
+  await queries.removeFoodLog(queryClient, { id: 'u1' }, id, '2026-01-05');
+  assert.deepEqual(logs['2026-01-05'], []);
+});
+
+test('entry times sort within the same minute, and entries without a time come first', () => {
+  const { compareEntryTimes, entryMinutes } = loadModule('src/utils/logEntry.js');
+  const at = (seconds) => new Date(2026, 0, 5, 15, 25, seconds).toISOString();
+  const sorted = [at(40), '15:26', 'not a time', at(5), '08:00'].sort(compareEntryTimes);
+
+  assert.deepEqual(sorted, ['not a time', '08:00', at(5), at(40), '15:26']);
+  assert.ok(compareEntryTimes(at(5), at(40)) < 0);
+  assert.equal(entryMinutes(at(40)), 15 * 60 + 25);
+  assert.equal(entryMinutes('not a time'), -1);
+});

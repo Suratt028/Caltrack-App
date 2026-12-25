@@ -35,6 +35,14 @@ test('spelling variants fold to one spelling without doubling the canonical form
   assert.equal(canonicalSpelling('ข้าวผัดกะเพรา'), 'ข้าวผัดกะเพรา');
 });
 
+test('drinks and noodles people type by their short name reach the table names', () => {
+  const names = (query) => thaiNameVariants(query).map((v) => v.name);
+  assert.ok(names('โค้ก').includes('น้ำอัดลม, โคล่า'));
+  assert.ok(names('อเมริกาโน่').includes('กาแฟเย็นอเมริกาโน'));
+  assert.ok(names('ส้มตำปูปลาร้า').includes('ส้มตำ, ปลาร้า'));
+  assert.ok(names('ก๋วยเตี๋ยวหมูน้ำตก').includes('ก๋วยเตี๋ยวเส้นเล็ก, หมู, น้ำตก'));
+});
+
 test('database regexes accept every spelling of a term', () => {
   const regex = new RegExp(spellingRegexSource('กะเพราไก่'));
   assert.ok(regex.test('กระเพราไก่'));

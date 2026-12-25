@@ -24,6 +24,9 @@ const {
 const { reserveScanSlot } = require('./server/scanQuota');
 const { createShadowScanner } = require('./server/shadowScan');
 const { buildFuzzyIndex } = require('./server/fuzzySearch');
+const { DEFAULT_SCAN_PROMPT, SHORT_RESPONSE_SCHEMA, SHORT_SCAN_PROMPT, geminiScanBody, parseScanJson } = require('./server/scanPrompt');
+const { backupProviders, canBackupHelp, requestScan, scanWithBackups } = require('./server/backupScan');
+const { createScanTeam, teamSettings } = require('./server/scanTeam');
 const { FOCUS_MACROS, rankFoodsByFocus } = require('./server/foodFocus');
 const {
   KINDS: ANNOUNCEMENT_KINDS,
@@ -110,6 +113,15 @@ const appleRedirectUri = process.env.APPLE_REDIRECT_URI;
 const googleOAuthClient = new OAuth2Client();
 // Server-only. Never read an EXPO_PUBLIC_* key here: those are bundled into the app.
 const geminiApiKey = process.env.GEMINI_API_KEY || '';
+// Optional other providers, asked in this order only after every Gemini model failed.
+// Keys alone don't switch them on: scripts/measure-backup-scan.js uses the same ones.
+const scanBackups = backupProviders(process.env);
+const BACKUP_TASK = { prompt: SHORT_SCAN_PROMPT, schema: SHORT_RESPONSE_SCHEMA };
+// The app gives up on a scan after 90 s (src/services/aiVisionService.js).
+const SCAN_BUDGET_MS = 85_000;
+// Gemini 3.6 Flash took 34 s for half of the test photos (docs/backup-scan.md). One slow
+// model must still leave the next one time to answer.
+const GEMINI_TIMEOUT_MS = 45_000;
 const configuredGeminiScanModels = [...new Set(
   (process.env.GEMINI_SCAN_MODELS || 'gemini-3.6-flash,gemini-3.5-flash-lite')
     .split(',')
@@ -132,20 +144,9 @@ if (!uri) {
 
 let isMongoReady = false;
 
-function parseGeminiJson(text) {
-  const cleaned = String(text || '')
-    .replace(/^```(?:json)?\s*/i, '')
-    .replace(/\s*```$/i, '')
-    .trim();
-  const start = cleaned.indexOf('{');
-  const end = cleaned.lastIndexOf('}');
-  if (start < 0 || end <= start) throw new Error('Gemini returned invalid JSON');
-  return JSON.parse(cleaned.slice(start, end + 1));
-}
-
-async function requestGemini(url, body) {
+async function requestGemini(url, body, timeoutMs) {
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 25000);
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const response = await fetch(url, {
       method: 'POST',
@@ -246,6 +247,9 @@ const logSchema = new mongoose.Schema({
   // Id the app made for this entry; a retried POST with the same one returns the
   // first log instead of saving a duplicate. Older logs don't have it.
   clientId: { type: String },
+  // Fingerprint of the POST that made this log, so a clientId reused for different
+  // food is refused instead of being answered with the old log. Internal only.
+  clientHash: { type: String, select: false },
   dateKey: String,
   entry: Object,
   createdAt: { type: Date, default: Date.now },
@@ -286,6 +290,8 @@ const scanLogSchema = new mongoose.Schema({
   items: [{ _id: false, name_th: String, confidence: Number, foodId: String, dbNameTh: String }],
   // What our own classifier said about the same photo (server/shadowScan.js); never shown to users.
   shadow: { type: Object, default: undefined },
+  // The other models' answers and the vote (server/scanTeam.js); never shown to users.
+  team: { type: Object, default: undefined },
   topConfidence: { type: Number, default: null },
   latencyMs: Number,
   tokens: { type: Number, default: null },
@@ -435,7 +441,7 @@ function parseLimit(value, fallback, max) {
 }
 
 function normalizeFoodLog(log) {
-  const raw = typeof log.toObject === 'function' ? log.toObject() : log;
+  const { clientHash: _internalHash, ...raw } = typeof log.toObject === 'function' ? log.toObject() : log;
   const entry = raw.entry && typeof raw.entry === 'object' ? raw.entry : {};
   const macros = entry.macros && typeof entry.macros === 'object' ? entry.macros : {};
   const protein = Number(entry.protein ?? macros.protein) || 0;
@@ -486,6 +492,8 @@ const LOG_NUMBER_CAPS = {
 };
 const LOG_PATCH_NUMBER_FIELDS = Object.keys(LOG_NUMBER_CAPS);
 const LOG_PATCH_STRING_FIELDS = { name: 200, meal: 30, time: 40, unit: 30 };
+// Same keys as MEALS in src/components/MealChips.js.
+const LOG_MEALS = ['breakfast', 'lunch', 'dinner', 'snack'];
 const LOG_MAX_ITEMS = 20;
 const LOG_MAX_ENTRY_BYTES = 32 * 1024;
 const LOG_MAX_STRING_LENGTH = 1000;
@@ -505,10 +513,16 @@ function localDateKey(date = new Date()) {
   }).format(date);
 }
 
+// "Today" on the phone can be a day off Bangkok's when the user is abroad or its clock is a little off.
+function isAroundToday(dateKey) {
+  return [-1, 0, 1].some((days) => dateKey === localDateKey(new Date(Date.now() + days * 24 * 60 * 60 * 1000)));
+}
+
 // Missing/blank → undefined; otherwise a finite number in [0, cap] or a LogValidationError.
 function parseLogNumber(field, value) {
   if (value === undefined || value === null || value === '') return undefined;
-  const number = typeof value === 'number' ? value : (typeof value === 'string' ? Number(value) : NaN);
+  // Number('  ') is 0, so whitespace has to be refused by hand.
+  const number = typeof value === 'number' ? value : (typeof value === 'string' && value.trim() ? Number(value) : NaN);
   const cap = LOG_NUMBER_CAPS[field];
   if (!Number.isFinite(number) || number < 0 || number > cap) {
     throw new LogValidationError(`${field} ต้องเป็นตัวเลขระหว่าง 0 ถึง ${cap}`);
@@ -522,6 +536,28 @@ function parseLogString(field, value, maxLength) {
     throw new LogValidationError(`${field} ต้องเป็นข้อความไม่เกิน ${maxLength} ตัวอักษร`);
   }
   return value;
+}
+
+// Missing → undefined; otherwise one of the app's meals or a LogValidationError.
+function parseLogMeal(value) {
+  if (value === undefined || value === null) return undefined;
+  if (!LOG_MEALS.includes(value)) throw new LogValidationError(`meal ต้องเป็น ${LOG_MEALS.join(', ')}`);
+  return value;
+}
+
+function sortedKeys(value) {
+  if (Array.isArray(value)) return value.map(sortedKeys);
+  if (!value || typeof value !== 'object') return value;
+  return Object.fromEntries(Object.keys(value).sort().map((key) => [key, sortedKeys(value[key])]));
+}
+
+// What makes two POSTs "the same log". `time` and `feedbackCapturedAt` are left out because the
+// app stamps them again on a retry, and a defaulted day because the retry may come after midnight.
+function logRequestHash(requestedDateKey, entry) {
+  const { time: _time, feedbackCapturedAt: _capturedAt, date: _date, ...food } = entry;
+  return crypto.createHash('sha256')
+    .update(JSON.stringify([requestedDateKey ?? null, sortedKeys(food)]))
+    .digest('hex');
 }
 
 // Rejects Mongo operator / dotted keys and over-long strings anywhere in the stored entry.
@@ -568,9 +604,13 @@ function buildLogEntry(inputEntry, dateKey) {
     if (field === 'carbs') raw = raw ?? inputEntry.carb ?? macros.carbs ?? macros.carb;
     if (field === 'fat') raw = raw ?? macros.fat;
     const value = parseLogNumber(field, raw);
+    // JSON turns NaN and Infinity into null; don't save such a kcal as 0.
+    if (field === 'kcal' && value === undefined && ('kcal' in inputEntry || 'calories' in inputEntry)) {
+      throw new LogValidationError(`kcal ต้องเป็นตัวเลขระหว่าง 0 ถึง ${LOG_NUMBER_CAPS.kcal}`);
+    }
     if (value !== undefined) numbers[field] = value;
   }
-  const meal = parseLogString('meal', inputEntry.meal ?? inputEntry.mealType, LOG_PATCH_STRING_FIELDS.meal);
+  const meal = parseLogMeal(inputEntry.meal ?? inputEntry.mealType);
   const protein = numbers.protein || 0;
   const carbs = numbers.carbs || 0;
   const fat = numbers.fat || 0;
@@ -599,7 +639,7 @@ function parseLogPatch(body) {
   const patch = {};
   for (const [field, maxLength] of Object.entries(LOG_PATCH_STRING_FIELDS)) {
     if (!(field in source)) continue;
-    const value = parseLogString(field, source[field], maxLength);
+    const value = field === 'meal' ? parseLogMeal(source.meal) : parseLogString(field, source[field], maxLength);
     if (value === undefined) continue;
     if (field === 'name' && !value.trim()) throw new LogValidationError('กรุณาระบุชื่ออาหาร');
     patch[field] = field === 'name' ? value.trim() : value;
@@ -607,7 +647,9 @@ function parseLogPatch(body) {
   for (const field of LOG_PATCH_NUMBER_FIELDS) {
     if (!(field in source)) continue;
     const value = parseLogNumber(field, source[field]);
-    if (value !== undefined) patch[field] = value;
+    // A sent-but-empty number (NaN arrives as null) would otherwise be skipped and still answer 200.
+    if (value === undefined) throw new LogValidationError(`${field} ต้องเป็นตัวเลขระหว่าง 0 ถึง ${LOG_NUMBER_CAPS[field]}`);
+    patch[field] = value;
   }
   if (Object.keys(patch).length === 0) throw new LogValidationError('ไม่มีข้อมูลที่แก้ไขได้');
   return patch;
@@ -882,12 +924,32 @@ function createUserToken(user) {
   });
 }
 
+// A signed token outlives its account, so every request also checks that the account
+// still exists (and is still an admin, for admin tokens). One indexed read per request,
+// not cached on purpose: a cache would keep a deleted account working for a while on
+// other server instances.
+async function requireLiveAccount(claims, req, res, next) {
+  // 503, not 401: the app signs the user out on a 401.
+  if (!isMongoReady) return res.status(503).json({ error: 'database is unavailable; please try again later' });
+  try {
+    const account = await User.exists(
+      claims.role === 'admin' ? { email: claims.email, role: 'admin' } : { _id: claims.sub }
+    );
+    if (!account) {
+      return res.status(401).json({ error: 'account was removed or lost its rights', code: 'AUTH_REQUIRED' });
+    }
+  } catch (error) {
+    return sendServerError(req, res, error);
+  }
+  return next();
+}
+
 function requireAdmin(req, res, next) {
   const claims = readBearerToken(req);
   if (!claims) return res.status(401).json({ error: 'admin authentication required' });
   if (claims.role !== 'admin' || !claims.email) return res.status(401).json({ error: 'invalid admin token' });
   req.admin = claims;
-  return next();
+  return requireLiveAccount(claims, req, res, next);
 }
 
 // Any signed-in user (or admin). Sets req.user = { id, email } for users.
@@ -895,11 +957,11 @@ function requireUser(req, res, next) {
   const claims = readBearerToken(req);
   if (claims?.role === 'user' && claims.sub) {
     req.user = { id: claims.sub, email: String(claims.email || '').toLowerCase() };
-    return next();
+    return requireLiveAccount(claims, req, res, next);
   }
   if (claims?.role === 'admin' && claims.email) {
     req.admin = claims;
-    return next();
+    return requireLiveAccount(claims, req, res, next);
   }
   return res.status(401).json({ error: 'authentication required', code: 'AUTH_REQUIRED' });
 }
@@ -1279,9 +1341,8 @@ app.post('/api/auth/login', loginIpLimit, loginAccountLimit, async (req, res) =>
     const configuredAdmin = email === adminEmail && safeEqualText(password, adminPassword);
 
     if (configuredAdmin) {
-      const user = isMongoReady && mongoose.connection.readyState === 1
-        ? await User.findOne({ email })
-        : null;
+      // Recreates the account if another admin removed it; its tokens need one to work.
+      const user = await ensureAdminAccount();
       const adminUser = {
         id: user?._id?.toString() || 'admin-configured',
         email: adminEmail,
@@ -1331,6 +1392,8 @@ app.post('/api/admin/login', adminLoginLimit, async (req, res) => {
       return res.status(401).json({ error: 'invalid admin credentials' });
     }
     if (databaseAdminOk) await upgradePasswordHashIfNeeded(databaseAdmin, password);
+    // Recreates the account if another admin removed it; its tokens need one to work.
+    if (configuredAdmin) await ensureAdminAccount();
 
     return res.json({
       token: createAdminToken(email),
@@ -1562,6 +1625,13 @@ app.patch('/api/admin/users/:userId', requireAdmin, async (req, res) => {
   }
 });
 
+async function clearDiary(userId, session) {
+  // Operations in one MongoDB session must run sequentially.
+  for (const model of [Profile, Log, WeightLog, UserFood]) {
+    await model.deleteMany({ userId }, { session });
+  }
+}
+
 app.delete('/api/admin/users/:userId', requireAdmin, async (req, res) => {
   try {
     const target = await User.findById(req.params.userId).lean();
@@ -1573,14 +1643,12 @@ app.delete('/api/admin/users/:userId', requireAdmin, async (req, res) => {
 
     const userId = target._id.toString();
     // Remove the user's personal data with the account. Scan audit logs are kept.
-    await Promise.all([
-      Profile.deleteMany({ userId }),
-      Log.deleteMany({ userId }),
-      WeightLog.deleteMany({ userId }),
-      UserFood.deleteMany({ userId }),
-      ScanImage.deleteMany({ userId }),
-    ]);
-    await User.deleteOne({ _id: target._id });
+    await mongoose.connection.transaction(async (session) => {
+      await clearDiary(userId, session);
+      await ScanImage.deleteMany({ userId }, { session });
+      const removed = await User.deleteOne({ _id: target._id, role: target.role }, { session });
+      if (!removed.deletedCount) throw new Error('Account changed during deletion');
+    });
     const { password: _password, ...user } = target;
     return res.json({ success: true, user });
   } catch (error) {
@@ -1710,16 +1778,40 @@ app.get('/api/weights/:userId', requireSelf, async (req, res) => {
 
 app.put('/api/weights/:userId/:dateKey', requireSelf, async (req, res) => {
   try {
-    const weightKg = Number(req.body.weightKg);
+    const { userId, dateKey } = req.params;
+    if (!isValidDateKey(dateKey)) return res.status(400).json({ error: 'Invalid dateKey' });
+    const weightKg = Number(req.body?.weightKg);
     if (!Number.isFinite(weightKg) || weightKg < 20 || weightKg > 400) {
       return res.status(400).json({ error: 'weightKg must be between 20 and 400' });
     }
-    const weight = await WeightLog.findOneAndUpdate(
-      { userId: req.params.userId, dateKey: req.params.dateKey },
-      { $set: { weightKg, updatedAt: new Date() } },
-      { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true },
+    const patch = req.body.profilePatch;
+    const numeric = ['weightKg', 'kcalGoal', 'proteinGoal', 'carbsGoal', 'fatGoal', 'exerciseDaysPerWeek', 'exerciseMinutes'];
+    const strings = ['name', 'activityLevel', 'workActivityLevel', 'exerciseIntensity', 'goal'];
+    if (patch !== undefined && (
+      !isAroundToday(dateKey) || !patch || typeof patch !== 'object' || Array.isArray(patch)
+      || Object.entries(patch).some(([key, value]) => strings.includes(key)
+        ? typeof value !== 'string'
+        : !numeric.includes(key) || !Number.isFinite(value) || value < 0)
+      || (patch.weightKg !== undefined && patch.weightKg !== weightKg)
+    )) return res.status(400).json({ error: 'Invalid profilePatch for today' });
+
+    const updatedAt = new Date();
+    const saveWeight = (session) => WeightLog.findOneAndUpdate(
+      { userId, dateKey },
+      { $set: { weightKg, updatedAt } },
+      { upsert: true, returnDocument: 'after', session },
     );
-    return res.json({ weight });
+    if (patch === undefined) return res.json({ weight: await saveWeight() });
+    const result = await mongoose.connection.transaction(async (session) => {
+      const weight = await saveWeight(session);
+      const profile = await Profile.findOneAndUpdate(
+        { userId }, { $set: { ...patch, weightKg, updatedAt } },
+        { returnDocument: 'after', session, runValidators: true, upsert: true },
+      );
+      if (!profile) throw new Error('Profile missing during weigh-in');
+      return { weight, profile };
+    });
+    return res.json(result);
   } catch (error) {
     return sendServerError(req, res, error);
   }
@@ -1728,12 +1820,7 @@ app.put('/api/weights/:userId/:dateKey', requireSelf, async (req, res) => {
 app.delete('/api/users/:userId/data', requireSelf, async (req, res) => {
   try {
     const { userId } = req.params;
-    await Promise.all([
-      Profile.deleteOne({ userId }),
-      Log.deleteMany({ userId }),
-      UserFood.deleteMany({ userId }),
-      WeightLog.deleteMany({ userId }),
-    ]);
+    await mongoose.connection.transaction((session) => clearDiary(userId, session));
     return res.json({ message: 'user data cleared' });
   } catch (error) {
     return sendServerError(req, res, error);
@@ -1779,7 +1866,12 @@ app.post('/api/logs/:userId', requireSelf, async (req, res) => {
     if (requestedDateKey !== undefined && requestedDateKey !== null && !isValidDateKey(requestedDateKey)) {
       return res.status(400).json({ error: 'dateKey ต้องอยู่ในรูปแบบ YYYY-MM-DD' });
     }
-    const dateKey = requestedDateKey || localDateKey();
+    const today = localDateKey();
+    // "Today" can already be tomorrow on a phone east of Bangkok.
+    if (requestedDateKey > today && !isAroundToday(requestedDateKey)) {
+      return res.status(400).json({ error: 'บันทึกอาหารล่วงหน้าไม่ได้ กรุณาเลือกวันนี้หรือวันที่ผ่านมา' });
+    }
+    const dateKey = requestedDateKey || today;
     let entry;
     try {
       entry = buildLogEntry(req.body?.entry, dateKey);
@@ -1793,44 +1885,37 @@ app.post('/api/logs/:userId', requireSelf, async (req, res) => {
       return res.status(400).json({ error: 'clientId ต้องเป็นตัวอักษร a-z, 0-9, - หรือ _ ยาว 8–64 ตัว' });
     }
     const clientId = rawClientId;
+    const clientHash = clientId && logRequestHash(requestedDateKey, entry);
 
     // Same clientId again (the app retried after a timeout): hand back the first log.
     const replayExisting = async () => {
-      const existing = await Log.findOne({ userId, clientId });
+      const existing = await Log.findOne({ userId, clientId }).select('+clientHash');
       if (!existing) return false;
-      const userFood = await UserFood.findOne({ logId: existing._id }).lean();
+      // Logs saved before clientHash existed can't be compared; replay them as before.
+      if (existing.clientHash && existing.clientHash !== clientHash) {
+        res.status(409).json({ error: 'clientId นี้ใช้กับรายการอาหารอื่นแล้ว กรุณาลองใหม่', code: 'CLIENT_ID_REUSED' });
+        return true;
+      }
+      // Logs from before user.foods existed have no mirror; the log itself is still valid.
+      const userFood = await UserFood.findOne({ userId, logId: existing._id }).lean();
       res.json({ log: normalizeFoodLog(existing), userFood, duplicate: true });
       return true;
     };
     if (clientId && (await replayExisting())) return undefined;
 
-    let createdLog;
     try {
-      createdLog = await Log.create({ userId, dateKey, entry, ...(clientId && { clientId }) });
-    } catch (createError) {
-      // Two copies of the same request raced past the check above; the unique index let one win.
-      if (createError?.code === 11000 && clientId && (await replayExisting())) return undefined;
-      throw createError;
-    }
-    const log = normalizeFoodLog(createdLog);
-    let userFood;
-    try {
-      userFood = await UserFood.create({
-        userId,
-        logId: log._id,
-        dateKey,
-        source: 'log',
-        ...userFoodFieldsFromEntry(entry),
+      const result = await mongoose.connection.transaction(async (session) => {
+        const log = await new Log({ userId, dateKey, entry, ...(clientId && { clientId, clientHash }) }).save({ session });
+        const userFood = await new UserFood({
+          userId, logId: log._id, dateKey, source: 'log', ...userFoodFieldsFromEntry(entry),
+        }).save({ session });
+        return { log: normalizeFoodLog(log), userFood };
       });
-    } catch (mirrorError) {
-      // Undo the log so the two collections never disagree; the app sees an error and can retry.
-      await Log.deleteOne({ _id: createdLog._id }).catch((undoError) => {
-        console.error('Could not undo log after user.foods write failed:', undoError.message);
-      });
-      throw mirrorError;
+      return res.json(result);
+    } catch (error) {
+      if (error?.code === 11000 && clientId && (await replayExisting())) return undefined;
+      throw error;
     }
-
-    res.json({ log, userFood });
   } catch (error) {
     sendServerError(req, res, error);
   }
@@ -1848,22 +1933,30 @@ app.patch('/api/logs/:userId/:logId', requireSelf, async (req, res) => {
       throw validationError;
     }
 
-    const existing = await Log.findOne({ userId, _id: logId }).lean();
-    if (!existing) return res.status(404).json({ error: 'log not found' });
+    const log = await mongoose.connection.transaction(async (session) => {
+      const existing = await Log.findOne({ userId, _id: logId }).session(session).lean();
+      if (!existing) return null;
 
-    const current = existing.entry && typeof existing.entry === 'object' ? existing.entry : {};
-    const merged = { ...current, ...patch };
-    const macros = current.macros && typeof current.macros === 'object' ? current.macros : {};
-    const protein = Number(merged.protein ?? macros.protein) || 0;
-    const carbs = Number(merged.carbs ?? merged.carb ?? macros.carbs ?? macros.carb) || 0;
-    const fat = Number(merged.fat ?? macros.fat) || 0;
-    const $set = Object.fromEntries(Object.entries(patch).map(([field, value]) => [`entry.${field}`, value]));
-    $set['entry.macros'] = { protein, carb: carbs, fat };
+      const current = existing.entry && typeof existing.entry === 'object' ? existing.entry : {};
+      const merged = { ...current, ...patch };
+      const macros = current.macros && typeof current.macros === 'object' ? current.macros : {};
+      const protein = Number(merged.protein ?? macros.protein) || 0;
+      const carbs = Number(merged.carbs ?? merged.carb ?? macros.carbs ?? macros.carb) || 0;
+      const fat = Number(merged.fat ?? macros.fat) || 0;
+      const $set = Object.fromEntries(Object.entries(patch).map(([field, value]) => [`entry.${field}`, value]));
+      $set['entry.macros'] = { protein, carb: carbs, fat };
 
-    const updated = await Log.findOneAndUpdate({ userId, _id: logId }, { $set }, { returnDocument: 'after' });
-    if (!updated) return res.status(404).json({ error: 'log not found' });
-    const log = normalizeFoodLog(updated);
-    await UserFood.updateOne({ userId, logId: updated._id }, { $set: userFoodFieldsFromEntry(updated.toObject().entry) });
+      const updated = await Log.findOneAndUpdate({ userId, _id: logId }, { $set }, { returnDocument: 'after', session });
+      if (!updated) return null;
+      // Matches nothing for logs from before user.foods existed; the edit still counts.
+      await UserFood.updateMany(
+        { userId, logId: updated._id },
+        { $set: userFoodFieldsFromEntry(updated.toObject().entry) },
+        { session },
+      );
+      return normalizeFoodLog(updated);
+    });
+    if (!log) return res.status(404).json({ error: 'log not found' });
     return res.json({ log });
   } catch (error) {
     return sendServerError(req, res, error);
@@ -1873,10 +1966,12 @@ app.patch('/api/logs/:userId/:logId', requireSelf, async (req, res) => {
 app.delete('/api/logs/:userId/:logId', requireSelf, async (req, res) => {
   try {
     const { userId, logId } = req.params;
-    const log = await Log.findOneAndDelete({ userId, _id: logId });
+    const log = await mongoose.connection.transaction(async (session) => {
+      const removed = await Log.findOneAndDelete({ userId, _id: logId }, { session });
+      if (removed) await UserFood.deleteMany({ userId, logId: removed._id }, { session });
+      return removed;
+    });
     if (!log) return res.status(404).json({ error: 'log not found' });
-    // best-effort: remove the mirrored analytics row too (has logId when created by this server)
-    await UserFood.deleteOne({ logId: log._id });
     res.json({ log });
   } catch (error) {
     sendServerError(req, res, error);
@@ -1993,7 +2088,7 @@ app.get('/api/foods/focus', async (req, res) => {
     if (!focusFoodsCache.foods || Date.now() - focusFoodsCache.loadedAt > FOOD_CACHE_MS) {
       const foods = await Food.find(
         NOT_DUPLICATE,
-        { foodId: 1, nameTh: 1, nameEn: 1, kcal: 1, protein_g: 1, fat_g: 1, carbAvailable_g: 1, fiber_g: 1, sugar_g: 1, sodium_mg: 1, calcium_mg: 1, iron_mg: 1, vitaminC_mg: 1, foodGroupTh: 1, servingSize: 1, estimated: 1 }
+        { foodId: 1, nameTh: 1, nameEn: 1, kcal: 1, protein_g: 1, fat_g: 1, carbAvailable_g: 1, fiber_g: 1, sugar_g: 1, sodium_mg: 1, calcium_mg: 1, iron_mg: 1, vitaminC_mg: 1, foodGroupTh: 1, servingUnit: 1, servingSize: 1, estimated: 1 }
       ).lean();
       focusFoodsCache = { foods, loadedAt: Date.now() };
     }
@@ -2083,6 +2178,19 @@ app.post('/api/nutrition/calculate', async (req, res) => {
 // ---------------------------------------------------------------------------
 const SCAN_LOW_CONFIDENCE = 0.7;
 
+// A finite number, or a string holding one; otherwise null (Number('') and Number([]) are 0).
+function scanNumber(value) {
+  if (typeof value !== 'number' && !(typeof value === 'string' && value.trim())) return null;
+  const number = Number(value);
+  return Number.isFinite(number) ? number : null;
+}
+
+// The least the app needs to show a dish: a name and a weight.
+function isUsableScanItem(item) {
+  return typeof item?.name_th === 'string' && item.name_th.trim() !== ''
+    && scanNumber(item.estimated_grams?.likely) > 0;
+}
+
 // Database candidates for one AI-detected dish: pre-filter in MongoDB on the
 // whole names (the AI's name, its aliases and table aliases) and on any Thai
 // word/word-pair or whole English word, then rank in server/foodMatching.
@@ -2104,26 +2212,6 @@ async function findFoodCandidates(nameTh, nameEn, limit = 5, aliases = []) {
   return rankFoodCandidates(pool, nameTh, nameEn, limit, { aliases });
 }
 const SCAN_PROMPT_MAX_LENGTH = 4000;
-// The JSON response schema is fixed in code; admins only edit the instructions.
-const DEFAULT_SCAN_PROMPT = `
-วิเคราะห์อาหารทุกชนิดที่มองเห็นแยกเป็นรายการ ไม่รวมอาหารต่างชนิดเป็นเมนูเดียว
-การตั้งชื่อ (name_th) ให้ตรงกับตารางคุณค่าทางโภชนาการอาหารไทย:
-- ขึ้นต้นด้วยชนิดอาหารหลัก ตามด้วยส่วนประกอบหรือวิธีปรุง คั่นด้วยจุลภาค เช่น "ข้าวผัด, หมู" "ส้มตำ, ปลาร้า" "ก๋วยเตี๋ยวเส้นเล็ก, หมู, น้ำ"
-- สะกดตามพจนานุกรม เช่น กะเพรา ก๋วยเตี๋ยว ผัดไทย ซีอิ๊ว กะทิ
-- ข้าวสวยให้ใช้ "ข้าวเจ้า, นึ่ง" ข้าวเหนียวให้ใช้ "ข้าวเหนียว, นึ่ง"
-- กับข้าวราดบนข้าวในจานเดียว (ข้าวราดแกง ข้าวราดกะเพรา) ให้เป็นรายการเดียวชื่อ "ข้าวราด..." เช่น "ข้าวราดผัดกะเพราไก่"
-- ข้าวที่ผัดหรือหุงรวมกับเครื่อง (ข้าวผัด ข้าวมันไก่ ข้าวหมก) เป็นรายการเดียว
-- ข้าวแยกถ้วยหรือแยกจานจากกับข้าว ให้แยกเป็นรายการข้าวกับรายการกับข้าว
-- ใส่ชื่ออื่นที่คนไทยเรียกกันทั่วไปใน aliases (ไม่เกิน 3 ชื่อ) เช่น "ข้าวสวย" "ชาไทย" "กะเพราไก่"
-ประเมินกรัมเป็นช่วง min/likely/max โดยเทียบกับภาชนะไทยทั่วไป และย้ำว่าเป็นค่าประมาณจากภาพ ไม่ใช่การชั่งจริง:
-- ข้าวสวย 1 ทัพพี ประมาณ 55-60 กรัม ข้าวราดแกง 1 จาน ข้าวประมาณ 150-200 กรัม
-- ก๋วยเตี๋ยวน้ำ 1 ชาม ประมาณ 350-450 กรัม รวมน้ำซุป แกง/ต้ม 1 ถ้วย ประมาณ 200-250 กรัม
-- อาหารจานเดียว (ข้าวผัด ผัดไทย) 1 จาน ประมาณ 250-350 กรัม เครื่องดื่ม 1 แก้ว ประมาณ 250-400 กรัม
-- ใช้ช้อน ส้อม ตะเกียบ หรือมือในภาพเป็นตัวเทียบขนาดถ้ามี และระบุใน reference_object
-ใส่กรอบภาพเป็น [ymin, xmin, ymax, xmax] ช่วง 0-1000 หากระบุตำแหน่งได้
-ประมาณสารอาหารสำหรับน้ำหนัก likely ของแต่ละรายการ และตอบ JSON ตาม schema เท่านั้น
-หากไม่แน่ใจชื่อ ให้ใช้ชื่อที่ใกล้เคียงและลด confidence ห้ามแต่งข้อมูลอ้างอิงหรือค่าความแม่นยำ
-`.trim();
 
 // Returns { model, prompt } with defaults filled in. The saved model is only
 // honoured if it is still in GEMINI_SCAN_MODELS.
@@ -2284,6 +2372,22 @@ app.post(TRIAL_SCAN_PATH, (req, res, next) => {
 // Off unless SHADOW_SCAN_URL is set. The photo goes to that address, so keep it on our own machines.
 const classifyInShadow = createShadowScanner({ url: process.env.SHADOW_SCAN_URL });
 
+// Off unless SCAN_TEAM and SCAN_TEAM_USERS are set: these photos go to other companies.
+const scanTeam = teamSettings(process.env);
+const runScanTeam = createScanTeam({
+  mode: scanTeam.mode,
+  providers: scanTeam.mode === 'off' ? [] : backupProviders(process.env, { setting: 'SCAN_TEAM_PROVIDERS' }),
+  ask: async (provider, { base64, mimeType }) => {
+    const answer = await requestScan(provider, { env: process.env, ...BACKUP_TASK, base64, mimeType });
+    const [first] = parseScanJson(answer.candidates[0].content.parts[0].text).items || [];
+    const nameTh = String(first?.name_th || '').trim().slice(0, 120);
+    if (!nameTh) throw new Error('no food in the answer');
+    const aliases = (Array.isArray(first.aliases) ? first.aliases : []).filter((alias) => typeof alias === 'string');
+    const [food] = await findFoodCandidates(nameTh, String(first.name_en || ''), 1, aliases);
+    return { nameTh, foodId: food ? String(food.foodId) : null, dbNameTh: food?.nameTh || null };
+  },
+});
+
 async function handleScan(req, res, { guest = false } = {}) {
   // Set when a quota slot is taken; given back in `finally` unless the scan counted.
   let releaseScanSlot = null;
@@ -2344,6 +2448,12 @@ async function handleScan(req, res, { guest = false } = {}) {
       }).then(async () => {
         const shadow = await shadowAnswer;
         if (shadow) await ScanLog.updateOne({ _id: scanLogId }, { $set: { shadow } });
+        const tester = scanTeam.mode !== 'off' && !guest && scanTeam.users.has(req.user?.email);
+        // Backup answers are named "groq/…"; the comparison is about Gemini's own.
+        if (tester && fields.items?.length && !usedModel.includes('/')) {
+          const team = await runScanTeam(fields.items, shadow, { base64: cleanBase64, mimeType });
+          await ScanLog.updateOne({ _id: scanLogId }, { $set: { team } });
+        }
       }).catch((logError) => console.warn('Scan audit log could not be saved:', logError.message));
     };
 
@@ -2363,77 +2473,15 @@ async function handleScan(req, res, { guest = false } = {}) {
 
       let data;
       try {
-        const requestBody = {
-          generationConfig: {
-            responseMimeType: 'application/json',
-            responseSchema: {
-              type: 'OBJECT',
-              properties: {
-                reference_object: { type: 'STRING' },
-                items: {
-                  type: 'ARRAY',
-                  items: {
-                    type: 'OBJECT',
-                    properties: {
-                      name_th: { type: 'STRING' },
-                      name_en: { type: 'STRING' },
-                      aliases: { type: 'ARRAY', items: { type: 'STRING' } },
-                      box_2d: { type: 'ARRAY', items: { type: 'NUMBER' } },
-                      cooking_method: { type: 'STRING' },
-                      estimated_grams: {
-                        type: 'OBJECT',
-                        properties: {
-                          min: { type: 'NUMBER' },
-                          likely: { type: 'NUMBER' },
-                          max: { type: 'NUMBER' },
-                        },
-                        required: ['min', 'likely', 'max'],
-                      },
-                      estimated_nutrition: {
-                        type: 'OBJECT',
-                        properties: {
-                          kcal: { type: 'NUMBER' },
-                          protein: { type: 'NUMBER' },
-                          carbs: { type: 'NUMBER' },
-                          fat: { type: 'NUMBER' },
-                          fiber: { type: 'NUMBER' },
-                          sugar: { type: 'NUMBER' },
-                          sodium: { type: 'NUMBER' },
-                          calcium: { type: 'NUMBER' },
-                          iron: { type: 'NUMBER' },
-                          vitaminC: { type: 'NUMBER' },
-                        },
-                      },
-                      confidence: { type: 'NUMBER' },
-                    },
-                    required: ['name_th', 'estimated_grams', 'estimated_nutrition', 'confidence'],
-                  },
-                },
-              },
-              required: ['items', 'reference_object'],
-            },
-          },
-          contents: [
-            {
-              parts: [
-                { text: promptText },
-                {
-                  inline_data: {
-                    mime_type: mimeType,
-                    data: cleanBase64,
-                  },
-                },
-              ],
-            },
-          ],
-        };
+        const requestBody = geminiScanBody(promptText, cleanBase64, mimeType);
         data = await requestWithGeminiFallback(
           scanModels,
           (model) => {
             usedModel = model;
             return requestGemini(
               `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${apiKey}`,
-              requestBody
+              requestBody,
+              Math.max(1000, Math.min(GEMINI_TIMEOUT_MS, startedAt + SCAN_BUDGET_MS - Date.now()))
             );
           },
           {
@@ -2446,7 +2494,22 @@ async function handleScan(req, res, { guest = false } = {}) {
               });
             },
           }
-        );
+        ).catch(async (geminiError) => {
+          if (!scanBackups.length || !canBackupHelp(geminiError)) throw geminiError;
+          console.warn('Gemini scan failed, asking the backups:', { status: geminiError.status || null, code: geminiError.code || null });
+          const answer = await scanWithBackups(scanBackups, {
+            env: process.env,
+            ...BACKUP_TASK,
+            base64: cleanBase64,
+            mimeType,
+            deadline: startedAt + SCAN_BUDGET_MS,
+            onError: (name, error) => console.error('Backup scan failed:', { name, status: error.status || null, message: error.message }),
+          });
+          // Gemini's error is the one worth showing: it is the main service.
+          if (!answer) throw geminiError;
+          usedModel = answer.model;
+          return answer.data;
+        });
       } catch (geminiError) {
         const details = getGeminiScanError(geminiError);
         console.error('Gemini scan failed:', {
@@ -2466,13 +2529,19 @@ async function handleScan(req, res, { guest = false } = {}) {
 
       let parsed;
       try {
-        parsed = parseGeminiJson(responseText);
+        parsed = parseScanJson(responseText);
       } catch (parseError) {
         console.warn('Gemini returned malformed scan JSON:', parseError.message);
         logScan('failed', { error: 'malformed Gemini JSON' });
         return res.status(502).json({ error: 'AI ส่งผลวิเคราะห์ในรูปแบบที่อ่านไม่ได้ กรุณาลองใหม่' });
       }
-      if (!Array.isArray(parsed.items) || parsed.items.length === 0) {
+      // One unusable dish fails the whole scan: leaving it out would show a meal, and a
+      // calorie total, that looks complete but isn't.
+      if (!Array.isArray(parsed.items) || !parsed.items.every(isUsableScanItem)) {
+        logScan('failed', { error: 'incomplete item data' });
+        return res.status(502).json({ error: 'AI ส่งข้อมูลอาหารไม่ครบถ้วน กรุณาลองใหม่', code: 'INCOMPLETE_SCAN_RESULT' });
+      }
+      if (parsed.items.length === 0) {
         scanCounted = true; // a "no food" answer still used Gemini, as before
         logScan('no_food');
         return res.status(422).json({ error: 'ไม่พบรายการอาหารในภาพ กรุณาลองถ่ายใหม่หรือค้นหาอาหารด้วยตนเอง' });
@@ -2480,9 +2549,8 @@ async function handleScan(req, res, { guest = false } = {}) {
 
       const items = [];
       for (const rawItem of parsed.items) {
-        const nameTh = String(rawItem?.name_th || '').trim();
-        const grams = rawItem?.estimated_grams || {};
-        if (!nameTh || !Number.isFinite(Number(grams.likely)) || Number(grams.likely) <= 0) continue;
+        const nameTh = rawItem.name_th.trim();
+        const grams = rawItem.estimated_grams;
 
         const box = Array.isArray(rawItem.box_2d) && rawItem.box_2d.length === 4 &&
           rawItem.box_2d.every((value) => Number.isFinite(Number(value)))
@@ -2514,8 +2582,9 @@ async function handleScan(req, res, { guest = false } = {}) {
           estimated_nutrition: Object.fromEntries(
             ['kcal', 'protein', 'carbs', 'fat', 'fiber', 'sugar', 'sodium', 'calcium', 'iron', 'vitaminC']
               .map((key) => {
-                const value = rawItem.estimated_nutrition?.[key];
-                return [key, value == null || !Number.isFinite(Number(value)) ? null : Number(value)];
+                // null tells the app "no data"; a negative estimate is no data either.
+                const value = scanNumber(rawItem.estimated_nutrition?.[key]);
+                return [key, value !== null && value >= 0 ? value : null];
               })
           ),
           confidence: Math.max(0, Math.min(1, Number(rawItem.confidence) || 0)),
@@ -2528,6 +2597,7 @@ async function handleScan(req, res, { guest = false } = {}) {
             // The app pre-selects this candidate instead of the AI's own estimate.
             confident: isConfidentMatch(food),
             estimated: Array.isArray(food.estimated) ? food.estimated : [],
+            servingUnit: food.servingUnit || null,
             per100g: {
               kcal: food.kcal,
               protein_g: food.protein_g,
@@ -2542,11 +2612,6 @@ async function handleScan(req, res, { guest = false } = {}) {
             },
           })),
         });
-      }
-
-      if (items.length === 0) {
-        logScan('failed', { error: 'incomplete item data' });
-        return res.status(502).json({ error: 'AI ส่งข้อมูลอาหารไม่ครบถ้วน กรุณาลองใหม่' });
       }
 
       const topConfidence = Math.max(...items.map((item) => item.confidence));
