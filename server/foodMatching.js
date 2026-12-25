@@ -213,6 +213,11 @@ function scorePrepared(row, nameTh, nameEn) {
   } else if (hasSameWords(row.nameTh, nameTh)) {
     score = 88;
     matchType = 'variant';
+  } else if (row.nameTh.includes(',') && String(nameTh).trim().startsWith(`${row.nameTh},`)) {
+    // The AI added a detail to a listed dish: "แกงเขียวหวาน, ไก่, ฟักเขียว". Suggested
+    // first but not pre-selected, since the detail can matter.
+    score = 80;
+    matchType = 'contains';
   } else if (dbName.includes(query) && query.length >= 3) {
     // Very short names ("ส้ม") are too ambiguous to count as "contains".
     score = 70;

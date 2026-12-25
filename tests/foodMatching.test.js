@@ -88,3 +88,11 @@ test('a vegetarian imitation is only pre-selected when asked for', () => {
   assert.equal(isConfidentMatch(rankFoodCandidates(mock('ไข่เจียว, อาหารเจ'), 'ไข่เจียว', '')[0]), false);
   assert.equal(isConfidentMatch(rankFoodCandidates(mock('หมูย่าง, อาหารเจ'), 'หมูย่าง, อาหารเจ', '')[0]), true);
 });
+
+test('a listed dish with an extra detail comes first, but is left for the user to choose', () => {
+  const core = { kcal: 1, protein_g: 1, fat_g: 1, carbAvailable_g: 1 };
+  const foods = ['แกงเขียวหวาน, หมู', 'แกงเขียวหวาน, ไก่', 'แกงเลียง'].map((nameTh) => ({ foodId: nameTh, nameTh, ...core }));
+  const [first] = rankFoodCandidates(foods, 'แกงเขียวหวาน, ไก่, ฟักเขียว', '');
+  assert.equal(first.nameTh, 'แกงเขียวหวาน, ไก่');
+  assert.equal(isConfidentMatch(first), false);
+});

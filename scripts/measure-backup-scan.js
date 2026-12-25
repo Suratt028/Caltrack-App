@@ -3,6 +3,7 @@
 // right dish. Users see nothing, and the database isn't touched.
 //
 //   node scripts/measure-backup-scan.js --provider groq --photos <folder> [--count 30]
+//        [--model gemini-3.5-flash-lite] [--thinking low] (both for gemini only)
 //        [--skip 30] [--prompt full|short] [--classifier http://127.0.0.1:8500]
 //
 // --prompt picks the full instructions Gemini gets or the short ones the backups get
@@ -31,7 +32,9 @@ const PAUSE_SECONDS = {
   openrouter: () => 4, // 20 requests a minute
   gemini: () => 7,
 };
-const GEMINI_MODEL = String(process.env.GEMINI_SCAN_MODELS || 'gemini-3.6-flash').split(',')[0].trim();
+const flagValue = (flag) => (process.argv.includes(flag) ? process.argv[process.argv.indexOf(flag) + 1] : '');
+const GEMINI_THINKING = flagValue('--thinking'); // empty = what the app uses
+const GEMINI_MODEL = flagValue('--model') || String(process.env.GEMINI_SCAN_MODELS || 'gemini-3.6-flash').split(',')[0].trim();
 const SOURCES = { ...PROVIDERS, gemini: { env: ['GEMINI_API_KEY'], model: GEMINI_MODEL } };
 
 /** The same request the scan route sends, once, without the fallback model. */
@@ -39,7 +42,7 @@ async function requestGemini({ env, prompt, base64, mimeType, timeoutMs }) {
   const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(GEMINI_MODEL)}:generateContent`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY },
-    body: JSON.stringify(geminiScanBody(prompt, base64, mimeType)),
+    body: JSON.stringify(geminiScanBody(GEMINI_MODEL, prompt, base64, mimeType, GEMINI_THINKING || undefined)),
     signal: AbortSignal.timeout(timeoutMs),
   });
   const data = await response.json().catch(() => null);
@@ -163,7 +166,9 @@ async function main(argv = process.argv.slice(2)) {
   const photos = pickPhotos(fs.readFileSync(path.join(folder, 'prepared', 'manifest.csv'), 'utf8'), labels, skip + count).slice(skip);
   const task = style === 'full' ? { prompt: DEFAULT_SCAN_PROMPT } : { prompt: SHORT_SCAN_PROMPT, schema: SHORT_RESPONSE_SCHEMA };
   const askOurs = createShadowScanner({ url: value('--classifier', ''), timeoutMs: TEST_TIMEOUT_MS });
-  const out = outFile(provider, style);
+  // Each Gemini setting keeps its own answers, so they can be compared and continued.
+  const setting = [flagValue('--model'), GEMINI_THINKING].filter(Boolean).join('-');
+  const out = outFile(setting && provider === 'gemini' ? `gemini-${setting}` : provider, style);
   const saved = fs.existsSync(out) ? JSON.parse(fs.readFileSync(out, 'utf8')) : {};
   const done = saved.model === model ? saved.rows : {};
 
