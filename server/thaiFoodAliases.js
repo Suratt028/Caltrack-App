@@ -21,8 +21,16 @@ const SPELLING_VARIANTS = [
   ['ก๊วยจั๊บ', 'ก๋วยจั๊บ'],
   ['แซนวิช', 'แซนด์วิช'],
   ['แซนวิส', 'แซนด์วิช'],
+  ['ไรซ์เบอรี่', 'ไรซ์เบอร์รี่'],
+  ['ไรซ์เบอร์รี', 'ไรซ์เบอร์รี่'],
   ['ราเม็ง', 'ราเมง'],
   ['ราเมน', 'ราเมง'],
+];
+
+// Names that mean one food only when they are the whole query ("ข้าว" also starts
+// ข้าวผัด, ข้าวต้ม …, so it can't be a DISH_ALIASES phrase).
+const WHOLE_NAME_ALIASES = [
+  ['ข้าว', ['ข้าวเจ้า, นึ่ง', 'ข้าวหอมมะลิ, หุงสุก']],
 ];
 
 // Everyday names → database names. Each left-hand phrase found in a query
@@ -33,6 +41,8 @@ const DISH_ALIASES = [
   ['ข้าวเปล่า', ['ข้าวเจ้า, นึ่ง']],
   ['ข้าวหุง', ['ข้าวเจ้า, นึ่ง']],
   ['ข้าวขาว', ['ข้าวเจ้า, นึ่ง']],
+  ['ข้าวหอม', ['ข้าวหอมมะลิ, หุงสุก']],
+  ['ข้าวหอมมะลิ', ['ข้าวหอมมะลิ, หุงสุก']],
   ['ข้าวกะเพรา', ['ข้าวราดผัดกะเพรา']],
   ['ข้าวผัดกะเพรา', ['ข้าวราดผัดกะเพรา']],
   ['กะเพรา', ['ผัดกะเพรา']], // "กะเพราไก่" → "ผัดกะเพราไก่", inside "ข้าวราดผัดกะเพราไก่"
@@ -73,4 +83,4 @@ const DISH_ALIASES = [
   ['โคล่า', ['น้ำอัดลม, โคล่า']],
 ];
 
-module.exports = { SPELLING_VARIANTS, DISH_ALIASES };
+module.exports = { SPELLING_VARIANTS, WHOLE_NAME_ALIASES, DISH_ALIASES };

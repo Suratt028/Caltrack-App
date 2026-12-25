@@ -74,7 +74,7 @@ test('duplicateOf and mergedFrom point at the right rows', () => {
 test('every source row is in the output or listed with a reason', () => {
   const { thaiTable: table, extras, rawInmu } = built.inputs;
   const input = table.length + Object.keys(rawInmu.foods).length + extras.reduce((n, e) => n + e.foods.length, 0);
-  assert.equal(input - built.rowLog.length, foods.length);
+  assert.equal(input - built.rowLog.length + built.calculated.length, foods.length);
   assert.ok(built.rowLog.every((r) => r.reason && (r.outcome === 'dropped' || r.into)));
 });
 

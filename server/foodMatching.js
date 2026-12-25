@@ -12,7 +12,7 @@
 //     everyday-name aliases ("ข้าวสวย" → "ข้าวเจ้า, นึ่ง") from thaiFoodAliases.
 // Pure functions only; server.js does the database query.
 
-const { SPELLING_VARIANTS, DISH_ALIASES } = require('./thaiFoodAliases');
+const { SPELLING_VARIANTS, WHOLE_NAME_ALIASES, DISH_ALIASES } = require('./thaiFoodAliases');
 
 const thaiSegmenter = new Intl.Segmenter('th', { granularity: 'word' });
 const REQUIRED_NUTRIENTS = ['kcal', 'protein_g', 'fat_g', 'carbAvailable_g'];
@@ -110,6 +110,9 @@ function thaiNameVariants(nameTh, extraNames = []) {
     const name = canonicalSpelling(String(rawName || '').trim());
     if (!name) return;
     add(name, penalty);
+    for (const [whole, targets] of WHOLE_NAME_ALIASES) {
+      if (name === whole) targets.forEach((target) => add(target, penalty + DISH_ALIAS_PENALTY));
+    }
     for (const [phrase, targets] of DISH_ALIASES) {
       const canonicalPhrase = canonicalSpelling(phrase);
       if (!name.startsWith(canonicalPhrase)) continue;

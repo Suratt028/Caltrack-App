@@ -29,6 +29,7 @@ const { cleanThaiTable } = require('./foods/clean-thai-table');
 const { applyReviewedUpdates, UNRESOLVED } = require('./foods/reviewed-updates');
 const { mergeSources, macroAgreement } = require('./foods/merge-sources');
 const { prepareInmu, nameKey } = require('./foods/prepare-inmu');
+const { cookedRiceRows } = require('./foods/cooked-rice');
 const { servingUnitOf } = require('./foods/serving-units');
 const { cleanMicronutrients, checkRow } = require('./foods/quality-rules');
 
@@ -166,6 +167,8 @@ function build() {
   }
 
   const kept = merged.rows.filter((r) => !removed.has(r));
+  const calculated = cookedRiceRows(kept);
+  kept.push(...calculated);
   for (const row of kept) {
     row.flags = checkRow(row, valueLog);
     if (inmuById.get(row.sourceRef?.inmuId)?.basisIssue && isNewInmu(row)) row.flags.push('per-100ml');
@@ -193,7 +196,7 @@ function build() {
     else if (e.outcome === 'merged') map.set(e.id, e); // used after all: not "not added"
     return map;
   }, new Map()).values()];
-  return { rows, rowLog, valueLog, inputs: { thaiTable, extras, rawInmu }, inmu, merged };
+  return { rows, rowLog, valueLog, inputs: { thaiTable, extras, rawInmu }, inmu, merged, calculated };
 }
 
 const csvCell = (v) => { const s = v == null ? '' : String(v); return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
@@ -205,7 +208,7 @@ const reasonGroup = (r) => r.reason.replace(/^missing .*/, 'missing kcal, protei
 
 const sourceName = (r) => String(r.source).split(/[,(]/)[0].trim();
 
-function report({ rows, rowLog, valueLog, inputs, inmu }) {
+function report({ rows, rowLog, valueLog, inputs, inmu, calculated }) {
   const inmuIn = Object.keys(inputs.rawInmu.foods).length;
   const extraIn = inputs.extras.map((e) => [e.origin, e.foods.length]);
   const totalIn = inputs.thaiTable.length + inmuIn + extraIn.reduce((s, [, n]) => s + n, 0);
@@ -222,9 +225,10 @@ function report({ rows, rowLog, valueLog, inputs, inmu }) {
       ...extraIn.map(([name, n]) => [name, n]),
       ['**in**', `**${totalIn}**`],
       ...Object.entries(count(rowLog, (r) => `${r.outcome}: ${reasonGroup(r)}`)).sort((a, b) => b[1] - a[1]).map(([k, n]) => [`− ${k}`, n]),
+      ['+ cooked rice calculated from raw rice (`scripts/foods/cooked-rice.js`)', calculated.length],
       ['**out**', `**${rows.length}**`],
     ]), '',
-    `Check: ${totalIn} − ${rowLog.length} = ${totalIn - rowLog.length}. Every row that is not in the output is listed with its reason in \`foods-build-rows.csv\`.`, '',
+    `Check: ${totalIn} − ${rowLog.length} + ${calculated.length} = ${totalIn - rowLog.length + calculated.length}. Every row that is not in the output is listed with its reason in \`foods-build-rows.csv\`.`, '',
     `All ${inputs.thaiTable.length} \`foodId\` values of the Thai table are kept.`, '',
     ...table(['rows out by source', 'rows', 'with an estimated kcal or carb value'], Object.entries(count(rows, sourceName)).map(([k, n]) => [k, n, rows.filter((r) => sourceName(r) === k && (r.estimated || []).some((f) => CORE.includes(f))).length])), '',
     '## Food codes INMU uses twice', '',
