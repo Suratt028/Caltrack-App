@@ -1,6 +1,6 @@
 # ข้อเท็จจริงของระบบจากโค้ด
 
-ตรวจที่ commit `ea840ed` (23 ธ.ค. 2569) แผนภาพเป็น Mermaid ส่งออกเป็นภาพได้ก่อนใส่ในเล่ม
+ตรวจที่ commit `ec453eb` (25 ธ.ค. 2569) แผนภาพเป็น Mermaid ส่งออกเป็นภาพได้ก่อนใส่ในเล่ม
 
 ## 1. สถาปัตยกรรม
 
@@ -12,11 +12,12 @@ flowchart LR
     Q --- L[("AsyncStorage / SecureStore")]
   end
   S -->|"HTTP + Bearer token"| API["Node.js + Express"]
-  API -->|Mongoose| DB[("MongoDB")]
+  API -->|"Mongoose + transaction"| DB[("MongoDB<br/>Atlas หรือ replica set")]
   API --> G["Gemini API"]
   API -.->|"ไม่บังคับ"| R[("Redis: rate limit")]
   API -.-> M["SMTP: รหัสรีเซ็ต"]
   API -.->|"ค่าเริ่มต้นปิด"| K["โมเดลจำแนกอาหารของเรา<br/>(shadow test)"]
+  API -.->|"ค่าเริ่มต้นปิด"| B["AI สำรอง: Cloudflare / Groq / OpenRouter"]
 ```
 
 | ชั้น | หน้าที่ | ไฟล์ |
@@ -29,7 +30,9 @@ flowchart LR
 
 - เวอร์ชันหลัก: Expo 58, React Native 0.88.1, React 19.3, Express 4.22, Mongoose 9.8 (`package.json`)
 - แดชบอร์ด Vite เดิมใน `web/` ถูกรวมเข้า Expo และลบแล้ว จึงเหลือโค้ดหน้าจอชุดเดียว
-- API key ของ Gemini อยู่ฝั่งเซิร์ฟเวอร์เท่านั้น
+- API key ของผู้ให้บริการ AI ทุกรายอยู่ฝั่งเซิร์ฟเวอร์เท่านั้น
+- การบันทึกอาหาร ชั่งน้ำหนักพร้อมปรับโปรไฟล์ ล้างข้อมูล และลบบัญชีใช้ MongoDB transaction จึงต้องใช้ Atlas หรือ replica set MongoDB แบบ standalone บันทึกไม่ได้
+- โมดูลใน `server/` มี 16 ไฟล์
 - เซิร์ฟเวอร์ส่งรูปให้โมเดลจำแนกอาหารของเราเบื้องหลังได้ เมื่อตั้ง `SHADOW_SCAN_URL` ค่าเริ่มต้นคือปิด และผู้ใช้ไม่เห็นคำตอบของโมเดลนี้
 
 **API ภายนอก**
@@ -37,6 +40,7 @@ flowchart LR
 | API | ใช้ทำอะไร | สถานะ | ไฟล์ |
 | --- | --- | --- | --- |
 | Google Gemini API (`generateContent`) | วิเคราะห์รูปอาหาร | ใช้อยู่ ต้องมี `GEMINI_API_KEY` | `server.js`, `server/geminiScanRequest.js` |
+| Cloudflare Workers AI, Groq, OpenRouter | สแกนแทนเมื่อ Gemini ทุกรุ่นล้มเหลว หรือทดสอบหลายโมเดล | **ปิดเป็นค่าเริ่มต้น** เปิดด้วย `SCAN_BACKUP` หรือ `SCAN_TEAM` รูปจะถูกส่งไปบริษัทเหล่านั้น | `server/backupScan.js`, `server/scanTeam.js` |
 | SMTP | ส่งรหัสรีเซ็ตรหัสผ่าน | มีโค้ดแล้ว ใช้ได้เมื่อตั้งค่า SMTP | `server/passwordResetMail.js` |
 | Google Sign-In | เข้าสู่ระบบ | มีเฉพาะ route ฝั่งเซิร์ฟเวอร์ ผู้ใช้ใช้ไม่ได้ | `server.js` |
 | Sign in with Apple | เข้าสู่ระบบ | เหมือน Google Sign-In | `server.js` |
@@ -96,6 +100,7 @@ erDiagram
     ObjectId _id PK
     String userId
     String clientId "กันบันทึกซ้ำ"
+    String clientHash "ใช้ภายใน ไม่ส่งออก"
     String dateKey "YYYY-MM-DD"
     Object entry
     Date createdAt
@@ -129,6 +134,7 @@ erDiagram
     Number protein_g
     Number fat_g
     Number carbAvailable_g
+    Object servingUnit "หน่วยและกรัมต่อหน่วย"
   }
   scanLogs {
     String userId
@@ -141,6 +147,7 @@ erDiagram
     Number latencyMs
     Number tokens
     Object shadow "ผลโมเดลของเรา ถ้าเปิดทดสอบ"
+    Object team "ผลหลายโมเดล ถ้าเปิดทดสอบ"
     Date createdAt
   }
   scanImages {
@@ -191,9 +198,9 @@ erDiagram
 ```
 
 - ชื่อจริงของ `user_foods` คือ `user.foods` เป็นสำเนาของ `logs` สำหรับรายงานแอดมิน
-- `foods` ใช้ schema แบบยืดหยุ่น แผนภาพแสดงเฉพาะฟิลด์หลัก รายการเต็มอยู่ที่ `server.js:420`
+- `foods` ใช้ schema แบบยืดหยุ่น แผนภาพแสดงเฉพาะฟิลด์หลัก รายการเต็มอยู่ที่ `server.js:426`
 - `appSettings` และ `announcements` ไม่ผูกกับผู้ใช้
-- นิยาม: `server.js:213-417` และ `server/scanQuota.js:15`
+- นิยาม: `server.js:214-423` และ `server/scanQuota.js:15`
 
 ## 3. Use case
 
@@ -225,7 +232,7 @@ flowchart LR
 | ผู้ใช้งาน | เงื่อนไขสำคัญ |
 | --- | --- |
 | ผู้เยี่ยมชม | ทดลองสแกนได้ 3 ครั้งต่อ IP ต่อวันตามค่าเริ่มต้น ไม่เก็บรูป ดูตัวอย่างแอปด้วยข้อมูลจำลองได้ โดยไม่บันทึกข้อมูลลงเซิร์ฟเวอร์ (`src/data/demoData.js`) |
-| ผู้ใช้ | เข้าถึงได้เฉพาะข้อมูลของตน (`requireSelf`) |
+| ผู้ใช้ | เข้าถึงได้เฉพาะข้อมูลของตน (`requireSelf`) รับอายุ 1–120 ปี ผู้อายุต่ำกว่า 18 ปีใช้ได้พร้อมคำเตือน และเลือกเป้าหมายลดน้ำหนักไม่ได้ |
 | แอดมิน | ใช้ token แยก อายุ 8 ชั่วโมง ลบหรือลดสิทธิ์ตัวเองและแอดมินคนสุดท้ายไม่ได้ |
 
 การเข้าสู่ระบบด้วย Google/Apple ไม่ใช่ use case ที่ใช้ได้ เซิร์ฟเวอร์มี route แต่หน้าเข้าสู่ระบบ (`src/screens/AuthScreen.js`) ไม่มีปุ่ม
@@ -255,58 +262,119 @@ sequenceDiagram
   participant App as แอป
   participant API as Express
   participant AI as Gemini
+  participant BK as AI สำรอง
   participant ML as โมเดลของเรา
   participant DB as MongoDB
   U->>App: ถ่ายหรือเลือกรูป
   App->>App: ย่อเหลือด้านยาว 1024 px, JPEG 0.7
   App->>API: POST /api/ai/scan + token
-  API->>DB: จองโควตารายวัน (ถ้าตั้งไว้)
+  API->>DB: ตรวจบัญชี และจองโควตารายวัน (ถ้าตั้งไว้)
   opt ผู้ใช้ยินยอม
     API->>DB: เก็บรูปใน scanImages
   end
   opt ตั้ง SHADOW_SCAN_URL
     API-)ML: ส่งรูปเดียวกันโดยไม่รอผล
   end
-  API->>AI: รูป + prompt + JSON schema
-  alt เรียกไม่สำเร็จแบบลองใหม่ได้
-    API->>AI: ลองซ้ำ 1 ครั้ง แล้วสลับโมเดลสำรอง
+  API->>AI: โมเดลหลัก: รูป + prompt + JSON schema
+  opt โมเดลหลักล้มเหลว
+    API->>AI: ลองซ้ำเมื่อขัดข้องชั่วคราว แล้วใช้โมเดลสำรองของ Gemini
   end
-  AI-->>API: ชื่ออาหาร น้ำหนัก สารอาหาร confidence
+  opt Gemini ล้มเหลวทุกรุ่น และเปิด SCAN_BACKUP
+    API->>BK: ส่งรูปให้ผู้ให้บริการสำรองตามลำดับ
+  end
+  API->>API: ตรวจว่าทุกรายการมีชื่อและน้ำหนัก
   API->>DB: หาอาหารที่ตรงกัน สูงสุด 5 รายการต่อชนิด
   API->>DB: บันทึก scanLogs
-  API-->>App: ผลของ Gemini พร้อมรายการที่จับคู่
-  opt เปิด shadow test
-    ML--)API: ชื่ออาหารและค่าความมั่นใจ
-    API->>DB: เติมผลใน scanLogs.shadow
-  end
+  API-->>App: รายการอาหารพร้อมตัวเลือกจากฐานข้อมูล
   U->>App: ตรวจ แก้ไข และยืนยัน
   App->>API: POST /api/logs/:userId
-  API->>DB: บันทึก logs และ user.foods
+  API->>DB: transaction: เพิ่ม logs และ user.foods
 ```
 
-- แต่ละครั้งที่เรียก Gemini รอไม่เกิน 25 วินาที (`server.js:146`)
-- ระบบเลือกค่าจากฐานข้อมูลให้อัตโนมัติเมื่อชื่อตรงหรือเป็นชนิดย่อย ข้อมูลครบ และไม่ใช่วัตถุดิบดิบ (`isConfidentMatch`)
+- เซิร์ฟเวอร์รอ Gemini ไม่เกิน 45 วินาทีต่อครั้ง และรวมทั้งการสแกนไม่เกิน 85 วินาที แอปรอไม่เกิน 90 วินาที (`server.js:121-124`, `src/services/aiVisionService.js`)
+- ไม่ถามโมเดลเดิมซ้ำเมื่อหมดเวลาหรือโควตาหมด แต่ข้ามไปโมเดลถัดไป (`server/geminiScanRequest.js`)
+- ถ้า Gemini ปฏิเสธรูป ระบบไม่ส่งรูปต่อให้ผู้ให้บริการสำรอง
+- ถ้ามีรายการใดขาดชื่อหรือน้ำหนัก การสแกนทั้งรูปถือว่าไม่สำเร็จ เพื่อไม่แสดงยอดรวมที่ขาดอาหาร
+- ระบบเลือกค่าจากฐานข้อมูลให้อัตโนมัติเมื่อชื่อตรงหรือเป็นชนิดย่อย ข้อมูลครบ และไม่ใช่วัตถุดิบดิบ (`isConfidentMatch`) ชื่อที่มีคำเดียวกันแต่สลับลำดับนับว่าตรง และไม่เลือกอาหารเจให้เองถ้าชื่อไม่ได้ระบุ
 - การสแกนที่ล้มเหลวจะคืนโควตา ส่วนผล "ไม่พบอาหาร" ยังนับโควตา
-- shadow test: รอโมเดลของเราไม่เกิน 5 วินาที รับพร้อมกันไม่เกิน 4 รูป ถ้าช้าหรือล้มเหลว การสแกนของผู้ใช้ไม่ได้รับผลกระทบ (`server/shadowScan.js`)
-- รายการที่บันทึกมี `scanLogId` เพื่อเทียบคำตอบของทั้งสองโมเดลกับอาหารที่ผู้ใช้เลือกในภายหลัง
+- ผลของโมเดลของเรา (`scanLogs.shadow`) และการทดสอบหลายโมเดล (`scanLogs.team`) เก็บไว้เทียบเท่านั้น ผู้ใช้ไม่เห็น
 
 ### 4.3 ค้นหาและบันทึก
 
 1. ผู้ใช้พิมพ์ชื่อ แอปเรียก `GET /api/foods/search`
 2. เซิร์ฟเวอร์รองรับคำสะกดต่างกัน ชื่อเรียกทั่วไป และการเว้นวรรคหรือจุลภาคต่างกัน ถ้าผลยังน้อยจะหาแถวที่มีครบทุกคำ แล้วจัดอันดับผล แถวที่ระบุว่าซ้ำจะไม่แสดง
 3. ถ้ายังมีที่ว่าง เซิร์ฟเวอร์เติมชื่อที่สะกดใกล้เคียง (fuzzy search) แอปแสดงแยกใต้หัวข้อ "ใกล้เคียงกับคำค้น" (`server/fuzzySearch.js`, `src/components/FoodResultList.js`)
-4. ผู้ใช้เลือกหน่วยหรือกรัมใน `PortionScreen` ระบบคำนวณ `ค่าต่อ 100 กรัม × กรัม ÷ 100`
-5. แอปส่ง `POST /api/logs/:userId` พร้อม `clientId` ถ้าส่งซ้ำ เซิร์ฟเวอร์คืนรายการเดิม
-6. แอปปรับหน้าจอหลังเซิร์ฟเวอร์ยืนยันแล้วเท่านั้น
+4. ผู้ใช้เลือกหน่วยของอาหารนั้น เช่น จาน ชาม ฟอง หรือกรัมใน `PortionScreen` ระบบคำนวณ `ค่าต่อ 100 กรัม × กรัม ÷ 100`
+5. แอปส่งรายการพร้อม `clientId` และปรับหน้าจอหลังเซิร์ฟเวอร์ยืนยันแล้วเท่านั้น
+
+```mermaid
+sequenceDiagram
+  actor U as ผู้ใช้
+  participant App as แอป
+  participant API as Express
+  participant DB as MongoDB
+  U->>App: เลือกอาหาร มื้อ และปริมาณ
+  App->>API: POST /api/logs/:userId (entry, dateKey, clientId)
+  API->>DB: ตรวจว่าบัญชียังอยู่ และหา clientId เดิม
+  alt ส่งซ้ำด้วยอาหารเดิม
+    API-->>App: คืนรายการเดิม (duplicate)
+  else clientId เดิมแต่อาหารต่างกัน
+    API-->>App: 409 CLIENT_ID_REUSED
+  else รายการใหม่
+    API->>DB: transaction: เพิ่ม logs และ user.foods
+    API-->>App: รายการที่บันทึก
+  end
+  App-->>U: ปรับยอดรวมของวัน
+```
+
+- เซิร์ฟเวอร์ไม่รับวันล่วงหน้า แต่ผ่อนให้ 1 วันสำหรับเครื่องที่อยู่คนละเขตเวลา และรับมื้อเฉพาะ `breakfast`, `lunch`, `dinner`, `snack`
+- อาหาร 16 รายการที่ข้อมูลหลักไม่ครบบันทึกจากหน้าปริมาณไม่ได้ เพื่อไม่ให้นับค่าที่ขาดเป็น 0
 
 | การจัดการบันทึก | วิธีทำงาน | ไฟล์ |
 | --- | --- | --- |
 | บันทึกซ้ำ | เลือกอาหารที่เคยบันทึกจากหน้าบันทึกได้ในครั้งเดียว และเลิกทำได้ | `src/utils/quickPicks.js`, `src/screens/LogScreen.js` |
 | แก้ไข | เปลี่ยนมื้อและปริมาณ ระบบปรับสารอาหารตามสัดส่วน รายการที่พิมพ์เองแก้ชื่อและพลังงานได้ | `src/components/EntryEditSheet.js`, `src/utils/entryEdit.js` |
+| คัดลอกมื้อของวันก่อน | เพิ่มอาหารมื้อเดียวกันจากวันก่อนหน้าในหน้าหลัก เลิกทำได้ และลองเฉพาะรายการที่เหลือได้เมื่อบันทึกไม่ครบ | `src/utils/homeMeal.js`, `src/screens/HomeScreen.js` |
 | บันทึกย้อนหลัง | เพิ่มอาหารในวันก่อนหน้าด้วยการค้นหาหรือพิมพ์เอง ยังสแกนลงวันย้อนหลังไม่ได้ | `src/utils/logDate.js` |
 | ลบ | ลบจากหน้าหลัก โดยปัดรายการหรือกดปุ่ม | `src/components/SwipeRow.js` |
 
-### 4.4 ลืมรหัสผ่าน
+### 4.4 ชั่งน้ำหนัก
+
+```mermaid
+sequenceDiagram
+  actor U as ผู้ใช้
+  participant App as แอป
+  participant API as Express
+  participant DB as MongoDB
+  U->>App: กรอกน้ำหนักวันนี้ (20–400 กก.)
+  App->>App: คำนวณเป้าหมายใหม่
+  App->>API: PUT /api/weights/:userId/:dateKey (weightKg, profilePatch)
+  API->>DB: transaction: แก้ weightLogs และ profiles
+  API-->>App: weight และ profile
+  App-->>U: แสดงน้ำหนักและเป้าหมายใหม่
+```
+
+- ถ้าคำนวณเป้าหมายไม่ได้ เช่น ตั้งเป้าลดน้ำหนักแต่ BMI ต่ำกว่า 18.5 แล้ว น้ำหนักยังบันทึกได้ แต่จะไม่มีเป้าหมายจนกว่าผู้ใช้เลือกใหม่
+- เก็บน้ำหนักวันละหนึ่งค่า การบันทึกย้อนหลังไม่เปลี่ยนโปรไฟล์
+
+### 4.5 ล้างข้อมูลทั้งหมด
+
+```mermaid
+sequenceDiagram
+  actor U as ผู้ใช้
+  participant App as แอป
+  participant API as Express
+  participant DB as MongoDB
+  U->>App: ยืนยันล้างข้อมูลทั้งหมด
+  App->>API: DELETE /api/users/:userId/data
+  API->>DB: transaction: ลบ profiles, logs, weightLogs, user.foods
+  API-->>App: สำเร็จ
+  App->>App: ยกเลิกแจ้งเตือน ลบ cache และออกจากระบบ
+```
+
+ไม่ลบบัญชี `users`, รูปที่ยินยอมให้เก็บใน `scanImages`, ประวัติ `scanLogs` และเรื่องใน `tickets` (`clearDiary`, `server.js:1628`) ส่วนการลบบัญชีโดยแอดมินลบ `scanImages` ด้วย
+
+### 4.6 ลืมรหัสผ่าน
 
 รหัส 6 หลักส่งทางอีเมล ใช้ได้ 15 นาที กรอกผิดครบ 5 ครั้งรหัสถูกยกเลิก ระบบตอบเหมือนกันไม่ว่าอีเมลนั้นมีบัญชีหรือไม่
 
@@ -381,6 +449,7 @@ sequenceDiagram
 | --- | --- |
 | รหัสผ่าน | scrypt, salt 16 ไบต์, ผลลัพธ์ 64 ไบต์ |
 | token | payload + ลายมือชื่อ HMAC-SHA256 ไม่ใช่ JWT มาตรฐาน |
+| บัญชีที่ถูกลบหรือลดสิทธิ์ | ทุกคำขอที่ใช้ token ตรวจว่าบัญชียังอยู่ token ของบัญชีที่ถูกลบและแอดมินที่ถูกลดสิทธิ์จึงใช้ไม่ได้ทันที (`server.js:931`) |
 | จำกัดความถี่ | เข้าสู่ระบบ 30 ครั้ง/15 นาทีต่อ IP และ 10 ครั้งต่อ IP+อีเมล สมัคร 5 ครั้ง/ชม. แอดมิน 5 ครั้ง/15 นาที |
 | ขนาดคำขอ | ทั่วไป 1 MB, สแกน 10 MB, ทดลองสแกน 2 MB |
-| รูปภาพ | ไม่เก็บ เว้นแต่ผู้ใช้เปิดสวิตช์ยินยอม |
+| รูปภาพ | ไม่เก็บ เว้นแต่ผู้ใช้เปิดสวิตช์ยินยอม รูปถูกส่งให้ Gemini และส่งให้ผู้ให้บริการรายอื่นเฉพาะเมื่อผู้ดูแลเซิร์ฟเวอร์เปิดใช้ |

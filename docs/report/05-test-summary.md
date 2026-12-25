@@ -2,31 +2,32 @@
 
 ## ผลชุดทดสอบอัตโนมัติ
 
-รัน `npm test` เมื่อ 23 ธ.ค. 2569 ที่ commit `ea840ed` ด้วย Node.js 24.12.0 บน Windows 11
+รัน `npm test` เมื่อ 25 ธ.ค. 2569 ที่ commit `ec453eb` ด้วย Node.js 24.12.0 บน Windows 11
 
 | รายการ | ผล |
 | --- | --- |
-| ทั้งหมด | 220 |
-| ผ่าน | 220 |
+| ทั้งหมด | 357 |
+| ผ่าน | 357 |
 | ไม่ผ่าน / ข้าม | 0 / 0 |
-| จำนวนไฟล์ | 31 |
+| จำนวนไฟล์ | 48 |
 
-เครื่องมือคือ `node --test` ที่มากับ Node.js และ `mongodb-memory-server` ซึ่งเป็น MongoDB ชั่วคราว จึงไม่แตะฐานข้อมูลจริง GitHub Actions รันชุดเดียวกันทุก pull request และทุก push เข้า `main` (`.github/workflows/test.yml`)
+เครื่องมือคือ `node --test` ที่มากับ Node.js และ `mongodb-memory-server` ซึ่งเป็น MongoDB ชั่วคราวแบบ replica set จึงไม่แตะฐานข้อมูลจริง GitHub Actions รันชุดเดียวกันทุก pull request และทุก push เข้า `main` (`.github/workflows/test.yml`)
 
 | กลุ่ม | ไฟล์ใน `tests/` | จำนวน |
 | --- | --- | --- |
-| บัญชี สิทธิ์ และแอดมิน | `api`, `passwordReset`, `adminFoods` | 46 |
-| บันทึกอาหาร ข้อมูลผู้ใช้ และแนวโน้ม | `logsApi`, `userData`, `trendStats`, `entryEdit` | 41 |
-| ค้นหาและจับคู่อาหาร | `foodMatching`, `foodSearch`, `thaiFoodAliases`, `foodDisplayName`, `foodFocus`, `foodFocusApi`, `quickPicks`, `fuzzySearch` | 46 |
-| ชุดข้อมูลอาหารและตัวดึงข้อมูล | `foodsDataset`, `fetchers` | 22 |
-| สูตรโภชนาการและน้ำหนัก | `profileNutrition`, `nutritionMath`, `weightOutlook` | 16 |
-| สแกน AI | `geminiScanError`, `geminiScanRequest`, `guestTrialScan`, `scanQuota`, `shadowScan` | 24 |
+| บัญชี สิทธิ์ และแอดมิน | `api`, `passwordReset`, `adminFoods`, `deletedAccountToken`, `phase1Admin`, `phase1AdminTabs` | 73 |
+| บันทึกอาหาร น้ำหนัก และข้อมูลผู้ใช้ | `logsApi`, `userData`, `trendStats`, `entryEdit`, `phase1Cache`, `phase1Client`, `phase1Db`, `phase2Home`, `phase2Log`, `phase2Writes` | 75 |
+| ค้นหาและจับคู่อาหาร | `foodMatching`, `foodSearch`, `thaiFoodAliases`, `foodDisplayName`, `foodFocus`, `foodFocusApi`, `quickPicks`, `fuzzySearch` | 49 |
+| ชุดข้อมูลอาหารและหน่วย | `foodsDataset`, `fetchers`, `servingUnits`, `dishPortions` | 33 |
+| สูตรโภชนาการ โปรไฟล์ และปริมาณ | `profileNutrition`, `nutritionMath`, `weightOutlook`, `phase1Validation`, `phase2Portion` | 31 |
+| สแกน AI | `geminiScanError`, `geminiScanRequest`, `guestTrialScan`, `scanQuota`, `shadowScan`, `backupScan`, `scanTeam`, `phase2ScanReview` | 55 |
+| ตรวจข้อมูลที่ API ของบันทึกและสแกน | `phase2Backend` | 16 |
 | จำกัดความถี่ | `rateLimit`, `apiRateLimit` | 7 |
 | ประกาศและแจ้งเตือน | `announcements`, `announcementsApi`, `noticeReminders` | 10 |
 | สี ความคมชัด และธีม | `themeTokens` | 8 |
-| **รวม** | **31 ไฟล์** | **220** |
+| **รวม** | **48 ไฟล์** | **357** |
 
-จำนวนเพิ่มจาก 145 (`7fa4b56`) เป็น 189 (`e2b947d`) และ 220 ผ่านครบทุกครั้ง
+จำนวนเพิ่มจาก 145 (`7fa4b56`) เป็น 189 (`e2b947d`), 220 (`ea840ed`) และ 357 ผ่านครบทุกครั้ง
 
 ## ตัวอย่างสำหรับตาราง test case
 
@@ -44,6 +45,11 @@
 | AT-10 | เปิดโหมดปิดปรับปรุง | API ผู้ใช้ตอบ HTTP 503 แอดมินยังใช้ได้ | ผ่าน |
 | AT-11 | ข้อมูลในไฟล์อาหารหลักตรงกับข้อมูลต้นทาง และ `foodId` ไม่ซ้ำ | ตรงและไม่ซ้ำ | ผ่าน |
 | AT-12 | แอดมินใส่สารอาหารเป็นข้อความ | HTTP 400 | ผ่าน |
+| AT-13 | บันทึกอาหารแล้วเขียนสำเนา `user.foods` ไม่สำเร็จ | ไม่มีข้อมูลค้างทั้งสองคอลเลกชัน | ผ่าน |
+| AT-14 | ใช้ token ของบัญชีที่ถูกลบ | HTTP 401 | ผ่าน |
+| AT-15 | บันทึกอาหารล่วงหน้าหลายวัน | HTTP 400 และไม่บันทึก | ผ่าน |
+| AT-16 | ผู้ใช้อายุ 17 ปีชั่งน้ำหนัก | บันทึกได้และได้เป้าหมายใหม่ | ผ่าน |
+| AT-17 | AI ส่งรายการที่ขาดน้ำหนักมา 1 รายการ | การสแกนทั้งรูปไม่สำเร็จ | ผ่าน |
 
 ## สิ่งที่ชุดทดสอบไม่ครอบคลุม
 
