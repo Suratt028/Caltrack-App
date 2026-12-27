@@ -78,6 +78,21 @@ export function niceScale(min, max, tickCount = 4) {
   return { min: niceMin, max: niceMax, ticks };
 }
 
+/**
+ * Which bars get their number printed, when there isn't room for all: left to right,
+ * skipping one that would touch a number already printed.
+ * Bars marked `always` (today) win their place.
+ * @param {{x:number, y:number, w:number, always?:boolean}[]} labels centre, baseline and width
+ */
+export function labelsThatFit(labels, lineHeight = 11) {
+  const clash = (a, b) => Math.abs(a.x - b.x) < (a.w + b.w) / 2 + 2 && Math.abs(a.y - b.y) < lineHeight;
+  const kept = labels.filter((label) => label.always);
+  labels.forEach((label) => {
+    if (!label.always && !kept.some((other) => clash(label, other))) kept.push(label);
+  });
+  return new Set(kept);
+}
+
 /** Axis for a day's kcal: the top as a whole number of round steps, 4 to 8 of them. */
 export function kcalAxis(highest) {
   const top = Math.max(500, Number(highest) || 0);

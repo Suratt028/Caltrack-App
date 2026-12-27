@@ -7,6 +7,7 @@ import { thaiDateLong } from '../utils/thaiDate';
 import useDeviceLayout from '../utils/useDeviceLayout';
 import styles from '../style/components/TrendBarChartStyles';
 import ValueTag from './charts/ValueTag';
+import { labelsThatFit } from './charts/chartKit';
 
 const PAD = { top: 13, right: 12, bottom: 26, left: 48 };
 const MIN_CHART_WIDTH = 240;
@@ -33,7 +34,7 @@ function LegendItem({ color, outlined = false, line = false, label }) {
 
 /**
  * Vertical bar chart of energy per day with a dashed goal reference line,
- * a selected value label, y-axis ticks in the given unit and a visually hidden
+ * per-bar numbers, a tag on the selected day, y-axis ticks in the given unit and a visually hidden
  * text alternative (data list) for screen readers.
  * data: [{ date, value (null = nothing logged), highlight (today), over (above goal) }]
  */
@@ -66,6 +67,20 @@ export default function TrendBarChart({
   const stepEvery = Math.max(1, Math.ceil(26 / slot));
   const activeIndex = data.findIndex((day) => day.date === (hoverDate || selectedDate));
   const active = data[activeIndex];
+
+  // Past two weeks the bars are too thin for numbers; only today's or the last is printed.
+  const dense = data.length > 14;
+  const valueFont = slot >= 30 ? 10 : 9;
+  const valueLabels = data.map((day, i) => ({
+    i,
+    day,
+    text: formatNumber(day.value),
+    x: PAD.left + slot * (i + 0.5),
+    y: Math.max(y(Number(day.value) || 0) - 5, 9),
+    w: formatNumber(day.value).length * valueFont * 0.56,
+    always: day.highlight,
+  })).filter(({ day, i }) => day.value != null && i !== activeIndex && (!dense || day.highlight || i === data.length - 1));
+  const shownLabels = labelsThatFit(valueLabels);
 
   const onLayout = (event) => {
     const next = Math.round(event?.nativeEvent?.layout?.width || 0);
@@ -185,6 +200,13 @@ export default function TrendBarChart({
                   />
                 </React.Fragment>
               )}
+              {/* Above the goal line, with a card-coloured edge so the line can't strike them out. */}
+              {[...shownLabels].map(({ day, text, x, y: baseline }) => [true, false].map((edge) => (
+                <SvgText key={`${day.date}-${edge}`} x={x} y={baseline} fontSize={valueFont} fontWeight="600" textAnchor="middle"
+                  fill={edge ? colors.card : colors.ink} stroke={edge ? colors.card : 'none'} strokeWidth={edge ? 3 : 0}>
+                  {text}
+                </SvgText>
+              )))}
               {active?.value != null && (
                 <ValueTag x={PAD.left + slot * (activeIndex + 0.5)} y={Math.max(36, y(active.value))}
                   width={width} minX={PAD.left} label={['วันที่ ' + dayNumber(active.date), formatNumber(active.value)].join(' · ')} />
