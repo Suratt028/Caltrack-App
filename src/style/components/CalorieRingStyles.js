@@ -1,5 +1,5 @@
 import { StyleSheet } from 'react-native';
-import { colors, spacing, fontSize, lineHeight } from '../../theme/colors';
+import { colors, fontSize, lineHeight } from '../../theme/colors';
 
 export default StyleSheet.create({
   wrap: {
@@ -24,11 +24,7 @@ export default StyleSheet.create({
     fontWeight: '700',
     color: colors.inkMuted,
   },
-  unitOver: {
-    color: colors.carbStrong,
-  },
   caption: {
-    marginTop: spacing.sm,
     fontSize: fontSize.xs,
     fontWeight: '600',
     color: colors.inkMuted,

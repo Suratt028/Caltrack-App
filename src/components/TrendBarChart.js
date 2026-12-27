@@ -1,12 +1,15 @@
 import React, { useState } from 'react';
-import { View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { Text } from './AppText';
-import Svg, { Rect, Line, Text as SvgText } from 'react-native-svg';
+import Svg, { Defs, LinearGradient, Stop, Rect, Line, Text as SvgText } from 'react-native-svg';
 import { colors } from '../theme/colors';
+import { thaiDateLong } from '../utils/thaiDate';
 import useDeviceLayout from '../utils/useDeviceLayout';
 import styles from '../style/components/TrendBarChartStyles';
+import ValueTag from './charts/ValueTag';
+import { labelsThatFit } from './charts/chartKit';
 
-const PAD = { top: 26, right: 12, bottom: 26, left: 48 };
+const PAD = { top: 13, right: 12, bottom: 26, left: 48 };
 const MIN_CHART_WIDTH = 240;
 
 const formatNumber = (value) => Math.round(Number(value) || 0).toLocaleString('th-TH');
@@ -30,13 +33,15 @@ function LegendItem({ color, outlined = false, line = false, label }) {
 }
 
 /**
- * Vertical bar chart of energy per day with a dashed gold goal reference line,
- * per-bar value labels, y-axis ticks in the given unit and a visually hidden
+ * Vertical bar chart of energy per day with a dashed goal reference line,
+ * per-bar numbers, a tag on the selected day, y-axis ticks in the given unit and a visually hidden
  * text alternative (data list) for screen readers.
  * data: [{ date, value (null = nothing logged), highlight (today), over (above goal) }]
  */
 export default function TrendBarChart({
   data = [],
+  selectedDate,
+  onSelectDay,
   goalValue = null,
   goalLabel = '',
   axisUnit = 'กิโลแคลอรี',
@@ -44,6 +49,7 @@ export default function TrendBarChart({
   title = '',
   description = '',
 }) {
+  const [hoverDate, setHoverDate] = useState(null);
   const [width, setWidth] = useState(0);
   // Fixed height per device class (mobile / tablet / desktop).
   const CHART_HEIGHT = useDeviceLayout().chartHeight('daily');
@@ -55,17 +61,31 @@ export default function TrendBarChart({
   const plotW = Math.max((width || MIN_CHART_WIDTH) - PAD.left - PAD.right, 60);
   const plotH = CHART_HEIGHT - PAD.top - PAD.bottom;
   const slot = plotW / Math.max(1, data.length);
-  const barW = Math.min(46, Math.max(slot * 0.52, 3));
+  const barW = Math.min(48, slot * 0.80);
   const y = (value) => PAD.top + plotH - (Math.min(value, maxY) / maxY) * plotH;
-  const ticks = [0, maxY / 2, maxY];
-  const stepEvery = data.length > 14 ? Math.ceil(data.length / 7) : 1;
-  // Past two weeks the bars are too thin for their own numbers; only today's is printed.
+  const ticks = Array.from({ length: 6 }, (_, i) => (i * maxY) / 5);
+  const stepEvery = Math.max(1, Math.ceil(26 / slot));
+  const activeIndex = data.findIndex((day) => day.date === (hoverDate || selectedDate));
+  const active = data[activeIndex];
+
+  // Past two weeks the bars are too thin for numbers; only today's or the last is printed.
   const dense = data.length > 14;
+  const valueFont = slot >= 30 ? 10 : 9;
+  const valueLabels = data.map((day, i) => ({
+    i,
+    day,
+    text: formatNumber(day.value),
+    x: PAD.left + slot * (i + 0.5),
+    y: Math.max(y(Number(day.value) || 0) - 5, 9),
+    w: formatNumber(day.value).length * valueFont * 0.56,
+    always: day.highlight,
+  })).filter(({ day, i }) => day.value != null && i !== activeIndex && (!dense || day.highlight || i === data.length - 1));
+  const shownLabels = labelsThatFit(valueLabels);
 
   const onLayout = (event) => {
     const next = Math.round(event?.nativeEvent?.layout?.width || 0);
     if (next > 0 && Math.abs(next - width) > 1) {
-      setWidth(Math.max(next, MIN_CHART_WIDTH));
+      setWidth(next);
     }
   };
 
@@ -84,128 +104,136 @@ export default function TrendBarChart({
       <View
         onLayout={onLayout}
         style={[styles.canvas, { minHeight: CHART_HEIGHT }]}
-        accessible
+        accessible={!onSelectDay}
         accessibilityRole="image"
         accessibilityLabel={`กราฟ ${title || 'แนวโน้มพลังงาน'}`}
         accessibilityHint={description || undefined}
       >
         {width > 0 && (
-          <Svg width={width} height={CHART_HEIGHT}>
-            {/* gridlines + y tick labels */}
-            {ticks.map((tick) => (
-              <React.Fragment key={`tick-${tick}`}>
-                <Line
-                  x1={PAD.left}
-                  y1={y(tick)}
-                  x2={width - PAD.right}
-                  y2={y(tick)}
-                  stroke={colors.border}
-                  strokeWidth={1}
-                />
-                <SvgText
-                  x={PAD.left - 6}
-                  y={y(tick) + 4}
-                  fontSize={10}
-                  fill={colors.inkMuted}
-                  textAnchor="end"
-                >
-                  {formatNumber(tick)}
-                </SvgText>
-              </React.Fragment>
-            ))}
-
-            {/* axis unit hint */}
-            <SvgText x={PAD.left - 6} y={12} fontSize={10} fill={colors.inkMuted} textAnchor="end">
-              {axisUnit}
-            </SvgText>
-
-            {/* bars */}
-            {data.map((datum, i) => {
-              // A day with nothing logged keeps its slot but gets no bar.
-              const empty = datum.value == null;
-              const value = Number(datum.value) || 0;
-              const cx = PAD.left + slot * i + slot / 2;
-              const barH = Math.max(2, PAD.top + plotH - y(value));
-              const isLast = i === data.length - 1;
-              const showValue = !empty && (!dense || datum.highlight || isLast);
-              const showDay = i % stepEvery === 0 || datum.highlight || isLast;
-              return (
-                <React.Fragment key={datum.date}>
-                  {/* Today is still in progress: outline it instead of the
-                      strongest fill, so it doesn't read as the key result. */}
-                  {empty ? null : datum.highlight ? (
-                    <Rect
-                      x={cx - barW / 2 + 1}
-                      y={y(value) + 1}
-                      width={barW - 2}
-                      height={Math.max(barH - 2, 1)}
-                      rx={6}
-                      fill="none"
-                      stroke={colors.primary}
-                      strokeWidth={2}
-                      strokeDasharray="5,4"
-                    />
-                  ) : (
-                    <Rect
-                      x={cx - barW / 2}
-                      y={y(value)}
-                      width={barW}
-                      height={barH}
-                      rx={6}
-                      fill={datum.over ? colors.carbs : colors.barPast}
-                    />
-                  )}
-                  {showValue && (
-                    <SvgText
-                      x={cx}
-                      y={Math.max(y(value) - 6, 10)}
-                      fontSize={barW >= 24 ? 10 : 9}
-                      fontWeight="600"
-                      fill={colors.ink}
-                      textAnchor="middle"
-                    >
-                      {formatNumber(value)}
-                    </SvgText>
-                  )}
-                  {showDay && (
-                    <SvgText
-                      x={cx}
-                      y={CHART_HEIGHT - 8}
-                      fontSize={10}
-                      fontWeight={datum.highlight ? '700' : '400'}
-                      fill={datum.highlight ? colors.primaryDark : colors.inkMuted}
-                      textAnchor="middle"
-                    >
-                      {dayNumber(datum.date)}
-                    </SvgText>
-                  )}
+          <>
+            <Svg width={width} height={CHART_HEIGHT}>
+              <Defs>
+                <LinearGradient id="dailyEnergy" x1="0" y1="0" x2="0" y2="1">
+                  <Stop offset="0" stopColor={colors.barPast} />
+                  <Stop offset="1" stopColor={colors.primary} />
+                </LinearGradient>
+                <LinearGradient id="dailyOver" x1="0" y1="0" x2="0" y2="1">
+                  <Stop offset="0" stopColor={colors.carbs} stopOpacity={0.6} />
+                  <Stop offset="1" stopColor={colors.carbs} />
+                </LinearGradient>
+              </Defs>
+              {ticks.map((tick) => (
+                <React.Fragment key={`tick-${tick}`}>
+                  <Line
+                    x1={PAD.left}
+                    y1={y(tick)}
+                    x2={width - PAD.right}
+                    y2={y(tick)}
+                    stroke={colors.border}
+                    strokeWidth={1}
+                  />
+                  <SvgText
+                    x={PAD.left - 6}
+                    y={y(tick) + 4}
+                    fontSize={10}
+                    fill={colors.inkMuted}
+                    textAnchor="end"
+                  >
+                    {formatNumber(tick)}
+                  </SvgText>
                 </React.Fragment>
-              );
-            })}
+              ))}
 
-            {/* goal reference line — dark dashed so it never blends into a
-                gridline (the axis max is often the goal itself); never red */}
-            {safeGoal != null && safeGoal <= maxY && (
-              <React.Fragment key="goal-line">
-                <Line
-                  x1={PAD.left}
-                  y1={y(safeGoal)}
-                  x2={width - PAD.right}
-                  y2={y(safeGoal)}
-                  stroke={colors.ink}
-                  strokeOpacity={0.7}
-                  strokeWidth={1.5}
-                  strokeDasharray="6,5"
-                />
-              </React.Fragment>
-            )}
-          </Svg>
+              {/* bars */}
+              {data.map((datum, i) => {
+                // A day with nothing logged keeps its slot but gets no bar.
+                const empty = datum.value == null;
+                const value = Number(datum.value) || 0;
+                const cx = PAD.left + slot * i + slot / 2;
+                const barH = Math.max(0, y(0) - y(value));
+                const isLast = i === data.length - 1;
+                const showDay = isLast || (i % stepEvery === 0 && data.length - 1 - i >= stepEvery);
+                // Today is still in progress: mostly empty like its legend, so it
+                // doesn't read as a finished day.
+                const strength = datum.highlight ? 0.2 : active && i !== activeIndex ? 0.65 : 1;
+                const fill = datum.over ? 'url(#dailyOver)' : 'url(#dailyEnergy)';
+                return (
+                  <React.Fragment key={datum.date}>
+                    {!empty && (
+                      <Rect
+                        x={cx - barW / 2} y={y(value)} width={barW} height={barH}
+                        rx={Math.min(5, barW / 3)} fill={fill}
+                        fillOpacity={strength}
+                        stroke={datum.highlight ? colors.primary : 'none'}
+                        strokeWidth={Math.min(1.5, barW / 3)} strokeDasharray="4,3"
+                      />
+                    )}
+                    {showDay && (
+                      <SvgText
+                        x={cx}
+                        y={CHART_HEIGHT - 8}
+                        fontSize={10}
+                        fontWeight={datum.highlight ? '700' : '400'}
+                        fill={datum.highlight ? colors.primaryDark : colors.inkMuted}
+                        textAnchor="middle"
+                      >
+                        {dayNumber(datum.date)}
+                      </SvgText>
+                    )}
+                  </React.Fragment>
+                );
+              })}
+
+              {/* goal reference line — dark dashed so it never blends into a
+                  gridline (the axis max is often the goal itself); never red */}
+              {safeGoal != null && safeGoal <= maxY && (
+                <React.Fragment key="goal-line">
+                  <Line
+                    x1={PAD.left}
+                    y1={y(safeGoal)}
+                    x2={width - PAD.right}
+                    y2={y(safeGoal)}
+                    stroke={colors.ink}
+                    strokeOpacity={0.7}
+                    strokeWidth={1.5}
+                    strokeDasharray="6,5"
+                  />
+                </React.Fragment>
+              )}
+              {/* Above the goal line, with a card-coloured edge so the line can't strike them out. */}
+              {[...shownLabels].map(({ day, text, x, y: baseline }) => [true, false].map((edge) => (
+                <SvgText key={`${day.date}-${edge}`} x={x} y={baseline} fontSize={valueFont} fontWeight="600" textAnchor="middle"
+                  fill={edge ? colors.card : colors.ink} stroke={edge ? colors.card : 'none'} strokeWidth={edge ? 3 : 0}>
+                  {text}
+                </SvgText>
+              )))}
+              {active?.value != null && (
+                <ValueTag x={PAD.left + slot * (activeIndex + 0.5)} y={Math.max(36, y(active.value))}
+                  width={width} minX={PAD.left} label={['วันที่ ' + dayNumber(active.date), formatNumber(active.value)].join(' · ')} />
+              )}
+            </Svg>
+            {onSelectDay && data.map((day, index) => day.value != null && (
+              <Pressable
+                key={day.date}
+                accessibilityRole="button"
+                accessibilityLabel={[
+                  thaiDateLong(`${day.date}T00:00`), formatNumber(day.value), axisUnit,
+                  day.over && 'เกินเป้าหมาย', day.highlight && 'วันนี้ยังบันทึกไม่ครบวัน',
+                ].filter(Boolean).join(' ')}
+                accessibilityState={{ selected: day.date === selectedDate }}
+                onPress={() => onSelectDay(day.date)}
+                onHoverIn={() => setHoverDate(day.date)}
+                onHoverOut={() => setHoverDate(null)}
+                style={{ position: 'absolute', left: PAD.left + slot * index, width: slot, top: 0, bottom: 0 }}
+              />
+            ))}
+          </>
         )}
       </View>
 
       {safeGoal != null && (
         <View style={styles.legend}>
-          <LegendItem color={colors.barPast} label="ในเป้า" />
+          <LegendItem color={colors.primary} label="ในเป้า" />
           {hasOver && <LegendItem color={colors.carbs} label="เกินเป้า" />}
           {data.some((datum) => datum.highlight && datum.value != null) && (
             <LegendItem outlined label="วันนี้ (ยังไม่ครบ)" />

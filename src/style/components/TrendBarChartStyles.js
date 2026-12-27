@@ -7,7 +7,7 @@ export default StyleSheet.create({
   },
   canvas: {
     width: '100%',
-    minHeight: 176,
+    minHeight: 160,
     alignItems: 'flex-start',
   },
   legend: { flexDirection: 'row', flexWrap: 'wrap', columnGap: spacing.md, rowGap: spacing.xs, marginTop: spacing.sm, marginBottom: spacing.xs },

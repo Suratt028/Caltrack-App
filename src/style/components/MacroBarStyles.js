@@ -5,15 +5,15 @@ export default StyleSheet.create({
   // Spacing between bars comes from the parent's gap.
   row: {},
   // Wraps the numbers under the name when three bars share a phone-width row.
-  labelRow: { flexDirection: 'row', flexWrap: 'wrap', columnGap: spacing.xs, justifyContent: 'space-between', alignItems: 'baseline', marginBottom: spacing.sm },
+  labelRow: { flexDirection: 'row', flexWrap: 'wrap', columnGap: spacing.xs, justifyContent: 'space-between', alignItems: 'baseline', marginBottom: spacing.xs },
   label: { fontSize: fontSize.sm, fontWeight: '700', color: colors.ink },
-  value: { fontSize: fontSize.xs, fontWeight: '600', color: colors.inkMuted },
+  value: { fontSize: fontSize.sm, fontWeight: '600', color: colors.inkMuted },
   valueStrong: { color: colors.ink, fontWeight: '800', fontSize: fontSize.sm },
   valueOver: { color: colors.carbStrong },
   track: {
     height: 8,
     borderRadius: radius.bar,
-    backgroundColor: colors.mint,
+    backgroundColor: colors.border,
     overflow: 'hidden',
   },
   fill: { height: '100%', borderRadius: radius.bar },

@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
 import { View } from 'react-native';
-import Svg, { Circle, Defs, G, Line, LinearGradient, Path, Rect, Stop, Text as SvgText } from 'react-native-svg';
+import Svg, { Circle, Defs, G, Line, LinearGradient, Path, Stop, Text as SvgText } from 'react-native-svg';
 import { colors } from '../theme/colors';
 import useDeviceLayout from '../utils/useDeviceLayout';
-import { AXIS_FONT_SIZE, VALUE_FONT_SIZE, areaPath, niceScale, smoothPath } from './charts/chartKit';
+import { AXIS_FONT_SIZE, areaPath, niceScale, smoothPath } from './charts/chartKit';
+import ValueTag from './charts/ValueTag';
 
-const PAD = { top: 34, right: 18, bottom: 28, left: 40 };
+const PAD = { top: 40, right: 18, bottom: 28, left: 40 };
 const THAI_MONTHS_SHORT = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
 
 const parseKey = (key) => {
@@ -44,12 +45,6 @@ export default function WeightTrendChart({ points }) {
   const first = pts[0];
   const change = last.p.weight - first.p.weight;
   const showDots = pts.length <= 14;
-
-  // Latest-value bubble sits in the top-right corner so it never covers the line.
-  const bubbleText = `ล่าสุด ${kg(last.p.weight)} กก.`;
-  const bubbleW = bubbleText.length * 7 + 18;
-  const bubbleX = width - PAD.right - bubbleW;
-  const bubbleY = 2;
 
   const dateIdx = [...new Set([0, Math.floor((pts.length - 1) / 2), pts.length - 1])];
 
@@ -91,7 +86,7 @@ export default function WeightTrendChart({ points }) {
           ))}
 
           <Path d={areaPath(line, pts, PAD.top + plotH)} fill="url(#weightArea)" />
-          <Path d={line} fill="none" stroke={colors.primary} strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" />
+          <Path d={line} fill="none" stroke={colors.primary} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" />
 
           {showDots && pts.slice(0, -1).map(({ x: cx, y: cy, p }) => (
             <Circle key={p.date} cx={cx} cy={cy} r={3.5} fill={colors.surface} stroke={colors.primary} strokeWidth={2} />
@@ -101,10 +96,7 @@ export default function WeightTrendChart({ points }) {
           <Line x1={last.x} x2={last.x} y1={last.y} y2={PAD.top + plotH} stroke={colors.primary} strokeOpacity={0.25} strokeWidth={1.5} strokeDasharray="3,3" />
           <Circle cx={last.x} cy={last.y} r={9} fill={colors.primary} fillOpacity={0.15} />
           <Circle cx={last.x} cy={last.y} r={5.5} fill={colors.primary} stroke={colors.surface} strokeWidth={2} />
-          <Rect x={bubbleX} y={bubbleY} width={bubbleW} height={24} rx={12} fill={colors.primaryDark} />
-          <SvgText x={bubbleX + bubbleW / 2} y={bubbleY + 16.5} fontSize={VALUE_FONT_SIZE} fontWeight="700" fill={colors.white} textAnchor="middle">
-            {bubbleText}
-          </SvgText>
+          <ValueTag x={last.x} y={last.y} width={width} label={`${kg(last.p.weight)} กก.`} />
 
           {dateIdx.map((i, k) => (
             <SvgText

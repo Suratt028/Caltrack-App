@@ -14,7 +14,8 @@ export default function CalorieRing({ consumed, goal, size = 220, strokeWidth = 
   const safeGoal = Number(goal) > 0 ? Number(goal) : 0;
   const radius = (size - strokeWidth) / 2;
   const circumference = 2 * Math.PI * radius;
-  const pct = safeGoal > 0 ? Math.min(safeConsumed / safeGoal, 1) : 0;
+  const ratio = safeGoal > 0 ? safeConsumed / safeGoal : 0;
+  const pct = Math.min(ratio, 1);
   const remaining = Math.max(safeGoal - safeConsumed, 0);
   const over = Math.max(safeConsumed - safeGoal, 0);
   const isOver = safeGoal > 0 && safeConsumed > safeGoal;
@@ -32,6 +33,7 @@ export default function CalorieRing({ consumed, goal, size = 220, strokeWidth = 
       style={[styles.wrap, { width: size, height: size }]}
       accessible
       accessibilityRole="progressbar"
+      accessibilityValue={{ text: `${Math.round(ratio * 100)}% ของเป้าหมาย` }}
       accessibilityLabel={
         isOver
           ? `กินไป ${Math.round(safeConsumed)} แคลอรี่ เกินเป้าหมาย ${Math.round(over)} แคลอรี่`
@@ -52,6 +54,7 @@ export default function CalorieRing({ consumed, goal, size = 220, strokeWidth = 
           cy={size / 2}
           r={radius}
           stroke={ringColor}
+          opacity={shownPct > 0 ? 1 : 0}
           strokeWidth={strokeWidth}
           strokeLinecap="round"
           strokeDasharray={[circumference, circumference]}
@@ -61,10 +64,12 @@ export default function CalorieRing({ consumed, goal, size = 220, strokeWidth = 
         />
       </Svg>
       <View style={[styles.centerLabel, { pointerEvents: 'none' }]}>
+        <Text style={[styles.unit, { color: isOver ? colors.carbStrong : colors.primary }]}>
+          {`${Math.round(ratio * 100)}% ของเป้า`}
+        </Text>
         <Text numberOfLines={1} adjustsFontSizeToFit style={[typography.stat, styles.value, size <= 168 && styles.smallValue]}>{Math.round(shownNumber).toLocaleString('th-TH')}</Text>
-        <Text style={[styles.unit, isOver && styles.unitOver]}>kcal</Text>
         <Text style={[styles.caption, isOver && styles.captionOver]}>
-          {isOver ? 'เกินเป้าหมาย' : 'คงเหลือ'}
+          {isOver ? 'เกินเป้า (kcal)' : 'คงเหลือ (kcal)'}
         </Text>
       </View>
     </View>

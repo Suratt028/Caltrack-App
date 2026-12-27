@@ -220,7 +220,7 @@ export default function MacroGroupedChart({ data = [], selectedDate, onSelectDay
                           y={y(value)}
                           width={barWidth}
                           height={Math.max(baseY - y(value), value > 0 ? 2 : 0)}
-                          rx={2}
+                          rx={barWidth / 2}
                           fill={series.color}
                           opacity={highlightDate && !highlighted ? 0.45 : 1}
                         />

@@ -10,7 +10,6 @@ export default function MacroBar({ label, consumed, goal, color, unit = 'g' }) {
   const over = safeGoal > 0 && safeConsumed > safeGoal;
   const pct = safeGoal > 0 ? Math.min(safeConsumed / safeGoal, 1) : 0;
   const shownPct = useTween(pct);
-  const percentLabel = safeGoal > 0 ? Math.round((safeConsumed / safeGoal) * 100) : 0;
 
   return (
     <View
@@ -24,8 +23,7 @@ export default function MacroBar({ label, consumed, goal, color, unit = 'g' }) {
           <Text style={[styles.valueStrong, over && styles.valueOver]}>
             {Math.round(safeConsumed)}
           </Text>
-          /{Math.round(safeGoal)} {unit}
-          {safeGoal > 0 ? ` · ${percentLabel}%` : ''}
+          {` / ${Math.round(safeGoal)} ${unit}`}
         </Text>
       </View>
       <View style={styles.track}>

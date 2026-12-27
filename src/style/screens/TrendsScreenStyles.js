@@ -6,16 +6,17 @@ export default StyleSheet.create({
     flex: 1,
     backgroundColor: colors.bg,
   },
+  screenTitle: { ...typography.display, color: colors.ink, marginBottom: spacing.sm },
   content: {
-    padding: spacing.ml,
-    paddingTop: spacing.ml,
+    padding: spacing.ms,
+    paddingTop: spacing.ms,
     paddingBottom: spacing.xxl,
   },
 
   // Range picker + date navigator
   controlsRow: {
-    gap: spacing.sm,
-    marginBottom: spacing.md,
+    gap: spacing.xs,
+    marginBottom: spacing.xs,
   },
   controlsRowWide: {
     flexDirection: 'row',
@@ -24,9 +25,12 @@ export default StyleSheet.create({
   },
   segmentWrap: {
     width: '100%',
+  },
+  segmentWide: {
     maxWidth: 320,
   },
   navigator: {
+    width: '100%', maxWidth: 310, alignSelf: 'center',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -39,9 +43,6 @@ export default StyleSheet.create({
     width: size.touch,
     height: size.touch,
     borderRadius: radius.icon,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.card,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -108,49 +109,13 @@ export default StyleSheet.create({
     borderColor: colors.mint,
     marginBottom: spacing.md,
   },
-  summaryHeadRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: spacing.sm,
+  averageStrip: {
+    flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: spacing.sm,
+    backgroundColor: colors.mint, padding: spacing.ms, marginTop: spacing.sm, borderRadius: radius.inner,
   },
-  mintLabel: {
-    ...typography.label,
-    color: colors.inkMuted,
-    flexShrink: 1,
-  },
-  chip: {
-    backgroundColor: colors.card,
-    borderRadius: radius.pill,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: spacing.xs,
-  },
-  chipText: {
-    fontSize: fontSize.xs,
-    fontWeight: '700',
-    color: colors.primaryDark,
-  },
-  summaryValueRow: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    gap: spacing.sm,
-    marginTop: spacing.xs,
-  },
-  summaryValue: {
-    ...typography.display,
-    color: colors.ink,
-    fontVariant: ['tabular-nums'],
-  },
-  summaryUnit: {
-    ...typography.body,
-    color: colors.inkMuted,
-  },
-  mintNote: {
-    fontSize: fontSize.xs,
-    lineHeight: lineHeight.xs,
-    color: colors.inkMuted,
-    marginTop: spacing.xs,
-  },
+  averageTitle: { ...typography.label, flexGrow: 1, color: colors.ink },
+  averageValue: { ...typography.h3, color: colors.primary, fontVariant: ['tabular-nums'] },
+  dayStats: { ...typography.label, color: colors.inkMuted, marginBottom: spacing.ms },
   reminderTitle: {
     ...typography.h3,
     color: colors.ink,
@@ -179,8 +144,13 @@ export default StyleSheet.create({
   },
 
   // Chart cards
+  metricHeading: {
+    flexDirection: 'row', alignItems: 'center', gap: spacing.xs, marginBottom: spacing.xs,
+  },
+  metricTitle: { ...typography.h3, color: colors.ink, flexShrink: 1 },
   chartCard: {
-    marginBottom: spacing.md,
+    paddingVertical: spacing.ms,
+    marginBottom: spacing.sm,
   },
   cardTitle: {
     ...typography.h3,
@@ -251,6 +221,7 @@ export default StyleSheet.create({
   // Card title with a small right-aligned meta (e.g. the goal).
   cardHeadRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'baseline',
     justifyContent: 'space-between',
     gap: spacing.sm,

@@ -27,8 +27,13 @@ const NAV_THEME = { ...DefaultTheme, colors: { ...DefaultTheme.colors, backgroun
 const Tab = createBottomTabNavigator();
 const Stack = createNativeStackNavigator();
 
-const WEB_APP_FRAME =
+const WEB_PORTION_FRAME =
   Platform.OS === 'web' ? { width: '100%', maxWidth: 1120, alignSelf: 'center' } : undefined;
+
+// Tabs fill the window beside the side bar. Scan has no column of its own, so on a
+// wide screen its buttons would stretch from edge to edge.
+const WEB_SCAN_FRAME =
+  Platform.OS === 'web' ? { width: '100%', maxWidth: 900, alignSelf: 'center' } : undefined;
 
 const WEB_LINKING = {
   prefixes: [],
@@ -57,9 +62,10 @@ const WEB_LINKING = {
 // Focused / unfocused icon pairs so the active tab always looks active.
 const TAB_ICONS = {
   Home: ['home', 'home-outline'],
-  Log: ['add-circle', 'add-circle-outline'],
+  Log: ['clipboard', 'clipboard-outline'],
+  Scan: ['scan', 'scan-outline'],
   Trends: ['stats-chart', 'stats-chart-outline'],
-  Profile: ['person-circle', 'person-circle-outline'],
+  Profile: ['person', 'person-outline'],
 };
 
 const PushedPortion = (props) => (
@@ -86,14 +92,13 @@ function Tabs({ navigation }) {
       screenOptions={({ route }) => ({
         headerShown: false,
         tabBarPosition: desktop ? 'left' : 'bottom',
-        sceneStyle: WEB_APP_FRAME,
         tabBarHideOnKeyboard: true,
         tabBarActiveTintColor: colors.primary,
         tabBarInactiveTintColor: colors.inkMuted,
         tabBarStyle: [navStyles.tabBar, { height: 64 + bottomPadding, paddingBottom: bottomPadding }],
+        tabBarLabelPosition: 'below-icon',
         tabBarLabelStyle: navStyles.tabLabel,
         tabBarIcon: ({ color, size, focused }) => {
-          if (route.name === 'Scan') return <TabIcon name="camera" focused={focused} raised />;
           const [activeIcon, inactiveIcon] = TAB_ICONS[route.name] || ['ellipse', 'ellipse-outline'];
           return <TabIcon name={focused ? activeIcon : inactiveIcon} size={size} color={color} focused={focused} />;
         },
@@ -108,7 +113,7 @@ function Tabs({ navigation }) {
       <Tab.Screen
         name="Scan"
         component={ScanScreen}
-        options={{ tabBarLabel: 'สแกน', tabBarAccessibilityLabel: 'สแกนอาหารด้วย AI' }}
+        options={{ tabBarLabel: 'สแกน', tabBarAccessibilityLabel: 'สแกนอาหารด้วย AI', sceneStyle: WEB_SCAN_FRAME }}
       />
       <Tab.Screen name="Trends" component={TrendsScreen} options={{ tabBarLabel: 'แนวโน้ม' }} />
       <Tab.Screen name="Profile" component={ProfileScreen} options={{ tabBarLabel: 'โปรไฟล์' }} />
@@ -131,13 +136,12 @@ export default function RootNavigator() {
       <Stack.Navigator
         screenOptions={{
           headerShown: false,
-          contentStyle: WEB_APP_FRAME,
         }}
       >
         {/* The tab navigator lives under the "Tabs" route so flow screens can
             be pushed on top and still navigate back into a specific tab. */}
         <Stack.Screen name="Tabs" component={Tabs} />
-        <Stack.Screen name="Portion" component={PushedPortion} />
+        <Stack.Screen name="Portion" component={PushedPortion} options={{ contentStyle: WEB_PORTION_FRAME }} />
       </Stack.Navigator>
     </NavigationContainer>
   );
