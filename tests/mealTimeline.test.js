@@ -46,3 +46,8 @@ test('zoom keeps the full entry for detail lookup', () => {
   assert.equal(inWindow(timeline([entry]), 1410, 1440)[0].entry, entry);
   assert.deepEqual(inWindow(timeline([entry]), 0, 30), []);
 });
+
+test('an older entry with only "HH:mm" keeps its place on the graph', () => {
+  const rows = timeline([meal('b', '18:00:00', 100), { id: 'a', time: '16:05', kcal: 50 }, { id: 'c', kcal: 5 }]);
+  assert.deepEqual(rows.map(r => [r.id, r.minute, r.total]), [['a', 965, 50], ['b', 1080, 150], ['c', null, 155]]);
+});

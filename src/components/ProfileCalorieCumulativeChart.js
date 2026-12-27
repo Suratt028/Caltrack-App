@@ -34,7 +34,8 @@ export default function ProfileCalorieCumulativeChart({
 }) {
   const [width, setWidth] = useState(0);
   // Fixed height per device class (mobile / tablet / desktop).
-  const CHART_HEIGHT = useDeviceLayout().chartHeight('cumulative');
+  const { chartHeight, isDesktop } = useDeviceLayout();
+  const CHART_HEIGHT = chartHeight('cumulative');
   const [day, setDay] = useState(null);
   const [focus, setFocus] = useState(null);
   const [start, setStart] = useState(0);
@@ -165,7 +166,7 @@ export default function ProfileCalorieCumulativeChart({
 
       {hasReference && <TimelineControls {...{ dates, referenceDate, start, span, zoom, setStart, formatDate }}
         changeDay={key => { setDay(key); setFocus(null); setStart(0); setSpan(1440); }} />}
-      {hasReference && Platform.OS === 'web' && <Text style={styles.hint}>หมุนล้อเมาส์เพื่อซูม · เมื่อซูมเข้า คลิกค้างแล้วลากซ้ายหรือขวาเพื่อเลื่อนเวลา</Text>}
+      {hasReference && Platform.OS === 'web' && isDesktop && <Text style={styles.hint}>หมุนล้อเมาส์เพื่อซูม · เมื่อซูมเข้า คลิกค้างแล้วลากซ้ายหรือขวาเพื่อเลื่อนเวลา</Text>}
       {hasReference && (
         <View
           ref={canvas}

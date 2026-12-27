@@ -2,11 +2,12 @@ import React, { useEffect, useState } from 'react';
 import { Image, Pressable, StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Text } from './AppText';
-import { colors } from '../theme/colors';
+import { colors, size } from '../theme/colors';
 import { API_BASE_URL } from '../config';
 import { authHeaders, fetchWithTimeout } from '../services/atlasService';
 
 import { spans } from '../utils/mealTimeline';
+import { entryServing } from '../utils/logEntry';
 const number = value => Number(value).toLocaleString('th-TH', { maximumFractionDigits: 2 });
 
 function Button({ icon, label, onPress, disabled }) {
@@ -74,6 +75,9 @@ const nutrients = [
 ];
 
 function portion(entry) {
+  // The food's own unit first ("2 ลูก ≈ 140 กรัม"), the same text as on Home.
+  const serving = entry.unit && entryServing(entry);
+  if (serving) return serving;
   const items = Array.isArray(entry.items) ? entry.items : [];
   const grams = entry.grams ?? (items.length && items.every(item => item?.grams > 0)
     ? items.reduce((sum, item) => sum + Number(item.grams), 0) : null);
@@ -139,7 +143,7 @@ export function MealRows({ visible, untimed, selected, focus, setFocus, timeLabe
 
 const s = StyleSheet.create({
   row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
-  button: { minWidth: 40, minHeight: 40, paddingHorizontal: 10, borderRadius: 12, backgroundColor: colors.mint, alignItems: 'center', justifyContent: 'center' },
+  button: { minWidth: size.touch, minHeight: size.touch, paddingHorizontal: 10, borderRadius: 12, backgroundColor: colors.mint, alignItems: 'center', justifyContent: 'center' },
   bold: { color: colors.primary, fontWeight: '700', fontSize: 14 },
   note: { color: colors.inkMuted, fontSize: 13 },
   log: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 12 },

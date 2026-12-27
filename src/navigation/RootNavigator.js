@@ -30,6 +30,11 @@ const Stack = createNativeStackNavigator();
 const WEB_PORTION_FRAME =
   Platform.OS === 'web' ? { width: '100%', maxWidth: 1120, alignSelf: 'center' } : undefined;
 
+// Tabs fill the window beside the side bar. Scan has no column of its own, so on a
+// wide screen its buttons would stretch from edge to edge.
+const WEB_SCAN_FRAME =
+  Platform.OS === 'web' ? { width: '100%', maxWidth: 900, alignSelf: 'center' } : undefined;
+
 const WEB_LINKING = {
   prefixes: [],
   config: {
@@ -108,7 +113,7 @@ function Tabs({ navigation }) {
       <Tab.Screen
         name="Scan"
         component={ScanScreen}
-        options={{ tabBarLabel: 'สแกน', tabBarAccessibilityLabel: 'สแกนอาหารด้วย AI' }}
+        options={{ tabBarLabel: 'สแกน', tabBarAccessibilityLabel: 'สแกนอาหารด้วย AI', sceneStyle: WEB_SCAN_FRAME }}
       />
       <Tab.Screen name="Trends" component={TrendsScreen} options={{ tabBarLabel: 'แนวโน้ม' }} />
       <Tab.Screen name="Profile" component={ProfileScreen} options={{ tabBarLabel: 'โปรไฟล์' }} />
