@@ -233,6 +233,7 @@ POST   /api/logs/:userId
 PATCH  /api/logs/:userId/:logId
 DELETE /api/logs/:userId/:logId   # ลบ log และ mirror ใน user.foods
 POST   /api/ai/scan
+POST   /api/ai/parse-meal          # { text, today } แยกข้อความเป็นรายการอาหาร ไม่บันทึก
 GET    /api/scan-images/:scanId   # เฉพาะรูปของตัวเอง
 GET    /api/tickets               # ผู้ใช้เห็นเฉพาะของตัวเอง แอดมินเห็นทั้งหมด
 POST   /api/tickets

@@ -12,12 +12,20 @@ function dateFromKey(key) {
   return todayKey(date) === key ? date : null;
 }
 
-/** The key of the day before `key`. */
-export function previousDayKey(key) {
+function shiftDay(key, days) {
   const date = dateFromKey(key) || new Date();
-  date.setDate(date.getDate() - 1);
+  date.setDate(date.getDate() + days);
   return todayKey(date);
 }
+
+/** The key of the day before `key`. */
+export const previousDayKey = (key) => shiftDay(key, -1);
+
+/** The key of the day after `key`. */
+export const nextDayKey = (key) => shiftDay(key, 1);
+
+/** Local midnight of the day `key`, for the formats in thaiDate.js; null for a bad key. */
+export const dayKeyDate = dateFromKey;
 
 /**
  * The earlier day a route param asks for, or null for today. Route params can

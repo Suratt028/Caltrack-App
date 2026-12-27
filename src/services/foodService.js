@@ -37,7 +37,8 @@ function normalizeNutritionFood(food) {
   };
 }
 
-export async function searchNutritionFoods(query, limit = 5) {
+/** Food-table rows as the server sends them, best match first. */
+export async function searchFoodRows(query, limit = 5) {
   const normalizedQuery = String(query || '').trim();
   if (!normalizedQuery) return [];
   const resultLimit = Math.max(1, Math.min(20, Math.trunc(Number(limit) || 5)));
@@ -50,7 +51,11 @@ export async function searchNutritionFoods(query, limit = 5) {
     throw new Error(payload.error || `ค้นหาฐานข้อมูลอาหารไม่สำเร็จ (${response.status})`);
   }
 
-  return (Array.isArray(payload.results) ? payload.results : []).map(normalizeNutritionFood);
+  return Array.isArray(payload.results) ? payload.results : [];
+}
+
+export async function searchNutritionFoods(query, limit = 5) {
+  return (await searchFoodRows(query, limit)).map(normalizeNutritionFood);
 }
 
 /**

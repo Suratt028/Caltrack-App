@@ -105,6 +105,11 @@ export default function LogScreen({ navigation, route }) {
   const [manualName, setManualName] = useState('');
   const [manualKcal, setManualKcal] = useState('');
   const [saving, setSaving] = useState(false);
+  // "กรอกเอง" on the Scan tab opens this tab with the form ready.
+  const openManual = Boolean(route?.params?.manual);
+  useEffect(() => {
+    if (openManual) setManualOpen(true);
+  }, [openManual, route?.params?.requestedAt]);
   const [saveError, setSaveError] = useState('');
   const [savedNotice, setSavedNotice] = useState('');
   const [repeatingName, setRepeatingName] = useState('');

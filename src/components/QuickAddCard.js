@@ -1,0 +1,177 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Platform, View } from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
+import { Ionicons } from '@expo/vector-icons';
+import { Text } from './AppText';
+import { TextInput } from './AppTextInput';
+import Banner from './Banner';
+import Card from './Card';
+import PressableScale from './PressableScale';
+import PrimaryButton from './PrimaryButton';
+import { colors } from '../theme/colors';
+import { MAX_TEXT_LENGTH } from '../utils/mealText';
+import useSpeechInput from '../utils/useSpeechInput';
+import styles from '../style/components/QuickAddCardStyles';
+
+const KEYBOARD_MIC_HINT = 'แตะไมค์บนแป้นพิมพ์แล้วพูดได้เลย ข้อความจะขึ้นในช่องนี้ ถ้าไม่เห็นไมค์ ให้เปิดการพิมพ์ด้วยเสียงในการตั้งค่าแป้นพิมพ์';
+const NO_BROWSER_MIC_HINT = 'เบราว์เซอร์นี้พูดแทนพิมพ์ไม่ได้ ลองใช้ Chrome, Edge หรือ Safari หรือพิมพ์ในช่องนี้ได้เลย';
+
+function MethodButton({ icon, label, active, ...props }) {
+  return (
+    <PressableScale
+      {...props}
+      accessibilityRole="button"
+      style={({ pressed }) => [styles.method, active && styles.methodActive, props.disabled && styles.disabled, pressed && styles.pressed]}
+    >
+      <Ionicons name={icon} size={20} color={colors.primary} />
+      <Text style={styles.methodText} numberOfLines={1}>{label}</Text>
+    </PressableScale>
+  );
+}
+
+/**
+ * "เพิ่มรายการใหม่": type or say what was eaten, add it from a photo, or fill it in by
+ * hand. `children` (search results, errors) sit right under the text box.
+ */
+export default function QuickAddCard({ text, onChangeText, onSubmit, submitting, onPhoto, onManual, children }) {
+  const inputRef = useRef(null);
+  const [infoOpen, setInfoOpen] = useState(false);
+  const [photoOpen, setPhotoOpen] = useState(false);
+  const [hint, setHint] = useState('');
+  const typedBefore = useRef('');
+  const speech = useSpeechInput((words) => {
+    const before = typedBefore.current;
+    onChangeText(`${before}${before && words ? ' ' : ''}${words}`.slice(0, MAX_TEXT_LENGTH));
+  });
+  const canSend = Boolean(text.trim()) && !submitting && !speech.listening;
+
+  // The tab stays mounted when another one opens; the microphone must not stay on.
+  const { cancel: cancelSpeech } = speech;
+  useFocusEffect(useCallback(() => cancelSpeech, [cancelSpeech]));
+
+  const focusTimer = useRef(null);
+  useEffect(() => () => clearTimeout(focusTimer.current), []);
+
+  const speak = () => {
+    setPhotoOpen(false);
+    if (speech.listening) {
+      speech.stop();
+      return;
+    }
+    if (speech.supported) {
+      setHint('');
+      typedBefore.current = text.trim();
+      speech.start();
+      return;
+    }
+    setHint(Platform.OS === 'web' ? NO_BROWSER_MIC_HINT : KEYBOARD_MIC_HINT);
+    // Android keeps focus when the keyboard is closed, so focus() alone wouldn't bring it back.
+    inputRef.current?.blur();
+    focusTimer.current = setTimeout(() => inputRef.current?.focus(), 50);
+  };
+
+  // Nothing said should land in the box after leaving this card.
+  const leaveTo = (action) => {
+    cancelSpeech();
+    setHint('');
+    action();
+  };
+
+  return (
+    <Card style={styles.card}>
+      <View style={styles.header}>
+        <View style={styles.headerIcon}><Ionicons name="add" size={20} color={colors.primary} /></View>
+        <Text style={styles.title} accessibilityRole="header">เพิ่มรายการใหม่</Text>
+        <PressableScale
+          onPress={() => setInfoOpen((open) => !open)}
+          accessibilityRole="button"
+          accessibilityLabel="วิธีเพิ่มรายการ"
+          accessibilityState={{ expanded: infoOpen }}
+          style={styles.infoButton}
+        >
+          <Ionicons name={infoOpen ? 'close-circle-outline' : 'information-circle-outline'} size={22} color={colors.inkMuted} />
+        </PressableScale>
+      </View>
+
+      {infoOpen && (
+        <View style={styles.info}>
+          <Text style={styles.infoText}>
+            เลือกวิธีที่สะดวก: พิมพ์หรือพูดให้ AI ช่วยแยกรายการ เพิ่มจากรูปอาหาร หรือกรอกเอง ระบบจะให้ตรวจก่อนบันทึกทุกครั้ง
+          </Text>
+          <Text style={styles.infoText}>
+            ข้อความที่ส่งอาจถูกส่งต่อให้ Google Gemini ช่วยแยกรายการ จึงไม่ควรพิมพ์ข้อมูลส่วนตัว
+            ส่วนเสียงพูด ผู้ให้บริการแป้นพิมพ์หรือเบราว์เซอร์เป็นผู้แปลงเป็นข้อความ แอปไม่ได้รับและไม่เก็บเสียง
+          </Text>
+        </View>
+      )}
+
+      <View style={styles.inputWrap}>
+        <TextInput
+          ref={inputRef}
+          value={text}
+          onChangeText={onChangeText}
+          onSubmitEditing={() => canSend && onSubmit()}
+          // Enter sends, though the box is two lines tall.
+          multiline
+          numberOfLines={2}
+          submitBehavior="submit"
+          blurOnSubmit={Platform.OS === 'web' ? true : undefined}
+          returnKeyType="send"
+          maxLength={MAX_TEXT_LENGTH}
+          editable={!submitting && !speech.listening}
+          placeholder="เช่น เมื่อวานเย็น ข้าวมันไก่ 1 จาน กับชาเย็น"
+          placeholderTextColor={colors.inkFaint}
+          style={styles.input}
+          accessibilityLabel="พิมพ์ชื่อเมนูหรือเล่าว่ากินอะไร"
+        />
+        <PressableScale
+          onPress={onSubmit}
+          disabled={!canSend}
+          accessibilityRole="button"
+          accessibilityLabel="ส่งข้อความเพื่อแยกรายการ"
+          accessibilityState={{ disabled: !canSend, busy: submitting }}
+          style={[styles.send, !canSend && !submitting && styles.sendDisabled]}
+        >
+          {submitting
+            ? <ActivityIndicator size="small" color={colors.white} />
+            : <Ionicons name="arrow-forward" size={20} color={canSend ? colors.white : colors.inkMuted} />}
+        </PressableScale>
+      </View>
+
+      {speech.listening && (
+        <Banner tone="info" icon="mic" message="กำลังฟัง… เบราว์เซอร์เป็นผู้แปลงเสียงเป็นข้อความ แอปไม่เก็บเสียง" style={styles.note} />
+      )}
+      {!speech.listening && Boolean(speech.error || hint) && (
+        <Banner tone={speech.error ? 'warning' : 'info'} icon="mic-outline" message={speech.error || hint} style={styles.note} />
+      )}
+
+      {children}
+
+      <View style={styles.methods}>
+        <MethodButton
+          icon={speech.listening ? 'stop' : 'mic-outline'}
+          label={speech.listening ? 'หยุด' : 'พูด'}
+          active={speech.listening}
+          disabled={submitting}
+          onPress={speak}
+        />
+        <MethodButton
+          icon="camera-outline"
+          label="เพิ่มจากรูป"
+          active={photoOpen}
+          disabled={submitting}
+          accessibilityState={{ expanded: photoOpen }}
+          onPress={() => setPhotoOpen((open) => !open)}
+        />
+        <MethodButton icon="pencil-outline" label="กรอกเอง" disabled={submitting} onPress={() => leaveTo(onManual)} />
+      </View>
+
+      {photoOpen && (
+        <View style={styles.photoRow}>
+          <PrimaryButton title="ถ่ายรูป" icon="camera" compact onPress={() => leaveTo(() => onPhoto('camera'))} style={styles.photoButton} />
+          <PrimaryButton title="คลังภาพ" icon="images-outline" variant="outline" compact onPress={() => leaveTo(() => onPhoto('library'))} style={styles.photoButton} />
+        </View>
+      )}
+    </Card>
+  );
+}

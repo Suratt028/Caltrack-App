@@ -27,6 +27,8 @@ const { buildFuzzyIndex } = require('./server/fuzzySearch');
 const { DEFAULT_SCAN_PROMPT, SHORT_RESPONSE_SCHEMA, SHORT_SCAN_PROMPT, geminiScanBody, parseScanJson } = require('./server/scanPrompt');
 const { backupProviders, canBackupHelp, requestScan, scanWithBackups } = require('./server/backupScan');
 const { createScanTeam, teamSettings } = require('./server/scanTeam');
+const { MEAL_TEXT_MODEL, mealTextBody, parseMeal } = require('./server/mealParser');
+const { MAX_TEXT_LENGTH: MEAL_TEXT_MAX_LENGTH } = require('./src/utils/mealText');
 const { FOCUS_MACROS, rankFoodsByFocus } = require('./server/foodFocus');
 const {
   KINDS: ANNOUNCEMENT_KINDS,
@@ -2641,6 +2643,55 @@ async function handleScan(req, res, { guest = false } = {}) {
     }
   }
 }
+
+// POST /api/ai/parse-meal
+// Body: { text: "เมื่อวานเย็น ข้าวมันไก่ 1 จาน กับชาเย็น", today: "2026-12-27" (the phone's own day) }
+// Splits the text into foods for the review screen; saves nothing. See server/mealParser.js.
+const MEAL_TEXT_TIMEOUT_MS = 8000;
+const MEAL_TEXT_CANDIDATES = 5;
+const mealTextUser = (req) => req.user?.id || req.admin?.email;
+const mealTextLimits = [
+  rateLimit({ name: 'parse-meal', windowMs: MINUTE_MS, max: 10, keyFn: mealTextUser }),
+  rateLimit({ name: 'parse-meal-day', windowMs: 24 * 60 * MINUTE_MS, max: 100, keyFn: mealTextUser }),
+];
+
+app.post('/api/ai/parse-meal', requireUser, ...mealTextLimits, async (req, res) => {
+  try {
+    const text = typeof req.body?.text === 'string' ? req.body.text.trim() : '';
+    const { today } = req.body || {};
+    if (!text || text.length > MEAL_TEXT_MAX_LENGTH) {
+      return res.status(400).json({ error: `พิมพ์รายการอาหารไม่เกิน ${MEAL_TEXT_MAX_LENGTH} ตัวอักษร`, code: 'INVALID_TEXT' });
+    }
+    if (!isValidDateKey(today) || !isAroundToday(today)) {
+      return res.status(400).json({ error: 'วันที่ในเครื่องไม่ถูกต้อง กรุณาตรวจสอบการตั้งวันที่', code: 'INVALID_TODAY' });
+    }
+    const result = await parseMeal({
+      text,
+      today,
+      askAi: geminiApiKey ? (input) => requestGemini(
+        `https://generativelanguage.googleapis.com/v1beta/models/${MEAL_TEXT_MODEL}:generateContent?key=${geminiApiKey}`,
+        mealTextBody(input),
+        MEAL_TEXT_TIMEOUT_MS
+      ) : null,
+      findFoods: async (name, nameEn) => {
+        const matches = await findFoodCandidates(name, nameEn, MEAL_TEXT_CANDIDATES);
+        const similar = matches.length < 3 ? await findSimilarFoods(name, matches, 3 - matches.length) : [];
+        return [...matches.map((food) => ({ ...food, confident: isConfidentMatch(food) })), ...similar];
+      },
+      // Never the text itself: what someone ate is personal.
+      onAiError: (error) => console.warn('Meal text AI failed, using the rules:', { status: error.status || null, code: error.code || error.name }),
+    });
+    if (result.problem === 'TOO_MANY_ITEMS') {
+      return res.status(422).json({ error: 'รายการเยอะเกินไป กรุณาแบ่งส่งทีละมื้อ', code: result.problem });
+    }
+    if (result.problem) {
+      return res.status(422).json({ error: 'ไม่พบชื่ออาหารในข้อความ ลองพิมพ์ชื่อเมนู เช่น "ข้าวมันไก่ 1 จาน"', code: result.problem });
+    }
+    return res.json({ success: true, ...result });
+  } catch (error) {
+    return sendServerError(req, res, error);
+  }
+});
 
 app.get('/api/scan-images/:scanId', requireUser, async (req, res) => {
   try {
