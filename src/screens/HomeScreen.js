@@ -24,6 +24,7 @@ import { calculateAgeBasedMacroGoals, calculateBMI, getBMICategory, todayKey } f
 import { confirmAction } from '../utils/confirm';
 import { compareEntryTimes, entryClock, entryServing } from '../utils/logEntry';
 import { previousDayKey } from '../utils/logDate';
+import { thaiDate, thaiDateLong } from '../utils/thaiDate';
 import { repeatEntry } from '../utils/quickPicks';
 import { calendarOffset, nextMidnightDelay, homeLogsState, mealBatch, copyBatch, undoBatch } from '../utils/homeMeal';
 import styles from '../style/screens/HomeScreenStyles';
@@ -105,12 +106,7 @@ export default function HomeScreen({ navigation }) {
   const bmi = profile ? calculateBMI(profile.weightKg, profile.heightCm) : null;
   const bmiCategory = Number(profile?.age) >= 18 ? getBMICategory(bmi) : null;
   const greetingName = profile?.displayName || user?.displayName || 'คุณ';
-  const dateLabel = selectedDate.toLocaleDateString('th-TH', {
-    weekday: 'short',
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-  });
+  const dateLabel = thaiDate(selectedDate);
   const dayTitle = isToday ? 'วันนี้' : dayOffset === -1 ? 'เมื่อวาน' : dateLabel;
 
   useEffect(() => () => clearTimeout(noticeTimer.current), []);
@@ -219,7 +215,7 @@ export default function HomeScreen({ navigation }) {
             key={offset}
             accessibilityRole="button"
             accessibilityState={{ selected: active }}
-            accessibilityLabel={date.toLocaleDateString('th-TH', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) + (logged ? ' มีบันทึกอาหาร' : ' ยังไม่มีบันทึก')}
+            accessibilityLabel={thaiDateLong(date) + (logged ? ' มีบันทึกอาหาร' : ' ยังไม่มีบันทึก')}
             onPress={() => setDayOffset(offset)}
             style={({ pressed }) => [styles.day, active && styles.activeDay, pressed && styles.leafBtnPressed]}
           >

@@ -11,7 +11,8 @@ import { colors } from '../../theme/colors';
 import styles from '../../style/screens/AdminScreenStyles';
 
 // Import Shared Helpers/Components (ถอย 2 ชั้น)
-import { Title, Stat, Card, Badge, WideTable, adminRequest, formatDate } from '../../components/admin/AdminCommon';
+import { Title, Stat, Card, Badge, WideTable, adminRequest } from '../../components/admin/AdminCommon';
+import { thaiDateNumeric } from '../../utils/thaiDate';
 import { confirmAsync } from '../../utils/confirm';
 import { entryClock } from '../../utils/logEntry';
 import useDeviceLayout from '../../utils/useDeviceLayout';
@@ -382,7 +383,7 @@ function Dashboard({ summary, onFoods }) {
   const maxLogs = Math.max(1, ...daily.map((day) => day.logs));
   return (
     <>
-      <Title name="System overview" detail={`CalTrack activity as of ${formatDate(new Date())}`} />
+      <Title name="System overview" detail={`CalTrack activity as of ${thaiDateNumeric(new Date())}`} />
       <View style={styles.alert}>
         <Text style={styles.alertText}>!</Text>
         <Text style={styles.alertText}>Review Gemini API status and system data from the AI Scan section.</Text>
@@ -563,7 +564,7 @@ function Users({ initialQuery = '', users, userTotal, send, onRefresh }) {
           </Text>
         )}
         <Text style={styles.tableCell}>{user.email}</Text>
-        <Text style={styles.tableCell}>{user.createdAt ? formatDate(user.createdAt) : '-'}</Text>
+        <Text style={styles.tableCell}>{user.createdAt ? thaiDateNumeric(user.createdAt) : '-'}</Text>
         <Text style={styles.tableCell}>
           <Badge color={user.role === 'admin' ? 'blue' : 'green'}>{user.role || 'user'}</Badge>
         </Text>
@@ -746,7 +747,7 @@ function Users({ initialQuery = '', users, userTotal, send, onRefresh }) {
                     const protein = Math.round(Number(log.protein ?? entry.protein) || 0);
                     const carbs = Math.round(Number(log.carbs ?? entry.carbs) || 0);
                     const fat = Math.round(Number(log.fat ?? entry.fat) || 0);
-                    const meta = [log.dateKey || formatDate(log.createdAt), MEAL_LABEL[entry.meal], entryClock(entry.time)];
+                    const meta = [thaiDateNumeric(log.dateKey ? `${log.dateKey}T12:00:00` : log.createdAt), MEAL_LABEL[entry.meal], entryClock(entry.time)];
 
                     return (
                       <View key={log._id} style={modalStyles.logRow}>

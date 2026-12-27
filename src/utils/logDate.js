@@ -1,6 +1,7 @@
 // Which day a new food entry goes to. Screens pass "YYYY-MM-DD" keys around;
 // today is the default and never needs spelling out.
 import { todayKey } from './calculations';
+import { thaiDay } from './thaiDate';
 
 const DATE_KEY = /^(\d{4})-(\d{2})-(\d{2})$/;
 
@@ -31,5 +32,5 @@ export function dayLabel(key, today = todayKey()) {
   if (!key || key === today) return 'วันนี้';
   if (key === previousDayKey(today)) return 'เมื่อวาน';
   const date = dateFromKey(key);
-  return date ? date.toLocaleDateString('th-TH', { weekday: 'short', day: 'numeric', month: 'short' }) : '';
+  return date ? thaiDay(date) : '';
 }

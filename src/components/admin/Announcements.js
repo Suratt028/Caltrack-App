@@ -6,6 +6,7 @@ import styles from '../../style/screens/AdminScreenStyles';
 import { colors, size } from '../../theme/colors';
 import { Title, Card, Badge, adminRequest } from './AdminCommon';
 import { confirmAsync } from '../../utils/confirm';
+import { thaiDateTime } from '../../utils/thaiDate';
 import NoticeCard from '../NoticeCard';
 
 // Admin → Announcements: schedule a notice (planned maintenance, app update,
@@ -42,7 +43,6 @@ const fromInput = (text) => {
   const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4]), Number(m[5]));
   return Number.isNaN(d.getTime()) ? null : d;
 };
-const fmt = (date) => new Date(date).toLocaleString('th-TH', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 
 function emptyForm() {
   const start = new Date();
@@ -222,7 +222,7 @@ export default function Announcements({ token }) {
         <Text style={[styles.detail, { marginTop: 12 }]}>แจ้งผู้ใช้ล่วงหน้า</Text>
         <Chips options={LEADS} value={form.leadHours} onChange={(leadHours) => set({ leadHours })} getKey={(l) => l.hours} getLabel={(l) => l.label} />
         {notifyFrom ? (
-          <Text style={styles.footnote}>{`ผู้ใช้จะเริ่มเห็นประกาศตั้งแต่ ${fmt(notifyFrom)} จนถึง ${end ? fmt(end) : '—'}`}</Text>
+          <Text style={styles.footnote}>{`ผู้ใช้จะเริ่มเห็นประกาศตั้งแต่ ${thaiDateTime(notifyFrom)} จนถึง ${end ? thaiDateTime(end) : '—'}`}</Text>
         ) : null}
 
         <Pressable
@@ -276,7 +276,7 @@ export default function Announcements({ token }) {
                   <Badge color={status.color}>{status.label}</Badge>
                   <Text style={styles.detail}>{KINDS.find((k) => k.key === item.kind)?.label}</Text>
                 </View>
-                <Text style={styles.detail}>{`${fmt(item.startsAt)} – ${fmt(item.endsAt)} · แจ้งตั้งแต่ ${fmt(item.notifyFrom)}`}</Text>
+                <Text style={styles.detail}>{`${thaiDateTime(item.startsAt)} – ${thaiDateTime(item.endsAt)} · แจ้งตั้งแต่ ${thaiDateTime(item.notifyFrom)}`}</Text>
               </View>
               <Pressable onPress={() => edit(item)} style={[styles.textButton, { paddingHorizontal: 8 }]}>
                 <Text style={styles.link}>แก้ไข</Text>

@@ -3,6 +3,7 @@ import { View, Pressable } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Text } from './AppText';
 import { colors } from '../theme/colors';
+import { thaiDay } from '../utils/thaiDate';
 import styles from '../style/components/NoticeCardStyles';
 
 // One scheduled notice from the admin (planned maintenance, app update, news).
@@ -14,15 +15,14 @@ const KIND_STYLE = {
 
 const sameDay = (a, b) => a.toDateString() === b.toDateString();
 const time = (d) => d.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' });
-const day = (d) => d.toLocaleDateString('th-TH', { weekday: 'short', day: 'numeric', month: 'short' });
 
 /** "ศ. 20 พ.ย. 22:00–23:00" or a two-day range. */
 export function noticeWindow(startsAt, endsAt) {
   const start = new Date(startsAt);
   const end = new Date(endsAt);
   return sameDay(start, end)
-    ? `${day(start)} ${time(start)}–${time(end)} น.`
-    : `${day(start)} ${time(start)} – ${day(end)} ${time(end)} น.`;
+    ? `${thaiDay(start)} ${time(start)}–${time(end)} น.`
+    : `${thaiDay(start)} ${time(start)} – ${thaiDay(end)} ${time(end)} น.`;
 }
 
 export default function NoticeCard({ notice, onDismiss, style }) {

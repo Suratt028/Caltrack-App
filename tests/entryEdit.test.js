@@ -15,6 +15,7 @@ function loadModule(relativePath, stubs = {}) {
 const { amountPatch, entryAmount, isTypedEntry } = loadModule('src/utils/entryEdit.js');
 const { dayLabel, pastDayParam, previousDayKey } = loadModule('src/utils/logDate.js', {
   './calculations': loadModule('src/utils/calculations.js'),
+  './thaiDate': loadModule('src/utils/thaiDate.js'),
 });
 
 const plate = { name: 'ข้าวผัด', foodId: 'F1', servings: 1, unit: 'จาน', grams: 250, kcal: 453, protein: 11.3, carbs: 60, fat: 18 };
@@ -67,5 +68,5 @@ test('days are named the way the Home screen names them', () => {
   assert.equal(dayLabel(null, today), 'วันนี้');
   assert.equal(dayLabel(today, today), 'วันนี้');
   assert.equal(dayLabel('2026-12-22', today), 'เมื่อวาน');
-  assert.match(dayLabel('2026-12-20', today), /20 ธ\.ค\./);
+  assert.equal(dayLabel('2026-12-20', today), 'อา. 20 ธ.ค.');
 });

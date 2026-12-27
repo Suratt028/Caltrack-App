@@ -3,7 +3,8 @@ import { View, Pressable, ActivityIndicator } from 'react-native';
 import { Text } from '../AppText';
 import styles from '../../style/screens/AdminScreenStyles';
 import { colors } from '../../theme/colors';
-import { Title, Card, Badge, WideTable, formatDate, notify, useAdminTabActive } from './AdminCommon';
+import { Title, Card, Badge, WideTable, notify, useAdminTabActive } from './AdminCommon';
+import { thaiDateNumeric } from '../../utils/thaiDate';
 import { confirmAsync } from '../../utils/confirm';
 
 export default function Support({ session }) {
@@ -96,7 +97,7 @@ export default function Support({ session }) {
                 <View style={[styles.tableCell, { flex: 2 }]}>
                   <Text style={styles.strong}>{t.topic}</Text>
                   {t.detail ? <Text style={{ fontSize: 12, color: colors.inkMuted, marginTop: 2 }}>{t.detail}</Text> : null}
-                  <Text style={{ fontSize: 10, color: colors.inkFaint, marginTop: 2 }}>{formatDate(t.createdAt)}</Text>
+                  <Text style={{ fontSize: 10, color: colors.inkFaint, marginTop: 2 }}>{thaiDateNumeric(t.createdAt)}</Text>
                 </View>
                 <View style={styles.tableCell}>
                   <Pressable onPress={() => handleCycleStatus(t)} style={styles.textButton}>

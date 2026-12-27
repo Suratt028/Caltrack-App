@@ -4,7 +4,8 @@ import { Text } from '../AppText';
 import { TextInput } from '../AppTextInput';
 import styles from '../../style/screens/AdminScreenStyles';
 import { colors } from '../../theme/colors';
-import { Title, Stat, Card, Badge, WideTable, formatDate, adminRequest } from './AdminCommon';
+import { Title, Stat, Card, Badge, WideTable, adminRequest } from './AdminCommon';
+import { thaiDateNumeric } from '../../utils/thaiDate';
 
 const SCAN_STATUS = {
   success: { label: 'Success', color: 'green' },
@@ -17,7 +18,7 @@ function formatDateTime(value) {
   const d = new Date(value);
   if (Number.isNaN(d.getTime())) return '-';
   const time = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-  return `${formatDate(d)} ${time}`;
+  return `${thaiDateNumeric(d)} ${time}`;
 }
 
 export default function AiScan({ token }) {

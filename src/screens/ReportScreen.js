@@ -11,6 +11,7 @@ import Banner from '../components/Banner';
 import PrimaryButton from '../components/PrimaryButton';
 import { isRemoteUser } from '../data/userDataTransforms';
 import { submitTicket, fetchTickets } from '../services/atlasService';
+import { thaiDateTime } from '../utils/thaiDate';
 import styles from '../style/screens/ReportScreenStyle';
 
 export default function ReportScreen({ onClose }) {
@@ -179,13 +180,7 @@ export default function ReportScreen({ onClose }) {
                 <Text style={styles.ticketTopic}>{t.topic}</Text>
                 {t.detail ? <Text style={styles.ticketDetail}>{t.detail}</Text> : null}
                 <Text style={styles.ticketDate}>
-                  {new Date(t.createdAt).toLocaleDateString('th-TH', {
-                    year: 'numeric',
-                    month: 'short',
-                    day: 'numeric',
-                    hour: '2-digit',
-                    minute: '2-digit',
-                  })}
+                  {thaiDateTime(t.createdAt)}
                 </Text>
               </View>
             ))
