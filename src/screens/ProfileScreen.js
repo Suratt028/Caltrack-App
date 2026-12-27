@@ -93,8 +93,10 @@ export default function ProfileScreen() {
       const result = buildProfileGoals({
         ...profile,
         weightKg: weightValid ? weightValue : profile.weightKg,
-        activityLevel: workActivityLevel,
-        workActivityLevel,
+        // Accounts from before the work-activity question keep the goals Home shows
+        // until they answer it; '' would count as an unknown level.
+        activityLevel: workActivityLevel || profile.activityLevel,
+        workActivityLevel: workActivityLevel || undefined,
         exerciseDaysPerWeek: exerciseValid ? exerciseDays : 0,
         exerciseMinutes: exerciseValid ? exerciseDuration : 0,
         exerciseIntensity,
