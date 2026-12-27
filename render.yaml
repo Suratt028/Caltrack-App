@@ -1,0 +1,41 @@
+# One free Render service for the web app and its API. Steps: docs/deploy-render.md
+services:
+  - type: web
+    name: caltrack
+    runtime: node
+    plan: free
+    region: singapore
+    # Deploy by hand, so the version testers use does not change under them.
+    autoDeployTrigger: "off"
+    buildCommand: npm ci --omit=dev && npx expo export --platform web
+    startCommand: node server.js
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: 24.12.0
+      - key: SERVE_WEB
+        value: "1"
+      - key: EXPO_PUBLIC_API_BASE_URL
+        value: /api
+      - key: CORS_ORIGINS
+        value: none
+      - key: TRUST_PROXY
+        value: "1"
+      - key: REPORT_TIMEZONE
+        value: Asia/Bangkok
+      - key: MONGODB_DB_NAME
+        value: caltrack
+      # Guests would use up the free Gemini quota shared by everyone.
+      - key: GUEST_TRIAL_SCANS_PER_DAY
+        value: "0"
+      - key: AUTH_SECRET
+        generateValue: true
+      # Typed into the Render dashboard by the owner; never written here.
+      - key: MONGODB_URI
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false

@@ -36,6 +36,8 @@ const {
 } = require('./server/announcements');
 const { createRateLimiter } = require('./server/rateLimit');
 const { createRedisClient } = require('./server/redisClient');
+const { createWebApp } = require('./server/webApp');
+const { productionProblems } = require('./server/productionCheck');
 
 // Optional. Shares rate-limit counters across server instances (see server/rateLimit.js).
 const redisClient = createRedisClient(process.env.REDIS_URL);
@@ -49,7 +51,12 @@ if (process.env.TRUST_PROXY) {
   const hops = Number(process.env.TRUST_PROXY);
   app.set('trust proxy', Number.isInteger(hops) ? hops : process.env.TRUST_PROXY);
 }
-app.use(cors());
+// CORS_ORIGINS: comma-separated sites allowed to call the API from a browser; "none" when the
+// web app comes from this server (same address). Empty = any site. Phones are not affected.
+const corsOrigins = (process.env.CORS_ORIGINS || '').split(',').map((origin) => origin.trim()).filter(Boolean);
+app.use(cors({ origin: corsOrigins.length ? corsOrigins : '*' }));
+// Before maintenance mode, so the app can still open and explain the pause.
+if (process.env.SERVE_WEB) app.use(createWebApp(require('path').join(__dirname, 'dist')));
 // Only the scan route takes photos, so only it gets the big body limit, and it
 // parses after requireUser so anonymous callers can't make us buffer 10 MB.
 const SCAN_PATH = '/api/ai/scan';
@@ -1078,6 +1085,8 @@ app.get('/api/diagnostics', (req, res) => {
     geminiApiKey: geminiApiKey ? 'SET' : 'NOT_SET',
     // 'memory' = per-process counters; 'redis:ready' = shared; any other redis:* = falling back to memory.
     rateLimitStore: redisClient ? `redis:${redisClient.status}` : 'memory',
+    // The caller's own address as rate limits see it. If it isn't their real one, TRUST_PROXY is wrong.
+    clientIp: req.ip,
   });
 });
 
@@ -2752,6 +2761,11 @@ app.delete('/api/tickets/:id', requireAdmin, handleDeleteTicket);
 const port = process.env.PORT || 3001;
 
 async function startServer() {
+  const problems = productionProblems();
+  if (problems.length) {
+    problems.forEach((problem) => console.error(`❌ ${problem}`));
+    process.exit(1);
+  }
   // Wait for the first attempt so early requests don't race the connection;
   // the admin account is ensured from the 'connected' handler.
   await connectMongo();
