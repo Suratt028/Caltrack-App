@@ -264,6 +264,7 @@ export default function HomeScreen({ navigation }) {
       </Pressable>
       <View style={styles.dateCenter} accessibilityRole="header">
         <Text style={styles.dateTitle}>{dayTitle}</Text>
+        {dayTitle !== dateLabel ? <Text style={styles.dateText}>{dateLabel}</Text> : null}
       </View>
       <Pressable
         onPress={() => setDayOffset(Math.min(0, dayOffset + 1))}

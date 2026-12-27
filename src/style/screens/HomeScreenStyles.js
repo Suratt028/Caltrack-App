@@ -69,6 +69,10 @@ export default StyleSheet.create({
     ...typography.h3,
     color: colors.ink,
   },
+  dateText: {
+    fontSize: fontSize.sm,
+    color: colors.inkMuted,
+  },
   backToToday: {
     alignSelf: 'center',
     minHeight: size.touch,

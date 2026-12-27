@@ -158,10 +158,10 @@ export default function TrendsScreen({ navigation }) {
     if (firstDay.slice(0, 7) === lastDay.slice(0, 7)) {
       const from = parseKey(firstDay);
       const to = parseKey(lastDay);
-      return `${from.getUTCDate()} – ${to.getUTCDate()} ${THAI_MONTHS_SHORT[to.getUTCMonth()]}${to.getUTCFullYear() === parseKey(today).getUTCFullYear() ? '' : ` ${to.getUTCFullYear() + 543}`}`;
+      return `${from.getUTCDate()} – ${to.getUTCDate()} ${THAI_MONTHS_SHORT[to.getUTCMonth()]} ${to.getUTCFullYear() + 543}`;
     }
     return `${shortDateFull(firstDay)} – ${shortDateFull(lastDay)}`;
-  }, [range, firstDay, lastDay, today]);
+  }, [range, firstDay, lastDay]);
 
   const statsBody = useMemo(() => {
     if (!firstDay || !lastDay) return '';
