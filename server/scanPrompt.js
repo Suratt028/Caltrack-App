@@ -114,10 +114,19 @@ function toJsonSchema(schema) {
   return out;
 }
 
+// Models that think longer than naming a dish needs. 3.6 Flash defaults to medium; low was
+// as accurate on the same photos and about a third faster (docs/backup-scan.md). The rest
+// keep their own default: 3.5 Flash-Lite already uses the lowest level.
+const THINKING_LEVELS = { 'gemini-3.6-flash': 'low' };
+
 /** The generateContent request for one photo. */
-function geminiScanBody(prompt, base64, mimeType) {
+function geminiScanBody(model, prompt, base64, mimeType, thinkingLevel = THINKING_LEVELS[model]) {
   return {
-    generationConfig: { responseMimeType: 'application/json', responseSchema: SCAN_RESPONSE_SCHEMA },
+    generationConfig: {
+      responseMimeType: 'application/json',
+      responseSchema: SCAN_RESPONSE_SCHEMA,
+      ...(thinkingLevel && { thinkingConfig: { thinkingLevel } }),
+    },
     contents: [{ parts: [{ text: prompt }, { inline_data: { mime_type: mimeType, data: base64 } }] }],
   };
 }

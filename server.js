@@ -2473,14 +2473,13 @@ async function handleScan(req, res, { guest = false } = {}) {
 
       let data;
       try {
-        const requestBody = geminiScanBody(promptText, cleanBase64, mimeType);
         data = await requestWithGeminiFallback(
           scanModels,
           (model) => {
             usedModel = model;
             return requestGemini(
               `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${apiKey}`,
-              requestBody,
+              geminiScanBody(model, promptText, cleanBase64, mimeType),
               Math.max(1000, Math.min(GEMINI_TIMEOUT_MS, startedAt + SCAN_BUDGET_MS - Date.now()))
             );
           },
