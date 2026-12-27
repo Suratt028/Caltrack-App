@@ -234,6 +234,7 @@ PATCH  /api/logs/:userId/:logId
 DELETE /api/logs/:userId/:logId   # ลบ log และ mirror ใน user.foods
 POST   /api/ai/scan
 POST   /api/ai/parse-meal          # { text, today } แยกข้อความเป็นรายการอาหาร ไม่บันทึก
+POST   /api/ai/transcribe          # { audioBase64, mimeType } เสียงไม่เกิน 30 วินาทีเป็นข้อความ ไม่เก็บเสียง
 GET    /api/scan-images/:scanId   # เฉพาะรูปของตัวเอง
 GET    /api/tickets               # ผู้ใช้เห็นเฉพาะของตัวเอง แอดมินเห็นทั้งหมด
 POST   /api/tickets

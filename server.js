@@ -28,6 +28,7 @@ const { DEFAULT_SCAN_PROMPT, SHORT_RESPONSE_SCHEMA, SHORT_SCAN_PROMPT, geminiSca
 const { backupProviders, canBackupHelp, requestScan, scanWithBackups } = require('./server/backupScan');
 const { createScanTeam, teamSettings } = require('./server/scanTeam');
 const { MEAL_TEXT_MODEL, mealTextBody, parseMeal } = require('./server/mealParser');
+const { SPEECH_MODEL, readRecording, readSpeechAnswer, speechBody } = require('./server/speechText');
 const { MAX_TEXT_LENGTH: MEAL_TEXT_MAX_LENGTH } = require('./src/utils/mealText');
 const { FOCUS_MACROS, rankFoodsByFocus } = require('./server/foodFocus');
 const {
@@ -2690,6 +2691,33 @@ app.post('/api/ai/parse-meal', requireUser, ...mealTextLimits, async (req, res) 
     return res.json({ success: true, ...result });
   } catch (error) {
     return sendServerError(req, res, error);
+  }
+});
+
+// POST /api/ai/transcribe
+// Body: { audioBase64, mimeType } (up to 30 s). Returns { text } for the user to check; keeps nothing.
+const SPEECH_TIMEOUT_MS = 15000;
+const speechLimits = [
+  rateLimit({ name: 'transcribe', windowMs: MINUTE_MS, max: 6, keyFn: mealTextUser }),
+  rateLimit({ name: 'transcribe-day', windowMs: 24 * 60 * MINUTE_MS, max: 40, keyFn: mealTextUser }),
+];
+
+app.post('/api/ai/transcribe', requireUser, ...speechLimits, async (req, res) => {
+  const recording = readRecording(req.body);
+  if (!recording) return res.status(400).json({ error: 'ไฟล์เสียงไม่ถูกต้องหรือยาวเกินไป ลองพูดใหม่ให้สั้นลง', code: 'INVALID_AUDIO' });
+  const unavailable = { error: 'ตอนนี้ถอดเสียงไม่ได้ พิมพ์หรือใช้ไมค์บนแป้นพิมพ์แทนได้เลย', code: 'SPEECH_UNAVAILABLE' };
+  if (!geminiApiKey) return res.status(503).json(unavailable);
+  try {
+    const text = readSpeechAnswer(await requestGemini(
+      `https://generativelanguage.googleapis.com/v1beta/models/${SPEECH_MODEL}:generateContent?key=${geminiApiKey}`,
+      speechBody(recording),
+      SPEECH_TIMEOUT_MS
+    ));
+    if (!text) return res.status(422).json({ error: 'ไม่ได้ยินเสียงพูด ลองพูดใกล้ไมค์อีกครั้ง', code: 'NO_SPEECH' });
+    return res.json({ success: true, text });
+  } catch (error) {
+    console.warn('Speech to text failed:', { status: error.status || null, code: error.code || error.name });
+    return res.status(502).json(unavailable);
   }
 });
 

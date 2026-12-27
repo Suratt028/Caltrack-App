@@ -355,6 +355,7 @@ export default function ScanScreen({ navigation }) {
               submitting={parsing}
               onPhoto={pickFrom}
               onManual={openManualForm}
+              voiceAccountId={isDemoUser(user) ? null : user?.id}
             >
               {parseError?.message && <Banner tone="error" message={parseError.message} style={styles.searchOffline} />}
               {parseError?.offline && (

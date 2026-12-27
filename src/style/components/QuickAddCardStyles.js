@@ -71,6 +71,9 @@ export default StyleSheet.create({
   sendDisabled: {
     backgroundColor: colors.handle,
   },
+  consent: {
+    marginTop: spacing.ms,
+  },
   note: {
     marginTop: spacing.sm,
   },

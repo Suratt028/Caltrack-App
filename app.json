@@ -20,9 +20,6 @@
       "permissions": [
         "android.permission.CAMERA"
       ],
-      "blockedPermissions": [
-        "android.permission.RECORD_AUDIO"
-      ],
       "adaptiveIcon": {
         "backgroundColor": "#0F5C56",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -39,7 +36,14 @@
         {
           "cameraPermission": "CalTrack ใช้กล้องเพื่อถ่ายรูปอาหารสำหรับให้ AI ช่วยประเมินแคลอรี่",
           "photosPermission": "CalTrack ใช้คลังภาพเพื่อเลือกรูปอาหารสำหรับให้ AI ช่วยประเมินแคลอรี่",
-          "microphonePermission": false
+          "microphonePermission": "CalTrack ใช้ไมค์เมื่อคุณกดปุ่มพูด เพื่อแปลงเสียงเป็นข้อความรายการอาหาร"
+        }
+      ],
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "CalTrack ใช้ไมค์เมื่อคุณกดปุ่มพูด เพื่อแปลงเสียงเป็นข้อความรายการอาหาร",
+          "enableBackgroundPlayback": false
         }
       ],
       "expo-apple-authentication",

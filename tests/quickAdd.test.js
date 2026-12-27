@@ -172,3 +172,133 @@ test('going back from the review keeps the sentence for editing', async () => {
   screen.props('FoodScanReview').onReset();
   assert.equal(screen.props('QuickAddCard').text, 'เมื่อวานเย็น ชาเย็น');
 });
+
+// ---- Speaking on phones (useVoiceRecorder, speechService) ----------------------
+
+function voiceRecorder({ permission = async () => ({ granted: true }), transcribe = async () => 'ข้าวมันไก่ 1 จาน' } = {}) {
+  const log = [];
+  const cells = [];
+  let cursor;
+  let unmount;
+  const cell = (initial) => {
+    const index = cursor++;
+    if (!(index in cells)) cells[index] = initial();
+    return index;
+  };
+  const native = {
+    uri: null,
+    prepareToRecordAsync: async () => { native.uri = 'file:///voice.m4a'; },
+    record: () => log.push('record'),
+    stop: async () => { log.push('stop'); },
+  };
+  const { default: useVoiceRecorder } = load('utils/useVoiceRecorder', {
+    react: {
+      useState: (initial) => { const i = cell(() => initial); return [cells[i], (value) => { cells[i] = value; }]; },
+      useRef: (current) => cells[cell(() => ({ current }))],
+      useCallback: (fn) => cells[cell(() => fn)],
+      useEffect: (run) => { cell(() => { unmount = run(); return true; }); },
+    },
+    'react-native': { AppState: { addEventListener: () => ({ remove() {} }) } },
+    'expo-audio': {
+      AudioQuality: {}, IOSOutputFormat: {}, useAudioRecorder: () => native, setAudioModeAsync: async () => {},
+      requestRecordingPermissionsAsync: () => { log.push('permission'); return permission(); },
+    },
+    '../services/speechService': {
+      deleteRecording: (uri) => uri && log.push(`delete ${uri}`),
+      transcribeRecording: (uri) => { log.push(`send ${uri}`); return transcribe(uri); },
+    },
+  });
+  const heard = [];
+  const hook = () => { cursor = 0; return useVoiceRecorder((text) => heard.push(text)); };
+  hook();
+  return { hook, log, heard, unmount: () => unmount() };
+}
+const settle = () => new Promise((resolve) => setTimeout(resolve, 5));
+
+test('the microphone is asked for on the first tap only, and two taps record once', async () => {
+  const voice = voiceRecorder();
+  assert.deepEqual(voice.log, []);
+  await Promise.all([voice.hook().start(), voice.hook().start()]);
+  assert.deepEqual(voice.log, ['permission', 'record']);
+  assert.equal(voice.hook().listening, true);
+  await Promise.all([voice.hook().stop(), voice.hook().stop()]);
+  assert.deepEqual(voice.log.slice(2), ['stop', 'send file:///voice.m4a']);
+  assert.deepEqual(voice.heard, ['ข้าวมันไก่ 1 จาน']);
+  assert.deepEqual([voice.hook().listening, voice.hook().working], [false, false]);
+});
+
+test('a refused microphone and a failed answer explain themselves and allow another try', async () => {
+  const refused = voiceRecorder({ permission: async () => ({ granted: false, canAskAgain: false }) });
+  await refused.hook().start();
+  assert.match(refused.hook().error, /การตั้งค่า/);
+  assert.deepEqual(refused.log, ['permission']);
+
+  const failed = voiceRecorder({ transcribe: async () => { throw new Error('ถอดเสียงไม่ได้'); } });
+  await failed.hook().start();
+  await failed.hook().stop();
+  assert.equal(failed.hook().error, 'ถอดเสียงไม่ได้');
+  assert.deepEqual(failed.heard, []);
+  await failed.hook().start();
+  assert.equal(failed.hook().listening, true);
+  failed.unmount();
+  await settle();
+});
+
+test('leaving stops the microphone, deletes the recording and sends nothing', async () => {
+  const voice = voiceRecorder();
+  await voice.hook().start();
+  voice.hook().cancel();
+  await settle();
+  assert.deepEqual(voice.log, ['permission', 'record', 'stop', 'delete file:///voice.m4a']);
+  assert.equal(voice.hook().listening, false);
+
+  // Leaving while the permission question is still open.
+  let answer;
+  const asking = voiceRecorder({ permission: () => new Promise((resolve) => { answer = resolve; }) });
+  const starting = asking.hook().start();
+  asking.unmount();
+  answer({ granted: true });
+  await starting;
+  assert.deepEqual(asking.log, ['permission']);
+
+  // Leaving while the words are on their way: they must not land in the box later.
+  let words;
+  const late = voiceRecorder({ transcribe: () => new Promise((resolve) => { words = resolve; }) });
+  await late.hook().start();
+  const stopping = late.hook().stop();
+  await settle();
+  late.hook().cancel();
+  words('ข้าวผัด');
+  await stopping;
+  assert.deepEqual(late.heard, []);
+});
+
+test('the recording is deleted from the phone whether or not it could be sent', async () => {
+  for (const [status, data] of [[200, { text: 'ชาเย็น' }], [502, { error: 'ถอดเสียงไม่ได้' }], [0, null]]) {
+    const deleted = [];
+    const sent = [];
+    const speech = load('services/speechService', {
+      'react-native': { Platform: { OS: 'android' } },
+      'expo-file-system': { File: class {
+        constructor(uri) { this.uri = uri; this.exists = true; }
+        async base64() { return 'AAAA'; }
+        delete() { deleted.push(this.uri); }
+      } },
+      '../config': { API_BASE_URL: '/api' },
+      './atlasService': {
+        authHeaders: (headers) => headers,
+        notifyUnauthorized() {},
+        fetchWithTimeout: async (url, options) => {
+          sent.push([url, JSON.parse(options.body)]);
+          if (!status) throw new Error('offline');
+          return { ok: status < 400, status, json: async () => data };
+        },
+      },
+    });
+    const result = speech.transcribeRecording('file:///voice.m4a');
+    if (status === 200) assert.equal(await result, 'ชาเย็น');
+    else await assert.rejects(result, status ? /ถอดเสียงไม่ได้/ : /offline/);
+    assert.deepEqual(sent, [['/api/ai/transcribe', { audioBase64: 'AAAA', mimeType: 'audio/m4a' }]]);
+    assert.deepEqual(deleted, ['file:///voice.m4a']);
+  }
+});

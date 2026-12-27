@@ -2,6 +2,7 @@
 const { test, before, after, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
 const { mealTextBody, readMealAnswer } = require('../server/mealParser');
+const { MAX_AUDIO_BASE64, readSpeechAnswer, speechBody } = require('../server/speechText');
 const { startApiServer } = require('./helpers/apiServer');
 
 const raw = (answer) => ({ candidates: [{ content: { parts: [{ text: typeof answer === 'string' ? answer : JSON.stringify(answer) }] } }] });
@@ -158,4 +159,40 @@ test('each account has its own limit', async () => {
   const statuses = [];
   for (let i = 0; i < 11; i += 1) statuses.push((await parse({ text: 'ชาเย็น', today: today() }, { token: busy })).status);
   assert.deepEqual(statuses, [...Array(10).fill(200), 429]);
+});
+
+// ---- POST /api/ai/transcribe -------------------------------------------------
+
+test('speech is sent as sound with fixed instructions, and only a text answer is read', () => {
+  const body = speechBody({ audioBase64: 'AAAA', mimeType: 'audio/m4a' });
+  assert.deepEqual(body.contents[0].parts, [{ inline_data: { mime_type: 'audio/m4a', data: 'AAAA' } }]);
+  assert.equal(readSpeechAnswer(raw({ text: ' ข้าวมันไก่\n1 จาน ' })), 'ข้าวมันไก่ 1 จาน');
+  assert.equal(readSpeechAnswer(raw({ text: 'ก'.repeat(999) })).length, 300);
+  for (const answer of ['ขอโทษครับ', {}, { text: 5 }]) assert.throws(() => readSpeechAnswer(raw(answer)));
+  assert.throws(() => readSpeechAnswer({}));
+});
+
+test('a recording becomes text; silence, failures and bad files are told apart', async () => {
+  const sound = { audioBase64: 'AAAA', mimeType: 'audio/webm;codecs=opus' };
+  const speak = (body, options = { token }) => api.request('POST', '/api/ai/transcribe', { ...options, body });
+  assert.equal((await speak(sound, {})).status, 401);
+  for (const body of [{}, { ...sound, mimeType: 'video/mp4' }, { ...sound, audioBase64: 'ไม่ใช่เสียง' }, { ...sound, audioBase64: 'A'.repeat(MAX_AUDIO_BASE64 + 4) }]) {
+    assert.deepEqual((await speak(body)).body.code, 'INVALID_AUDIO');
+  }
+  assert.equal(geminiCalls.length, 0);
+
+  geminiReply = reply(200, raw({ text: 'เมื่อวาน ข้าวมันไก่ 1 จาน' }));
+  assert.deepEqual((await speak(sound, { token: other })).body, { success: true, text: 'เมื่อวาน ข้าวมันไก่ 1 จาน' });
+  assert.match(geminiCalls[0].url, /gemini-3\.5-flash-lite:/);
+  assert.equal(geminiCalls[0].body.contents[0].parts[0].inline_data.mime_type, 'audio/webm');
+
+  geminiReply = reply(200, raw({ text: '' }));
+  assert.equal((await speak(sound, { token: other })).body.code, 'NO_SPEECH');
+  geminiReply = reply(429, { error: { status: 'RESOURCE_EXHAUSTED' } });
+  const failed = await speak(sound, { token: other });
+  assert.deepEqual([failed.status, failed.body.code], [502, 'SPEECH_UNAVAILABLE']);
+
+  const statuses = [];
+  for (let i = 0; i < 4; i += 1) statuses.push((await speak(sound, { token: other })).status);
+  assert.deepEqual(statuses, [502, 502, 502, 429]);
 });
