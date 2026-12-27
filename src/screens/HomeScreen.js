@@ -63,7 +63,7 @@ function dateForOffset(offset, today) {
 
 export default function HomeScreen({ navigation }) {
   const { user, logout } = useApp();
-  // Desktop web gets the two-column layout from the Figma desktop home.
+  // Desktop keeps the navigation rail outside the dashboard grid.
   const { isDesktop: wide } = useDeviceLayout();
   const isDesktop = Platform.OS === 'web' && wide;
   const { width, fontScale } = useWindowDimensions();
@@ -637,6 +637,8 @@ export default function HomeScreen({ navigation }) {
 
 
   if (isDesktop) {
+    const separateSummary = width >= 1500 && (weekBlock || healthBlock) != null;
+    const summary = <>{weekBlock}{healthBlock}</>;
     return (
       <SafeAreaView style={styles.safe} edges={['top']}>
         <ScrollView contentContainerStyle={[styles.content, styles.contentDesktop]}>
@@ -658,14 +660,14 @@ export default function HomeScreen({ navigation }) {
           <View style={styles.desktopGrid}>
             <View style={styles.desktopLeft}>
               {energyBlock}
-              {weekBlock}
-              {healthBlock}
+              {!separateSummary && summary}
             </View>
             <View style={styles.desktopRight}>
               {quickActions}
               {latestMealCard}
               {foodBlock}
             </View>
+            {separateSummary && <View style={styles.desktopLeft}>{summary}</View>}
           </View>
         </ScrollView>
         {editSheet}

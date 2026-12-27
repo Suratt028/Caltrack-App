@@ -1,10 +1,12 @@
 import React, { useState } from 'react';
-import { View } from 'react-native';
+import { Platform, View } from 'react-native';
 import Svg, { Circle, Defs, Line, LinearGradient, Path, Stop, Text as SvgText } from 'react-native-svg';
 import { Text } from './AppText';
 import { colors } from '../theme/colors';
 import useDeviceLayout from '../utils/useDeviceLayout';
-import { kcalAxis, smoothPath } from './charts/chartKit';
+import { timeline, windowStart, inWindow, wheelWindow, panStart } from '../utils/mealTimeline';
+import { TimelineControls, MealRows } from './MealTimelineDetails';
+import { kcalAxis } from './charts/chartKit';
 import styles from '../style/components/ProfileCalorieCumulativeChartStyles';
 import ValueTag from './charts/ValueTag';
 
@@ -25,38 +27,6 @@ const formatDate = (key) => {
   return `${day} ${THAI_MONTHS_SHORT[(month || 1) - 1]}`;
 };
 
-function groupEntriesByDay(entries, fallbackDate) {
-  return entries.reduce((byDay, entry) => {
-    const loggedAt = entry.loggedAt || entry.time;
-    const parsedDate = loggedAt ? new Date(loggedAt) : null;
-    const validDate = parsedDate && !Number.isNaN(parsedDate.getTime()) ? parsedDate : null;
-    const key = entry.dateKey || (validDate ? dateKey(validDate) : fallbackDate);
-    const minute = validDate ? minutesOfDay(validDate) : 1440;
-    const kcal = Number(entry.kcal);
-
-    if (!Number.isFinite(kcal)) return byDay;
-    (byDay[key] ||= []).push({ minute, kcal });
-    return byDay;
-  }, {});
-}
-
-// Entries without a usable time sit at 24:00; `clampTo` pulls them forward
-// (today's untimed entries count toward "so far").
-function cumulativeAt(entries, minute, clampTo = 1440) {
-  return entries.reduce(
-    (sum, entry) => (Math.min(entry.minute, clampTo) <= minute ? sum + entry.kcal : sum),
-    0
-  );
-}
-
-/** Samples every hour from 00:00 up to `endMinute` (plus `endMinute` itself). */
-export function hourlySamples(valueAt, endMinute) {
-  const points = [];
-  for (let minute = 0; minute < endMinute; minute += 60) points.push({ minute, kcal: valueAt(minute) });
-  points.push({ minute: endMinute, kcal: valueAt(endMinute) });
-  return points;
-}
-
 export default function ProfileCalorieCumulativeChart({
   entries = [],
   goalValue = null,
@@ -65,43 +35,110 @@ export default function ProfileCalorieCumulativeChart({
   const [width, setWidth] = useState(0);
   // Fixed height per device class (mobile / tablet / desktop).
   const CHART_HEIGHT = useDeviceLayout().chartHeight('cumulative');
+  const [day, setDay] = useState(null);
+  const [focus, setFocus] = useState(null);
+  const [start, setStart] = useState(0);
+  const [span, setSpan] = useState(1440);
+  const end = start + span;
   const now = new Date();
-  const todayKey = dateKey(now);
-  const nowMinute = minutesOfDay(now);
-  const entriesByDay = groupEntriesByDay(entries, todayKey);
-  const loggedDates = dateRange.filter((key) => entriesByDay[key]?.length);
-  const referenceDate = loggedDates[loggedDates.length - 1] || null;
-  const referenceIsToday = referenceDate === todayKey;
-  const endMinute = referenceIsToday ? nowMinute : 1440;
-  const comparisonDates = referenceDate ? loggedDates.filter((key) => key !== referenceDate) : [];
-  const comparisonCount = comparisonDates.length;
-  const hasReference = Boolean(referenceDate && entriesByDay[referenceDate]?.length);
-
-  // Today: hourly up to now. Average of the other logged days: the whole day.
-  const referencePoints = hasReference
-    ? hourlySamples((minute) => cumulativeAt(entriesByDay[referenceDate], minute, endMinute), endMinute)
-    : [];
-  const averageAt = (minute) => comparisonDates.reduce(
-    (sum, key) => sum + cumulativeAt(entriesByDay[key], minute),
-    0
-  ) / comparisonCount;
-  const averagePoints = comparisonCount ? hourlySamples(averageAt, 1440) : [];
-  const referenceTotal = referencePoints.length ? referencePoints[referencePoints.length - 1].kcal : 0;
-  const averageDayTotal = comparisonCount ? averageAt(1440) : 0;
-
+  const groups = Object.create(null);
+  for (const entry of entries) (groups[entry.dateKey] ||= []).push(entry);
+  const dates = dateRange.filter(key => groups[key]?.length);
+  const referenceDate = dates.includes(day) ? day : dates[dates.length - 1];
+  const referenceIsToday = referenceDate === dateKey(now);
+  const rows = timeline(groups[referenceDate] || []);
+  const hasReference = rows.length > 0;
+  const referenceTotal = rows[rows.length - 1]?.total || 0;
+  const comparison = dates.filter(key => key !== referenceDate).map(key => timeline(groups[key]));
+  const comparisonCount = comparison.length;
+  const averageDayTotal = comparison.reduce((sum, list) => sum + (list[list.length - 1]?.total || 0), 0) / (comparisonCount || 1);
+  const visible = inWindow(rows, start, end);
+  const untimed = rows.filter(row => row.minute == null);
+  const selected = visible.find(row => row.id === focus) || visible[visible.length - 1];
+  const zoom = next => {
+    const center = next > span ? start + span / 2 : selected?.minute ?? start + span / 2;
+    setStart(windowStart(center, next));
+    setSpan(next);
+  };
   const { max: maxY, step: stepY } = kcalAxis(Math.max(referenceTotal, averageDayTotal));
   const plotWidth = Math.max(width - PAD.left - PAD.right, 1);
+  const canvas = React.useRef(null);
+  const drag = React.useRef(null);
+  const canPan = Platform.OS === 'web' && span < 1440;
+  const [dragging, setDragging] = useState(false);
+  React.useEffect(() => {
+    const node = canvas.current;
+    if (!node || !canPan || !hasReference) return;
+    const down = event => {
+      if (event.pointerType !== 'mouse' || event.button !== 0) return;
+      drag.current = { id: event.pointerId, x: event.clientX, start, moved: false };
+    };
+    const move = event => {
+      const current = drag.current;
+      if (!current || current.id !== event.pointerId || !(event.buttons & 1)) return;
+      const dx = event.clientX - current.x;
+      if (!current.moved) {
+        if (Math.abs(dx) < 5) return;
+        // Defer capture so a click without dragging still reaches the food point.
+        node.setPointerCapture(event.pointerId);
+        current.moved = true;
+        setDragging(true);
+      }
+      setStart(panStart(current.start, span, dx, plotWidth));
+    };
+    const finish = event => {
+      if (event.pointerId != null && drag.current?.id !== event.pointerId) return;
+      drag.current = null;
+      setDragging(false);
+    };
+    node.addEventListener('pointerdown', down, true);
+    window.addEventListener('pointermove', move, true);
+    window.addEventListener('pointerup', finish, true);
+    window.addEventListener('pointercancel', finish, true);
+    window.addEventListener('blur', finish);
+    return () => {
+      node.removeEventListener('pointerdown', down, true);
+      window.removeEventListener('pointermove', move, true);
+      window.removeEventListener('pointerup', finish, true);
+      window.removeEventListener('pointercancel', finish, true);
+      window.removeEventListener('blur', finish);
+    };
+  }, [canPan, hasReference, start, span, plotWidth]);
+  const lastWheel = React.useRef(-Infinity);
+  React.useEffect(() => {
+    const node = canvas.current;
+    if (Platform.OS !== 'web' || !node || !width || !hasReference) return;
+    const wheel = event => {
+      if (drag.current || !event.deltaY || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      const ratio = (event.clientX - node.getBoundingClientRect().left - PAD.left) / plotWidth;
+      const next = wheelWindow(start, span, ratio, event.deltaY);
+      if (next.span === span && event.timeStamp - lastWheel.current > 250) return;
+      event.preventDefault();
+      if (next.span === span || event.timeStamp - lastWheel.current < 100) return;
+      lastWheel.current = event.timeStamp;
+      setStart(next.start);
+      setSpan(next.span);
+    };
+    node.addEventListener('wheel', wheel, { passive: false });
+    return () => node.removeEventListener('wheel', wheel);
+  }, [width, plotWidth, hasReference, start, span]);
   const plotHeight = CHART_HEIGHT - PAD.top - PAD.bottom;
   const baseY = PAD.top + plotHeight;
-  const x = (minute) => PAD.left + (plotWidth * minute) / 1440;
-  const y = (value) => baseY - (Math.min(value, maxY) / maxY) * plotHeight;
-  const toXY = (points) => points.map((p) => ({ x: x(p.minute), y: y(p.kcal) }));
-  const todayLine = smoothPath(toXY(referencePoints));
-  const averageLine = smoothPath(toXY(averagePoints));
-  const nowX = x(endMinute);
-  const barY = baseY + 6;
+  const x = minute => PAD.left + plotWidth * (minute - start) / span;
+  const y = value => baseY - value / maxY * plotHeight;
+  const before = rows.reduce((sum, row) => row.minute != null && row.minute < start ? row.total : sum, 0);
+  const until = referenceIsToday ? Math.min(end, Math.max(minutesOfDay(now), visible[visible.length - 1]?.minute ?? 0)) : end;
+  const todayLine = 'M ' + x(start) + ' ' + y(before) +
+    visible.map(row => ' H ' + x(row.minute) + ' V ' + y(row.total)).join('') + ' H ' + x(until);
+  const averageLine = Array.from({ length: 25 }, (_, index) => {
+    const minute = start + span * index / 24;
+    const total = comparison.reduce((sum, list) => sum + list.reduce((n, row) =>
+      row.minute != null && row.minute <= minute ? row.total : n, 0), 0);
+    return (index ? 'L ' : 'M ') + x(minute) + ' ' + y(total / (comparisonCount || 1));
+  }).join(' ');
   const gridCount = maxY / stepY;
-  const timeTicks = plotWidth < 218 ? [0, 720, 1440] : [0, 360, 720, 1080, 1440];
+  const ticks = plotWidth < 300 ? 2 : 4;
+  const timeTicks = Array.from({ length: ticks + 1 }, (_, i) => start + Math.round(span * i / ticks));
 
   return (
     <View style={styles.wrap}>
@@ -126,13 +163,17 @@ export default function ProfileCalorieCumulativeChart({
         )}
       </View>
 
+      {hasReference && <TimelineControls {...{ dates, referenceDate, start, span, zoom, setStart, formatDate }}
+        changeDay={key => { setDay(key); setFocus(null); setStart(0); setSpan(1440); }} />}
+      {hasReference && Platform.OS === 'web' && <Text style={styles.hint}>หมุนล้อเมาส์เพื่อซูม · เมื่อซูมเข้า คลิกค้างแล้วลากซ้ายหรือขวาเพื่อเลื่อนเวลา</Text>}
       {hasReference && (
         <View
+          ref={canvas}
           onLayout={(event) => {
             const next = Math.round(event?.nativeEvent?.layout?.width || 0);
             if (next > 0 && next !== width) setWidth(next);
           }}
-          style={styles.canvas}
+          style={[styles.canvas, canPan && { cursor: dragging ? 'grabbing' : 'grab', userSelect: 'none' }]}
           accessible
           accessibilityRole="image"
           accessibilityLabel={`กราฟพลังงานสะสม${referenceDate ? ` ${formatDate(referenceDate)} ${formatNumber(referenceTotal)} กิโลแคลอรี่` : ''}${comparisonCount ? ` ค่าเฉลี่ยทั้งวัน ${formatNumber(averageDayTotal)} กิโลแคลอรี่` : ''}`}
@@ -153,7 +194,7 @@ export default function ProfileCalorieCumulativeChart({
               ))}
               {Array.from({ length: gridCount + 1 }, (_, i) => i / gridCount).map((fraction) => (
                 <React.Fragment key={fraction}>
-                  <Line x1={PAD.left} x2={x(1440)} y1={y(maxY * fraction)} y2={y(maxY * fraction)}
+                  <Line x1={PAD.left} x2={x(end)} y1={y(maxY * fraction)} y2={y(maxY * fraction)}
                     stroke={colors.border} />
                   <SvgText x={width - 1} y={y(maxY * fraction) + 4} textAnchor="end"
                     fontSize={TICK_FONT} fill={colors.inkMuted}>
@@ -162,34 +203,34 @@ export default function ProfileCalorieCumulativeChart({
                 </React.Fragment>
               ))}
 
-              {/* Average day, whole day, grey */}
-              {averagePoints.length > 1 && (
+              {/* Comparison across the visible hours */}
+              {comparisonCount > 0 && (
                 <Path d={averageLine} fill="none" stroke={colors.inkFaint} strokeOpacity={0.6} strokeWidth={2} strokeDasharray="5,5" strokeLinecap="round" strokeLinejoin="round" />
               )}
 
-              {/* Today up to now */}
-              {referencePoints.length > 1 && (
+              {/* Carry the earlier meals into the visible window. */}
+              {until >= start && rows.length > untimed.length && (
                 <>
-                  <Path d={`${todayLine} L ${nowX} ${baseY} L ${x(0)} ${baseY} Z`} fill="url(#cumulativeArea)" />
+                  <Path d={`${todayLine} L ${x(until)} ${baseY} L ${x(start)} ${baseY} Z`} fill="url(#cumulativeArea)" />
                   <Path d={todayLine} fill="none" stroke={colors.primary} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" />
                 </>
               )}
 
-              {referencePoints.slice(0, -1).map(({ minute, kcal }) => minute % 180 === 0 && (
-                <Circle key={minute} cx={x(minute)} cy={y(kcal)} r={2} fill={colors.primary} />
+              {selected && <Line x1={x(selected.minute)} x2={x(selected.minute)} y1={y(selected.total)} y2={baseY}
+                stroke={colors.primary} strokeDasharray="3,3" />}
+              {visible.map(row => (
+                <Circle key={row.id} cx={x(row.minute)} cy={y(row.total)} r={selected === row ? 7 : 5}
+                  fill={colors.primary} stroke={colors.surface} strokeWidth={2} />
               ))}
-              {hasReference && (
-                <>
-                  <Line x1={nowX} x2={nowX} y1={y(referenceTotal)} y2={barY} stroke={colors.primary} strokeDasharray="3,3" />
-                  <Circle cx={nowX} cy={y(referenceTotal)} r={9} fill={colors.primary} fillOpacity={0.15} />
-                  <Circle cx={nowX} cy={y(referenceTotal)} r={5} fill={colors.primary} stroke={colors.surface} strokeWidth={2} />
-                  <ValueTag x={nowX} y={y(referenceTotal)} width={x(1440) + 6} label={referenceIsToday ? [timeLabel(nowMinute), formatNumber(referenceTotal)].join(' · ') : formatNumber(referenceTotal)} />
-                </>
-              )}
-
+              {selected && <ValueTag x={x(selected.minute)} y={y(selected.total)} width={x(end) + 6}
+                label={timeLabel(selected.minute) + ' · ' + formatNumber(selected.total)} />}
+              {visible.map(row => (
+                <Circle key={'hit-' + row.id} cx={x(row.minute)} cy={y(row.total)} r={14}
+                  fill="transparent" onPress={() => setFocus(focus === row.id ? null : row.id)} />
+              ))}
               {timeTicks.map((minute) => (
                 <SvgText key={minute} x={x(minute)} y={CHART_HEIGHT - 6} fontSize={TICK_FONT}
-                  fill={colors.inkMuted} textAnchor={minute === 0 ? 'start' : minute === 1440 ? 'end' : 'middle'}>
+                  fill={colors.inkMuted} textAnchor={minute === start ? 'start' : minute === end ? 'end' : 'middle'}>
                   {minute === 1440 ? '24:00' : timeLabel(minute)}
                 </SvgText>
               ))}
@@ -198,6 +239,7 @@ export default function ProfileCalorieCumulativeChart({
         </View>
       )}
 
+      {hasReference && <MealRows key={referenceDate} {...{ visible, untimed, selected, focus, setFocus, timeLabel, comparisonCount }} />}
       {!comparisonCount && hasReference && (
         <Text style={styles.hint}>มีข้อมูลหนึ่งวันในช่วงนี้ จึงยังไม่มีค่าเฉลี่ยเปรียบเทียบ</Text>
       )}

@@ -27,7 +27,7 @@ const NAV_THEME = { ...DefaultTheme, colors: { ...DefaultTheme.colors, backgroun
 const Tab = createBottomTabNavigator();
 const Stack = createNativeStackNavigator();
 
-const WEB_APP_FRAME =
+const WEB_PORTION_FRAME =
   Platform.OS === 'web' ? { width: '100%', maxWidth: 1120, alignSelf: 'center' } : undefined;
 
 const WEB_LINKING = {
@@ -87,7 +87,6 @@ function Tabs({ navigation }) {
       screenOptions={({ route }) => ({
         headerShown: false,
         tabBarPosition: desktop ? 'left' : 'bottom',
-        sceneStyle: WEB_APP_FRAME,
         tabBarHideOnKeyboard: true,
         tabBarActiveTintColor: colors.primary,
         tabBarInactiveTintColor: colors.inkMuted,
@@ -132,13 +131,12 @@ export default function RootNavigator() {
       <Stack.Navigator
         screenOptions={{
           headerShown: false,
-          contentStyle: WEB_APP_FRAME,
         }}
       >
         {/* The tab navigator lives under the "Tabs" route so flow screens can
             be pushed on top and still navigate back into a specific tab. */}
         <Stack.Screen name="Tabs" component={Tabs} />
-        <Stack.Screen name="Portion" component={PushedPortion} />
+        <Stack.Screen name="Portion" component={PushedPortion} options={{ contentStyle: WEB_PORTION_FRAME }} />
       </Stack.Navigator>
     </NavigationContainer>
   );

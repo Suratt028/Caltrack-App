@@ -201,6 +201,7 @@ export default function TrendsScreen({ navigation }) {
   const calorieEntries = useMemo(
     () => Object.entries(logsByDay).flatMap(([dateKey, entries]) =>
       entries.map((entry) => ({
+        ...entry,
         dateKey,
         loggedAt: entry.loggedAt || entry.time,
         kcal: entry.kcal,
@@ -372,6 +373,7 @@ export default function TrendsScreen({ navigation }) {
         <Card style={styles.chartCard}>
           <MetricHeading icon="flame" title="พลังงานสะสม" />
           <ProfileCalorieCumulativeChart
+            key={days.join(',')}
             entries={calorieEntries}
             goalValue={goal || undefined}
             dateRange={days}
