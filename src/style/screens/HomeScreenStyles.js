@@ -46,6 +46,8 @@ export default StyleSheet.create({
   dayNumber: { ...typography.bodyBold, color: colors.ink, textAlign: 'center', width: '100%', maxWidth: 48, borderRadius: radius.pill, overflow: 'hidden', paddingVertical: spacing.xs },
   activeDay: { backgroundColor: colors.primary },
   activeInk: { color: colors.white },
+  dot: { width: 6, height: 6, borderRadius: radius.pill },
+  loggedDot: { backgroundColor: colors.primary },
   dateSwitcher: {
     alignSelf: 'center', width: '100%', maxWidth: 260,
     flexDirection: 'row',

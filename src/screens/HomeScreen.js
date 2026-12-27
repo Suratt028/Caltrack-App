@@ -245,6 +245,7 @@ export default function HomeScreen({ navigation }) {
               {['อา', 'จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส'][date.getDay()]}
             </Text>
             <Text style={[styles.dayNumber, active && styles.activeDay, active && styles.activeInk]}>{date.getDate()}</Text>
+            <View style={[styles.dot, logged && styles.loggedDot]} />
           </Pressable>
         );
       })}
