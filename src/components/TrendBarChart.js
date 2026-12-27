@@ -3,6 +3,7 @@ import { Pressable, View } from 'react-native';
 import { Text } from './AppText';
 import Svg, { Defs, LinearGradient, Stop, Rect, Line, Text as SvgText } from 'react-native-svg';
 import { colors } from '../theme/colors';
+import { thaiDateLong } from '../utils/thaiDate';
 import useDeviceLayout from '../utils/useDeviceLayout';
 import styles from '../style/components/TrendBarChartStyles';
 import ValueTag from './charts/ValueTag';
@@ -137,6 +138,9 @@ export default function TrendBarChart({
                 const barH = Math.max(0, y(0) - y(value));
                 const isLast = i === data.length - 1;
                 const showDay = isLast || (i % stepEvery === 0 && data.length - 1 - i >= stepEvery);
+                // Today is still in progress: mostly empty like its legend, so it
+                // doesn't read as a finished day.
+                const strength = datum.highlight ? 0.2 : active && i !== activeIndex ? 0.65 : 1;
                 const fill = datum.over ? 'url(#dailyOver)' : 'url(#dailyEnergy)';
                 return (
                   <React.Fragment key={datum.date}>
@@ -144,7 +148,7 @@ export default function TrendBarChart({
                       <Rect
                         x={cx - barW / 2} y={y(value)} width={barW} height={barH}
                         rx={Math.min(5, barW / 3)} fill={fill}
-                        fillOpacity={active && i !== activeIndex ? 0.65 : 1}
+                        fillOpacity={strength}
                         stroke={datum.highlight ? colors.primary : 'none'}
                         strokeWidth={Math.min(1.5, barW / 3)} strokeDasharray="4,3"
                       />
@@ -190,7 +194,10 @@ export default function TrendBarChart({
               <Pressable
                 key={day.date}
                 accessibilityRole="button"
-                accessibilityLabel={[day.date, formatNumber(day.value), axisUnit].join(' ')}
+                accessibilityLabel={[
+                  thaiDateLong(`${day.date}T00:00`), formatNumber(day.value), axisUnit,
+                  day.over && 'เกินเป้าหมาย', day.highlight && 'วันนี้ยังบันทึกไม่ครบวัน',
+                ].filter(Boolean).join(' ')}
                 accessibilityState={{ selected: day.date === selectedDate }}
                 onPress={() => onSelectDay(day.date)}
                 onHoverIn={() => setHoverDate(day.date)}

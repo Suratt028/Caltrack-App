@@ -4,7 +4,7 @@ import Svg, { Circle, Defs, Line, LinearGradient, Path, Stop, Text as SvgText } 
 import { Text } from './AppText';
 import { colors } from '../theme/colors';
 import useDeviceLayout from '../utils/useDeviceLayout';
-import { smoothPath } from './charts/chartKit';
+import { kcalAxis, smoothPath } from './charts/chartKit';
 import styles from '../style/components/ProfileCalorieCumulativeChartStyles';
 import ValueTag from './charts/ValueTag';
 
@@ -89,7 +89,7 @@ export default function ProfileCalorieCumulativeChart({
   const referenceTotal = referencePoints.length ? referencePoints[referencePoints.length - 1].kcal : 0;
   const averageDayTotal = comparisonCount ? averageAt(1440) : 0;
 
-  const maxY = Math.max(500, Math.ceil(Math.max(referenceTotal, averageDayTotal) / 500) * 500);
+  const { max: maxY, step: stepY } = kcalAxis(Math.max(referenceTotal, averageDayTotal));
   const plotWidth = Math.max(width - PAD.left - PAD.right, 1);
   const plotHeight = CHART_HEIGHT - PAD.top - PAD.bottom;
   const baseY = PAD.top + plotHeight;
@@ -100,7 +100,7 @@ export default function ProfileCalorieCumulativeChart({
   const averageLine = smoothPath(toXY(averagePoints));
   const nowX = x(endMinute);
   const barY = baseY + 6;
-  const gridCount = maxY <= 1000 ? maxY / 125 : maxY <= 2000 ? maxY / 250 : Math.min(maxY / 500, 8);
+  const gridCount = maxY / stepY;
   const timeTicks = plotWidth < 218 ? [0, 720, 1440] : [0, 360, 720, 1080, 1440];
 
   return (

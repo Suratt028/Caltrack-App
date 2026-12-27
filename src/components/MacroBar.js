@@ -23,7 +23,7 @@ export default function MacroBar({ label, consumed, goal, color, unit = 'g' }) {
           <Text style={[styles.valueStrong, over && styles.valueOver]}>
             {Math.round(safeConsumed)}
           </Text>
-           / {Math.round(safeGoal)} {unit}
+          {` / ${Math.round(safeGoal)} ${unit}`}
         </Text>
       </View>
       <View style={styles.track}>

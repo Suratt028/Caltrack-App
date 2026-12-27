@@ -77,3 +77,12 @@ export function niceScale(min, max, tickCount = 4) {
   for (let v = niceMin; v <= niceMax + step / 2; v += step) ticks.push(Number(v.toFixed(6)));
   return { min: niceMin, max: niceMax, ticks };
 }
+
+/** Axis for a day's kcal: the top as a whole number of round steps, 4 to 8 of them. */
+export function kcalAxis(highest) {
+  const top = Math.max(500, Number(highest) || 0);
+  const step = top <= 1000 ? 125 : top <= 2000 ? 250 : top <= 4000 ? 500 : 1000 * Math.ceil(top / 8000);
+  // Up to 4,000 the top stays a multiple of 500, as the lines are drawn.
+  const unit = Math.max(500, step);
+  return { step, max: Math.ceil(top / unit) * unit };
+}
