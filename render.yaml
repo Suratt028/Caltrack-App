@@ -20,7 +20,7 @@ services:
       - key: CORS_ORIGINS
         value: none
       - key: TRUST_PROXY
-        value: "1"
+        value: "3"
       - key: REPORT_TIMEZONE
         value: Asia/Bangkok
       - key: MONGODB_DB_NAME
