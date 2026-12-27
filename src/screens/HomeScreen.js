@@ -30,6 +30,28 @@ import { calendarOffset, nextMidnightDelay, homeLogsState, mealBatch, copyBatch,
 import styles from '../style/screens/HomeScreenStyles';
 
 const formatNumber = (v) => Math.round(Number(v) || 0).toLocaleString('th-TH');
+const nutrients = [
+  { key: 'protein', label: 'โปรตีน', color: colors.protein },
+  { key: 'carbs', label: 'คาร์บ', color: colors.carbs },
+  { key: 'fat', label: 'ไขมัน', color: colors.fat },
+];
+
+function WeekBars({ days, nutrient, color }) {
+  const values = days.map((day) => day ? Number(day[nutrient]) || 0 : null);
+  const max = Math.max(1, ...values.filter((v) => v != null));
+  return (
+    <View style={styles.weekBars} accessible
+      accessibilityLabel={'ย้อนหลัง 7 วัน '+ values.map((v) => v == null ? 'ไม่มีบันทึก' : formatNumber(v) + ' กรัม').join(', ')}>
+      {values.map((value, i) => (
+        <View key={i} style={[styles.weekBar, {
+          backgroundColor: value == null ? colors.border : color,
+          height: value == null ? 3 : Math.max(4, 38 * value / max),
+          opacity: i === values.length - 1 || value == null ? 1 : 0.55,
+        }]} />
+      ))}
+    </View>
+  );
+}
 
 const sortByTime = (a, b) => compareEntryTimes(a.time, b.time);
 
@@ -45,7 +67,7 @@ export default function HomeScreen({ navigation }) {
   const { isDesktop: wide } = useDeviceLayout();
   const isDesktop = Platform.OS === 'web' && wide;
   const { width, fontScale } = useWindowDimensions();
-  const compact = width / fontScale < 370;
+  const compact = width / fontScale < 355;
   const { profile } = useProfile();
   const { isLogsLoading, isLogsError, isLogsStale, retryLogs, getDayTotals, logsByDay, addFoodLog, removeFoodLog, updateFoodLog } = useFoodLogs();
   const logsState = homeLogsState(isLogsLoading, isLogsError);
@@ -217,13 +239,12 @@ export default function HomeScreen({ navigation }) {
             accessibilityState={{ selected: active }}
             accessibilityLabel={thaiDateLong(date) + (logged ? ' มีบันทึกอาหาร' : ' ยังไม่มีบันทึก')}
             onPress={() => setDayOffset(offset)}
-            style={({ pressed }) => [styles.day, active && styles.activeDay, pressed && styles.leafBtnPressed]}
+            style={({ pressed }) => [styles.day, pressed && styles.leafBtnPressed]}
           >
-            <Text style={[styles.weekday, active && styles.activeInk]}>
-              {offset === 0 ? 'วันนี้' : date.toLocaleDateString('th-TH', { weekday: 'short' })}
+            <Text style={styles.weekday}>
+              {['อา', 'จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส'][date.getDay()]}
             </Text>
-            <Text style={[styles.dayNumber, active && styles.activeInk]}>{date.getDate()}</Text>
-            <View style={[styles.dot, logged && (active ? styles.activeDot : styles.loggedDot)]} />
+            <Text style={[styles.dayNumber, active && styles.activeDay, active && styles.activeInk]}>{date.getDate()}</Text>
           </Pressable>
         );
       })}
@@ -243,7 +264,6 @@ export default function HomeScreen({ navigation }) {
       </Pressable>
       <View style={styles.dateCenter} accessibilityRole="header">
         <Text style={styles.dateTitle}>{dayTitle}</Text>
-        {dayTitle !== dateLabel ? <Text style={styles.dateText}>{dateLabel}</Text> : null}
       </View>
       <Pressable
         onPress={() => setDayOffset(Math.min(0, dayOffset + 1))}
@@ -290,51 +310,83 @@ export default function HomeScreen({ navigation }) {
     </>
   );
 
-  const energyBlock = hasGoal ? (
-    /* Energy card — ring + consumed/goal stats + macro grid */
-    <Card style={styles.block}>
-      <View style={styles.energyHeader}>
-        <Text style={styles.sectionTitle}>{isToday ? 'พลังงานวันนี้' : 'สรุปพลังงาน'}</Text>
-        <Pressable
-          onPress={() => navigation.navigate('Profile')}
-          accessibilityRole="link"
-          accessibilityLabel="ดูเป้าหมายในโปรไฟล์"
-          accessibilityHint="เปิดหน้าโปรไฟล์เพื่อดูหรือแก้ไขเป้าหมายของคุณ"
-          hitSlop={8}
-          style={styles.headerLink}
-        >
-          <Text style={styles.linkText}>ดูเป้าหมาย ›</Text>
-        </Pressable>
-      </View>
+  const weekTotals = React.useMemo(() => Array.from({ length: 7 }, (_, index) => {
+    const key = todayKey(dateForOffset(dayOffset + index - 6, today));
+    return logsByDay[key]?.length ? getDayTotals(key) : null;
+  }), [dayOffset, today, getDayTotals, logsByDay]);
 
-      <View style={[styles.energyRow, compact && styles.energyColumn]}>
-        <CalorieRing consumed={totals.kcal} goal={calorieGoal} size={168} strokeWidth={14} />
-        <View style={compact ? styles.horizontalStats : styles.energyStats}>
-          <View>
-            <Text style={styles.statLabel}>กินแล้ว</Text>
-            <Text style={styles.statValue}>
-              {formatNumber(totals.kcal)}
-              <Text style={styles.statUnit}> kcal</Text>
-            </Text>
+  const summaryHeader = (
+    <View style={styles.summaryHeader}>
+      <View style={styles.flex}>
+        <Text style={styles.greetingSmall} numberOfLines={1}>สวัสดี {greetingName}</Text>
+        <Text accessibilityRole="header" style={styles.summaryTitle}>สรุป</Text>
+      </View>
+      <Pressable style={styles.profileButton} onPress={() => navigation.navigate('Profile')}
+        accessibilityRole="button" accessibilityLabel="เปิดโปรไฟล์">
+        <Ionicons name="person-outline" color={colors.primary} size={23} />
+      </Pressable>
+    </View>
+  );
+
+  const energyBlock = hasGoal ? (
+    <>
+      <Card style={styles.block}>
+        <View style={styles.energyHeader}>
+          <View style={styles.metricHeading}>
+            <Ionicons name="flame" size={19} color={colors.primary} />
+            <Text style={styles.metricTitle}>พลังงานที่ได้รับ</Text>
           </View>
-          <View>
-            <Text style={styles.statLabel}>เป้าหมาย</Text>
-            <Text style={styles.statValueSm}>
-              {formatNumber(calorieGoal)}
-              <Text style={styles.statUnit}> kcal</Text>
-            </Text>
+          <Pressable
+            onPress={() => navigation.navigate('Profile')}
+            accessibilityRole="link"
+            accessibilityLabel="ดูเป้าหมายในโปรไฟล์"
+            accessibilityHint="เปิดหน้าโปรไฟล์เพื่อดูหรือแก้ไขเป้าหมายของคุณ"
+            hitSlop={8}
+            style={styles.headerLink}
+          >
+            <Text style={styles.linkText}>เป้าหมาย ›</Text>
+          </Pressable>
+        </View>
+
+        <View style={[styles.energyRow, compact && styles.energyColumn]}>
+          <CalorieRing consumed={totals.kcal} goal={calorieGoal} size={compact || width >= 400 ? 156 : 132} strokeWidth={10} />
+          <View style={compact ? styles.horizontalStats : styles.energyStats}>
+            <View>
+              <Text style={styles.statLabel}>กินแล้ว</Text>
+              <Text style={styles.statValue} numberOfLines={1} adjustsFontSizeToFit>
+                {formatNumber(totals.kcal)}
+                <Text style={styles.statUnit}> kcal</Text>
+              </Text>
+            </View>
+            <View style={!compact && styles.goalStat}>
+              <Text style={styles.statLabel}>เป้าหมาย</Text>
+              <Text style={styles.statValueSm}>
+                {formatNumber(calorieGoal)}
+                <Text style={styles.statUnit}> kcal</Text>
+              </Text>
+            </View>
           </View>
         </View>
-      </View>
-
-      <View style={styles.divider} />
-
-      <View style={styles.macroGrid}>
-        <MacroBar label="โปรตีน" consumed={totals.protein} goal={macroGoals.protein} color={colors.protein} />
-        <MacroBar label="คาร์บ" consumed={totals.carbs} goal={macroGoals.carbs} color={colors.carbs} />
-        <MacroBar label="ไขมัน" consumed={totals.fat} goal={macroGoals.fat} color={colors.fat} />
-      </View>
-    </Card>
+      </Card>
+      <Card style={styles.block}>
+        <Pressable style={styles.energyHeader} accessibilityRole="button"
+          accessibilityLabel="ดูแนวโน้มสารอาหาร" onPress={() => navigation.navigate('Trends')}>
+          <View style={styles.metricHeading}>
+            <Ionicons name="nutrition" size={19} color={colors.primary} />
+            <Text style={styles.metricTitle}>สารอาหาร</Text>
+          </View>
+          <Text style={styles.linkText}>แนวโน้ม ›</Text>
+        </Pressable>
+        {nutrients.map(({ key, label, color }) => (
+          <View key={key} style={styles.nutrientRow}>
+            <View style={styles.flex}>
+              <MacroBar label={label} consumed={totals[key]} goal={macroGoals[key]} color={color} />
+            </View>
+            <WeekBars days={weekTotals} nutrient={key} color={color} />
+          </View>
+        ))}
+      </Card>
+    </>
   ) : (
     /* No goal yet — gentle onboarding cards (web NoGoalCards) */
     <>
@@ -547,7 +599,7 @@ export default function HomeScreen({ navigation }) {
         icon="scan-outline"
         variant="outline"
         onPress={() => navigation.navigate('Scan')}
-        style={styles.action}
+        style={[styles.action, styles.scanAction]}
       />
     </View>
   ) : null;
@@ -588,7 +640,7 @@ export default function HomeScreen({ navigation }) {
         <ScrollView contentContainerStyle={[styles.content, styles.contentDesktop]}>
           <View style={styles.desktopHeader}>
             <View style={styles.desktopHeaderText}>
-              <Text style={styles.desktopGreeting} numberOfLines={1}>สวัสดี {greetingName}</Text>
+              {summaryHeader}
               <Text style={styles.desktopSubtitle}>
                 {todayEntries.length ? `บันทึกแล้ว ${todayEntries.length} รายการ · ${formatNumber(totals.kcal)} kcal` : 'ยังไม่มีบันทึกอาหารสำหรับวันที่เลือก'}
               </Text>
@@ -622,8 +674,7 @@ export default function HomeScreen({ navigation }) {
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <ScreenScroll title={barTitle} contentContainerStyle={styles.content}>
-        {/* Header */}
-        <Text style={styles.greetingSmall} numberOfLines={1}>สวัสดี {greetingName}</Text>
+        {summaryHeader}
         {dayNav}
         {dayStrip}
         {backToToday}

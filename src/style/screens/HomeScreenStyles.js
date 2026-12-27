@@ -7,17 +7,28 @@ export default StyleSheet.create({
     backgroundColor: colors.bg,
   },
   content: {
-    padding: spacing.ml,
+    padding: spacing.ms,
     paddingTop: spacing.ml,
     paddingBottom: spacing.xxl,
   },
 
   /* ------------------------------- header -------------------------------- */
-  greetingSmall: {
-    ...typography.h2,
-    color: colors.ink,
-    marginBottom: spacing.ms,
+  summaryHeader: {
+    flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginBottom: spacing.sm,
   },
+  greetingSmall: { ...typography.label, color: colors.inkMuted },
+  summaryTitle: { ...typography.display, color: colors.ink },
+  profileButton: {
+    width: size.touch, height: size.touch, borderRadius: radius.pill,
+    backgroundColor: colors.mint, alignItems: 'center', justifyContent: 'center',
+  },
+  metricHeading: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, flex: 1 },
+  metricTitle: { ...typography.h3, color: colors.ink, flexShrink: 1 },
+  nutrientRow: {
+    flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingTop: spacing.ms,
+  },
+  weekBars: { flexDirection: 'row', alignItems: 'flex-end', gap: spacing.xs, height: 38 },
+  weekBar: { width: 7, borderRadius: radius.bar },
   dayStrip: {
     width: '100%',
     flexDirection: 'row',
@@ -29,20 +40,16 @@ export default StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: radius.md,
-    paddingVertical: spacing.sm,
     gap: spacing.xxs,
   },
   weekday: { ...typography.label, fontSize: fontSize.xs, color: colors.inkMuted },
-  dayNumber: { ...typography.h3, color: colors.ink },
+  dayNumber: { ...typography.bodyBold, color: colors.ink, textAlign: 'center', width: '100%', maxWidth: 48, borderRadius: radius.pill, overflow: 'hidden', paddingVertical: spacing.xs },
   activeDay: { backgroundColor: colors.primary },
   activeInk: { color: colors.white },
-  dot: { width: 6, height: 6, borderRadius: radius.pill },
-  loggedDot: { backgroundColor: colors.primary },
-  activeDot: { backgroundColor: colors.white },
   dateSwitcher: {
+    alignSelf: 'center', width: '100%', maxWidth: 260,
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: colors.surface,
     borderRadius: radius.md,
     padding: spacing.xs,
     marginBottom: spacing.xs,
@@ -61,10 +68,6 @@ export default StyleSheet.create({
   dateTitle: {
     ...typography.h3,
     color: colors.ink,
-  },
-  dateText: {
-    fontSize: fontSize.sm,
-    color: colors.inkMuted,
   },
   backToToday: {
     alignSelf: 'center',
@@ -113,26 +116,29 @@ export default StyleSheet.create({
     marginVertical: -spacing.sm,
   },
   energyRow: {
-    flexDirection: 'row',
+    flexDirection: 'row-reverse',
     alignItems: 'center',
     justifyContent: 'center',
     gap: spacing.md,
     marginTop: spacing.md,
   },
+  goalStat: { borderTopWidth: 1, borderColor: colors.border, paddingTop: spacing.sm },
   energyStats: {
+    borderRightWidth: 1,
+    borderColor: colors.border,
+    paddingRight: spacing.sm,
     flex: 1,
     minWidth: 0,
-    gap: spacing.md,
-    alignItems: 'flex-start',
+    gap: spacing.sm,
   },
   statLabel: {
     fontSize: fontSize.xs,
     color: colors.inkMuted,
   },
   statValue: {
-    fontSize: fontSize.value,
+    fontSize: fontSize.figure,
     fontWeight: '800',
-    color: colors.ink,
+    color: colors.primary,
     marginTop: spacing.xxs,
   },
   statValueSm: {
@@ -142,9 +148,8 @@ export default StyleSheet.create({
     marginTop: spacing.xxs,
   },
   statUnit: {
-    fontSize: fontSize.xs,
-    fontWeight: '400',
-    color: colors.inkMuted,
+    fontSize: fontSize.base,
+    fontWeight: '700',
   },
   horizontalStats: {
     gap: spacing.sm,
@@ -153,12 +158,6 @@ export default StyleSheet.create({
     justifyContent: 'space-around',
     flexWrap: 'wrap',
   },
-  divider: {
-    height: 1,
-    backgroundColor: colors.border,
-    marginVertical: spacing.md,
-  },
-  macroGrid: { gap: spacing.ms },
 
   /* ----------------------------- no-goal cards --------------------------- */
   sproutTile: {
@@ -283,7 +282,8 @@ export default StyleSheet.create({
     minHeight: size.touch,
   },
   actions: { flexDirection: 'row', gap: spacing.sm, marginBottom: spacing.md },
-  action: { flexGrow: 1, paddingHorizontal: spacing.ms },
+  action: { flexGrow: 1, paddingHorizontal: spacing.sm },
+  scanAction: { backgroundColor: colors.mint, borderColor: colors.mint },
   energyColumn: { flexDirection: 'column' },
   vertical: { flexDirection: 'column', alignItems: 'stretch' },
   /* Desktop */
@@ -301,10 +301,6 @@ export default StyleSheet.create({
   desktopHeaderText: {
     flex: 1,
     minWidth: 0,
-  },
-  desktopGreeting: {
-    ...typography.h1,
-    color: colors.ink,
   },
   desktopSubtitle: {
     fontSize: fontSize.md,

@@ -57,9 +57,10 @@ const WEB_LINKING = {
 // Focused / unfocused icon pairs so the active tab always looks active.
 const TAB_ICONS = {
   Home: ['home', 'home-outline'],
-  Log: ['add-circle', 'add-circle-outline'],
+  Log: ['clipboard', 'clipboard-outline'],
+  Scan: ['scan', 'scan-outline'],
   Trends: ['stats-chart', 'stats-chart-outline'],
-  Profile: ['person-circle', 'person-circle-outline'],
+  Profile: ['person', 'person-outline'],
 };
 
 const PushedPortion = (props) => (
@@ -91,9 +92,9 @@ function Tabs({ navigation }) {
         tabBarActiveTintColor: colors.primary,
         tabBarInactiveTintColor: colors.inkMuted,
         tabBarStyle: [navStyles.tabBar, { height: 64 + bottomPadding, paddingBottom: bottomPadding }],
+        tabBarLabelPosition: 'below-icon',
         tabBarLabelStyle: navStyles.tabLabel,
         tabBarIcon: ({ color, size, focused }) => {
-          if (route.name === 'Scan') return <TabIcon name="camera" focused={focused} raised />;
           const [activeIcon, inactiveIcon] = TAB_ICONS[route.name] || ['ellipse', 'ellipse-outline'];
           return <TabIcon name={focused ? activeIcon : inactiveIcon} size={size} color={color} focused={focused} />;
         },

@@ -1,27 +1,24 @@
 import { StyleSheet } from 'react-native';
-import { colors, radius, spacing, fontSize, lineHeight } from '../../theme/colors';
+import { colors, spacing, fontSize, lineHeight } from '../../theme/colors';
 
 export default StyleSheet.create({
   wrap: {
     width: '100%',
   },
-  headline: {
-    fontSize: fontSize.md,
-    lineHeight: lineHeight.md,
-    fontWeight: '700',
-    color: colors.ink,
-    marginBottom: spacing.sm,
-  },
   // Today (left, accent) and the average day (right, grey), big numbers.
+  metricLabel: { fontSize: fontSize.xs, color: colors.inkMuted, fontWeight: '600' },
+  comparison: { borderLeftWidth: 1, borderColor: colors.border, paddingLeft: spacing.md, flexGrow: 1 },
+  total: { flexGrow: 1 },
   summaryRow: {
+    flexWrap: 'wrap',
     flexDirection: 'row',
-    justifyContent: 'space-between',
+    justifyContent: 'flex-start',
     alignItems: 'baseline',
-    gap: spacing.md,
+    gap: spacing.sm,
     marginBottom: spacing.xs,
   },
   summaryValue: {
-    fontSize: fontSize.figure,
+    fontSize: fontSize.h1,
     lineHeight: lineHeight.figure,
     fontWeight: '800',
     color: colors.ink,
@@ -31,34 +28,14 @@ export default StyleSheet.create({
     color: colors.inkFaint,
   },
   summaryUnit: {
-    fontSize: fontSize.base,
+    fontSize: fontSize.md,
     fontWeight: '700',
     color: colors.inkFaint,
   },
   canvas: {
     width: '100%',
-    minHeight: 210,
+    minHeight: 180,
     marginTop: spacing.xs,
-  },
-  legend: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.md,
-    marginTop: spacing.sm,
-  },
-  legendItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs,
-  },
-  legendLine: {
-    width: 18,
-    height: 3,
-    borderRadius: radius.bar,
-  },
-  legendText: {
-    fontSize: fontSize.sm,
-    color: colors.inkMuted,
   },
   hint: {
     fontSize: fontSize.sm,

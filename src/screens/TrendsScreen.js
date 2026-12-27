@@ -13,7 +13,6 @@ import Card from '../components/Card';
 import PrimaryButton from '../components/PrimaryButton';
 import Banner from '../components/Banner';
 import EmptyState from '../components/EmptyState';
-import ScreenHeader from '../components/ScreenHeader';
 import ScreenScroll from '../components/ScreenScroll';
 import SegmentedControl from '../components/SegmentedControl';
 import TrendStatCard from '../components/TrendStatCard';
@@ -57,6 +56,15 @@ const shortDateFull = (key) => {
   const date = parseKey(key);
   return `${date.getUTCDate()} ${THAI_MONTHS_SHORT[date.getUTCMonth()]} ${date.getUTCFullYear() + 543}`;
 };
+
+function MetricHeading({ icon, title, color = colors.primary }) {
+  return (
+    <View style={styles.metricHeading}>
+      <Ionicons name={icon} size={22} color={color} />
+      <Text style={styles.metricTitle}>{title}</Text>
+    </View>
+  );
+}
 
 export default function TrendsScreen({ navigation }) {
   const { profile } = useProfile();
@@ -150,10 +158,10 @@ export default function TrendsScreen({ navigation }) {
     if (firstDay.slice(0, 7) === lastDay.slice(0, 7)) {
       const from = parseKey(firstDay);
       const to = parseKey(lastDay);
-      return `${from.getUTCDate()}–${to.getUTCDate()} ${THAI_MONTHS_LONG[to.getUTCMonth()]} ${to.getUTCFullYear() + 543}`;
+      return `${from.getUTCDate()} – ${to.getUTCDate()} ${THAI_MONTHS_SHORT[to.getUTCMonth()]}${to.getUTCFullYear() === parseKey(today).getUTCFullYear() ? '' : ` ${to.getUTCFullYear() + 543}`}`;
     }
     return `${shortDateFull(firstDay)} – ${shortDateFull(lastDay)}`;
-  }, [range, firstDay, lastDay]);
+  }, [range, firstDay, lastDay, today]);
 
   const statsBody = useMemo(() => {
     if (!firstDay || !lastDay) return '';
@@ -259,10 +267,10 @@ export default function TrendsScreen({ navigation }) {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      <ScreenScroll title="แนวโน้มของคุณ" contentContainerStyle={styles.content}>
+      <ScreenScroll title="แนวโน้ม" contentContainerStyle={styles.content}>
         <View style={isDesktop ? styles.headerRow : undefined}>
           <View style={isDesktop ? styles.headerText : undefined}>
-            <ScreenHeader title="แนวโน้มของคุณ" subtitle="มองเห็นจังหวะการกิน ไม่ใช่คะแนนตัดสิน" />
+            <Text accessibilityRole="header" style={styles.screenTitle}>แนวโน้ม</Text>
           </View>
           {isDesktop && (
             <View style={styles.dateChip}>
@@ -273,10 +281,11 @@ export default function TrendsScreen({ navigation }) {
         </View>
 
         {/* Range picker + date navigator */}
-        <View style={[styles.controlsRow, isSmUp && styles.controlsRowWide]}>
-          <View style={styles.segmentWrap}>
+        <View style={[styles.controlsRow, isDesktop && styles.controlsRowWide]}>
+          <View style={[styles.segmentWrap, isDesktop && styles.segmentWide]}>
             <SegmentedControl
               label="เลือกช่วงเวลาของแนวโน้ม"
+              muted
               size="sm"
               options={RANGE_OPTIONS}
               value={range}
@@ -287,14 +296,14 @@ export default function TrendsScreen({ navigation }) {
             />
           </View>
 
-          <View style={[styles.navigator, isSmUp && styles.navigatorWide]}>
+          <View style={[styles.navigator, isDesktop && styles.navigatorWide]}>
             <Pressable
               onPress={() => moveRange(-1)}
               accessibilityRole="button"
               accessibilityLabel="ช่วงก่อนหน้า"
               style={({ pressed }) => [styles.navBtn, pressed && styles.navBtnPressed]}
             >
-              <Ionicons name="chevron-back" size={20} color={colors.ink} />
+              <Ionicons name="chevron-back" size={20} color={colors.primary} />
             </Pressable>
             <Text style={styles.navLabel} numberOfLines={1}>
               {rangeLabel || 'กำหนดช่วงเอง'}
@@ -310,7 +319,7 @@ export default function TrendsScreen({ navigation }) {
                 !canGoForward && styles.navBtnDisabled,
               ]}
             >
-              <Ionicons name="chevron-forward" size={20} color={colors.ink} />
+              <Ionicons name="chevron-forward" size={20} color={colors.primary} />
             </Pressable>
           </View>
         </View>
@@ -361,12 +370,19 @@ export default function TrendsScreen({ navigation }) {
         ) : isLogsLoading ? <Text>กำลังโหลดบันทึกอาหาร…</Text> : customError ? null : (
         <>
         <Card style={styles.chartCard}>
-          <Text style={styles.cardTitle}>จังหวะการบันทึกพลังงาน</Text>
+          <MetricHeading icon="flame" title="พลังงานสะสม" />
           <ProfileCalorieCumulativeChart
             entries={calorieEntries}
             goalValue={goal || undefined}
             dateRange={days}
           />
+          {enough && !isDesktop && (
+            <View style={styles.averageStrip} accessible accessibilityHint={headlineNote}>
+              <Ionicons name="stats-chart" size={20} color={colors.primary} />
+              <Text style={styles.averageTitle}>พลังงานเฉลี่ยต่อวัน</Text>
+              <Text style={styles.averageValue}>{formatNumber(headlineAvg)} kcal</Text>
+            </View>
+          )}
         </Card>
 
         {!enough ? (
@@ -399,24 +415,6 @@ export default function TrendsScreen({ navigation }) {
           </>
         ) : (
           <>
-            {/* Phone/tablet summary (Figma iOS trends); desktop uses the stat row below. */}
-            {!isDesktop && (
-            <Card style={styles.mintCard}>
-              <View style={styles.summaryHeadRow}>
-                <Text style={styles.mintLabel}>พลังงานเฉลี่ยต่อวัน</Text>
-                <View style={styles.chip}>
-                  <Text style={styles.chipText}>{`บันทึก ${loggedDays.length} วัน`}</Text>
-                </View>
-              </View>
-              <View style={styles.summaryValueRow}>
-                <Text style={styles.summaryValue}>{formatNumber(headlineAvg)}</Text>
-                <Text style={styles.summaryUnit}>kcal</Text>
-              </View>
-              <Text style={styles.mintNote}>{headlineNote}</Text>
-              {goal ? <Text style={styles.mintNote}>{`อยู่ในเป้า ${withinGoalText}`}</Text> : null}
-            </Card>
-            )}
-
             {/* Stat cards (desktop, Figma "Desktop web trends") */}
             {isDesktop && (
             <View style={styles.statRow}>
@@ -445,11 +443,13 @@ export default function TrendsScreen({ navigation }) {
             <View style={isDesktop ? styles.twoCol : undefined}>
             <Card style={[styles.chartCard, isDesktop && styles.twoColItem]}>
               <View style={styles.cardHeadRow}>
-                <Text style={styles.cardTitle}>พลังงานในแต่ละวัน</Text>
+                <MetricHeading icon="stats-chart" title="พลังงานรายวัน" />
                 {goal ? <Text style={styles.cardMeta}>{`เป้าหมาย ${formatNumber(goal)} kcal`}</Text> : null}
               </View>
               <TrendBarChart
                 data={dailyBars}
+                selectedDate={selectedMacroDate}
+                onSelectDay={setSelectedMacroDate}
                 goalValue={goal}
                 goalLabel={goal ? `เป้า ${formatNumber(goal)}` : ''}
                 axisUnit="kcal"
@@ -457,13 +457,19 @@ export default function TrendsScreen({ navigation }) {
                 description="แท่งเส้นประคือวันนี้ที่ยังบันทึกไม่ครบวัน"
               />
               <Text style={styles.cardNote}>
-                {`${rangeLabel} · ช่องว่างคือวันที่ไม่มีบันทึก และไม่นับในค่าเฉลี่ย`}
+                {`${rangeLabel} · เลือกแท่งเพื่อดูพลังงานและสารอาหารของวันนั้น ช่องว่างคือวันที่ไม่มีบันทึก`}
               </Text>
             </Card>
 
+            {!isDesktop && (
+              <Text style={styles.dayStats}>
+                {[`บันทึก ${loggedDays.length} วัน`, goal && `อยู่ในเป้า ${withinGoalText}`, headlineNote].filter(Boolean).join(' · ')}
+              </Text>
+            )}
+
             {/* One mini chart per macro, each against its own goal */}
             <Card style={[styles.chartCard, isDesktop && styles.twoColItem]}>
-              <Text style={styles.cardTitle}>สารอาหารในแต่ละวัน</Text>
+              <MetricHeading icon="nutrition" title="สารอาหารรายวัน" />
               <MacroGroupedChart
                 data={macroData}
                 goalKcal={goal}
@@ -525,7 +531,7 @@ export default function TrendsScreen({ navigation }) {
         {/* Weight + BMI: stacked on mobile/tablet, side by side on desktop */}
         <View style={isLgUp ? styles.twoCol : undefined}>
         <Card style={[styles.weightCard, isLgUp && styles.twoColItem]}>
-          <Text style={styles.cardTitle}>แนวโน้มน้ำหนัก</Text>
+          <MetricHeading icon="scale" title="น้ำหนัก" color={colors.skyDark} />
           <Text style={styles.cardSubtitle}>หน่วยเป็นกิโลกรัม (กก.) แสดงสูงสุด 14 ครั้งล่าสุด</Text>
           {weightPoints.length >= 2 ? (
             <View style={styles.chartWrap}>
@@ -562,7 +568,7 @@ export default function TrendsScreen({ navigation }) {
           )}
         </Card>
         <Card style={[styles.weightCard, isLgUp && styles.twoColItem]}>
-          <Text style={styles.cardTitle}>แนวโน้ม BMI</Text>
+          <MetricHeading icon="body" title="ดัชนีมวลกาย (BMI)" color={colors.skyDark} />
           <Text style={styles.cardSubtitle}>
             คำนวณจากน้ำหนักที่บันทึกและส่วนสูงในโปรไฟล์ · แถบสีตามเกณฑ์ผู้ใหญ่เอเชีย (18.5, 23, 25, 30)
           </Text>

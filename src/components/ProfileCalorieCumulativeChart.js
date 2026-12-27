@@ -6,13 +6,9 @@ import { colors } from '../theme/colors';
 import useDeviceLayout from '../utils/useDeviceLayout';
 import { smoothPath } from './charts/chartKit';
 import styles from '../style/components/ProfileCalorieCumulativeChartStyles';
+import ValueTag from './charts/ValueTag';
 
-// Layout follows the "today vs average" activity chart style: today's total
-// (accent) beside the full-day average (grey), smooth hourly lines, a solid
-// "now" marker, a progress bar along the bottom, and only 00:00 · now · 00:00
-// on the time axis.
-
-const PAD = { top: 14, right: 10, bottom: 34, left: 10 };
+const PAD = { top: 39, right: 46, bottom: 34, left: 10 };
 const THAI_MONTHS_SHORT = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
 const TICK_FONT = 12;
 
@@ -93,7 +89,7 @@ export default function ProfileCalorieCumulativeChart({
   const referenceTotal = referencePoints.length ? referencePoints[referencePoints.length - 1].kcal : 0;
   const averageDayTotal = comparisonCount ? averageAt(1440) : 0;
 
-  const maxY = Math.max(500, Math.max(referenceTotal, averageDayTotal) * 1.08);
+  const maxY = Math.max(500, Math.ceil(Math.max(referenceTotal, averageDayTotal) / 500) * 500);
   const plotWidth = Math.max(width - PAD.left - PAD.right, 1);
   const plotHeight = CHART_HEIGHT - PAD.top - PAD.bottom;
   const baseY = PAD.top + plotHeight;
@@ -104,127 +100,103 @@ export default function ProfileCalorieCumulativeChart({
   const averageLine = smoothPath(toXY(averagePoints));
   const nowX = x(endMinute);
   const barY = baseY + 6;
-  // Near midnight the "now" label takes the place of the 00:00 label beside it.
-  const hideStart = referenceIsToday && nowX < PAD.left + 54;
-  const hideEnd = referenceIsToday && nowX > width - PAD.right - 54;
-  const nowAnchor = nowX < PAD.left + 46 ? 'start' : nowX > width - PAD.right - 46 ? 'end' : 'middle';
+  const gridCount = maxY <= 1000 ? maxY / 125 : maxY <= 2000 ? maxY / 250 : Math.min(maxY / 500, 8);
+  const timeTicks = plotWidth < 218 ? [0, 720, 1440] : [0, 360, 720, 1080, 1440];
 
   return (
     <View style={styles.wrap}>
-      <Text style={styles.headline}>
-        {referenceDate
-          ? `${formatDate(referenceDate)}${referenceIsToday ? ' · วันนี้' : ''}`
-          : 'ยังไม่มีข้อมูลในช่วงวันที่เลือก'}
-      </Text>
-
-      {/* Today (accent) vs the average day (grey), like the reference chart. */}
       <View style={styles.summaryRow}>
-        <Text style={[styles.summaryValue, { color: colors.primary }]}>
-          {formatNumber(referenceTotal)}
-          <Text style={[styles.summaryUnit, { color: colors.primary }]}> kcal</Text>
-        </Text>
-        <Text style={[styles.summaryValue, styles.summaryValueMuted]}>
-          {comparisonCount ? formatNumber(averageDayTotal) : '—'}
-          <Text style={styles.summaryUnit}> kcal</Text>
-        </Text>
-      </View>
-
-      <View
-        onLayout={(event) => {
-          const next = Math.round(event?.nativeEvent?.layout?.width || 0);
-          if (next > 0 && next !== width) setWidth(next);
-        }}
-        style={styles.canvas}
-        accessible
-        accessibilityRole="image"
-        accessibilityLabel={`กราฟพลังงานสะสม${referenceDate ? ` ${formatDate(referenceDate)} ${formatNumber(referenceTotal)} กิโลแคลอรี่` : ''}${comparisonCount ? ` ค่าเฉลี่ยทั้งวัน ${formatNumber(averageDayTotal)} กิโลแคลอรี่` : ''}`}
-        accessibilityHint={`เป้าหมายต่อวัน ${Number(goalValue) > 0 ? `${formatNumber(goalValue)} kcal` : 'ยังไม่ได้ตั้งค่า'}. ค่าเฉลี่ยคำนวณจาก ${comparisonCount} วันที่มีบันทึกอื่นในช่วงที่เลือก`}
-      >
-        {width > 0 && (
-          <Svg width={width} height={CHART_HEIGHT}>
-            <Defs>
-              <LinearGradient id="cumulativeArea" x1="0" y1="0" x2="0" y2="1">
-                <Stop offset="0" stopColor={colors.primary} stopOpacity={0.16} />
-                <Stop offset="1" stopColor={colors.primary} stopOpacity={0} />
-              </LinearGradient>
-            </Defs>
-
-            {/* Dotted edges at 00:00 and 24:00 */}
-            {[0, 1440].map((minute) => (
-              <Line
-                key={`edge-${minute}`}
-                x1={x(minute)}
-                x2={x(minute)}
-                y1={PAD.top}
-                y2={barY}
-                stroke={colors.inkFaint}
-                strokeOpacity={0.5}
-                strokeWidth={1}
-                strokeDasharray="2,3"
-              />
-            ))}
-
-            {/* Average day, whole day, grey */}
-            {averagePoints.length > 1 && (
-              <Path d={averageLine} fill="none" stroke={colors.inkFaint} strokeOpacity={0.75} strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" />
-            )}
-
-            {/* Today up to now */}
-            {referencePoints.length > 1 && (
-              <>
-                <Path d={`${todayLine} L ${nowX} ${baseY} L ${x(0)} ${baseY} Z`} fill="url(#cumulativeArea)" />
-                <Path d={todayLine} fill="none" stroke={colors.primary} strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" />
-              </>
-            )}
-
-            {/* "Now" marker, dot at the end of today's line, and the 00:00 → now bar */}
-            {referenceIsToday && (
-              <Line x1={nowX} x2={nowX} y1={PAD.top} y2={barY} stroke={colors.inkMuted} strokeWidth={1.5} />
-            )}
-            {hasReference && (
-              <Circle cx={nowX} cy={y(referenceTotal)} r={5.5} fill={colors.primary} stroke={colors.surface} strokeWidth={2} />
-            )}
-            {hasReference && (
-              <>
-                <Line x1={x(0)} x2={nowX} y1={barY} y2={barY} stroke={colors.primary} strokeWidth={3} strokeLinecap="round" />
-                <Circle cx={nowX} cy={barY} r={4.5} fill={colors.primary} />
-              </>
-            )}
-
-            {/* Time axis: 00:00 · now · 00:00 only */}
-            {!hideStart && (
-              <SvgText x={x(0)} y={CHART_HEIGHT - 6} fontSize={TICK_FONT} fill={colors.inkMuted} textAnchor="start">
-                00:00
-              </SvgText>
-            )}
-            {referenceIsToday && (
-              <SvgText x={nowX} y={CHART_HEIGHT - 6} fontSize={TICK_FONT} fontWeight="700" fill={colors.ink} textAnchor={nowAnchor}>
-                {timeLabel(nowMinute)}
-              </SvgText>
-            )}
-            {!hideEnd && (
-              <SvgText x={x(1440)} y={CHART_HEIGHT - 6} fontSize={TICK_FONT} fill={colors.inkMuted} textAnchor="end">
-                00:00
-              </SvgText>
-            )}
-          </Svg>
-        )}
-      </View>
-
-      <View style={styles.legend}>
-        {hasReference && (
-          <View style={styles.legendItem}>
-            <View style={[styles.legendLine, { backgroundColor: colors.primary }]} />
-            <Text style={styles.legendText}>{referenceIsToday ? 'วันนี้ถึงตอนนี้' : `วันที่ ${formatDate(referenceDate)}`}</Text>
-          </View>
-        )}
+        <View style={styles.total}>
+          <Text style={styles.metricLabel}>
+            {hasReference ? `รวม · ${referenceIsToday ? 'วันนี้' : formatDate(referenceDate)}` : 'ไม่มีบันทึก'}
+          </Text>
+          <Text style={[styles.summaryValue, { color: colors.primary }]}>
+            {hasReference ? formatNumber(referenceTotal) : '–'}
+            <Text style={styles.summaryUnit}> kcal</Text>
+          </Text>
+        </View>
         {comparisonCount > 0 && (
-          <View style={styles.legendItem}>
-            <View style={[styles.legendLine, { backgroundColor: colors.inkFaint }]} />
-            <Text style={styles.legendText}>ค่าเฉลี่ยทั้งวัน · {comparisonCount} วันที่มีบันทึก</Text>
+          <View style={styles.comparison}>
+            <Text style={styles.metricLabel}>{`เฉลี่ยอีก ${comparisonCount} วัน`}</Text>
+            <Text style={[styles.summaryValue, styles.summaryValueMuted]}>
+              {formatNumber(averageDayTotal)}
+              <Text style={styles.summaryUnit}> kcal</Text>
+            </Text>
           </View>
         )}
       </View>
+
+      {hasReference && (
+        <View
+          onLayout={(event) => {
+            const next = Math.round(event?.nativeEvent?.layout?.width || 0);
+            if (next > 0 && next !== width) setWidth(next);
+          }}
+          style={styles.canvas}
+          accessible
+          accessibilityRole="image"
+          accessibilityLabel={`กราฟพลังงานสะสม${referenceDate ? ` ${formatDate(referenceDate)} ${formatNumber(referenceTotal)} กิโลแคลอรี่` : ''}${comparisonCount ? ` ค่าเฉลี่ยทั้งวัน ${formatNumber(averageDayTotal)} กิโลแคลอรี่` : ''}`}
+          accessibilityHint={`เป้าหมายต่อวัน ${Number(goalValue) > 0 ? `${formatNumber(goalValue)} kcal` : 'ยังไม่ได้ตั้งค่า'}. ค่าเฉลี่ยคำนวณจาก ${comparisonCount} วันที่มีบันทึกอื่นในช่วงที่เลือก`}
+        >
+          {width > 0 && (
+            <Svg width={width} height={CHART_HEIGHT}>
+              <Defs>
+                <LinearGradient id="cumulativeArea" x1="0" y1="0" x2="0" y2="1">
+                  <Stop offset="0" stopColor={colors.primary} stopOpacity={0.26} />
+                  <Stop offset="1" stopColor={colors.primary} stopOpacity={0} />
+                </LinearGradient>
+              </Defs>
+
+              {timeTicks.map((minute) => (
+                <Line key={minute} x1={x(minute)} x2={x(minute)} y1={PAD.top} y2={baseY}
+                  stroke={colors.border} strokeDasharray="3,4" />
+              ))}
+              {Array.from({ length: gridCount + 1 }, (_, i) => i / gridCount).map((fraction) => (
+                <React.Fragment key={fraction}>
+                  <Line x1={PAD.left} x2={x(1440)} y1={y(maxY * fraction)} y2={y(maxY * fraction)}
+                    stroke={colors.border} />
+                  <SvgText x={width - 1} y={y(maxY * fraction) + 4} textAnchor="end"
+                    fontSize={TICK_FONT} fill={colors.inkMuted}>
+                    {formatNumber(maxY * fraction)}
+                  </SvgText>
+                </React.Fragment>
+              ))}
+
+              {/* Average day, whole day, grey */}
+              {averagePoints.length > 1 && (
+                <Path d={averageLine} fill="none" stroke={colors.inkFaint} strokeOpacity={0.6} strokeWidth={2} strokeDasharray="5,5" strokeLinecap="round" strokeLinejoin="round" />
+              )}
+
+              {/* Today up to now */}
+              {referencePoints.length > 1 && (
+                <>
+                  <Path d={`${todayLine} L ${nowX} ${baseY} L ${x(0)} ${baseY} Z`} fill="url(#cumulativeArea)" />
+                  <Path d={todayLine} fill="none" stroke={colors.primary} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" />
+                </>
+              )}
+
+              {referencePoints.slice(0, -1).map(({ minute, kcal }) => minute % 180 === 0 && (
+                <Circle key={minute} cx={x(minute)} cy={y(kcal)} r={2} fill={colors.primary} />
+              ))}
+              {hasReference && (
+                <>
+                  <Line x1={nowX} x2={nowX} y1={y(referenceTotal)} y2={barY} stroke={colors.primary} strokeDasharray="3,3" />
+                  <Circle cx={nowX} cy={y(referenceTotal)} r={9} fill={colors.primary} fillOpacity={0.15} />
+                  <Circle cx={nowX} cy={y(referenceTotal)} r={5} fill={colors.primary} stroke={colors.surface} strokeWidth={2} />
+                  <ValueTag x={nowX} y={y(referenceTotal)} width={x(1440) + 6} label={referenceIsToday ? [timeLabel(nowMinute), formatNumber(referenceTotal)].join(' · ') : formatNumber(referenceTotal)} />
+                </>
+              )}
+
+              {timeTicks.map((minute) => (
+                <SvgText key={minute} x={x(minute)} y={CHART_HEIGHT - 6} fontSize={TICK_FONT}
+                  fill={colors.inkMuted} textAnchor={minute === 0 ? 'start' : minute === 1440 ? 'end' : 'middle'}>
+                  {minute === 1440 ? '24:00' : timeLabel(minute)}
+                </SvgText>
+              ))}
+            </Svg>
+          )}
+        </View>
+      )}
 
       {!comparisonCount && hasReference && (
         <Text style={styles.hint}>มีข้อมูลหนึ่งวันในช่วงนี้ จึงยังไม่มีค่าเฉลี่ยเปรียบเทียบ</Text>
