@@ -18,7 +18,7 @@ const NUTRIENT_FIELDS = {
   vitaminC: 'vitaminC_mg',
 };
 
-function normalizeNutritionFood(food) {
+export function normalizeNutritionFood(food) {
   const per100g = Object.fromEntries(
     Object.entries(NUTRIENT_FIELDS).map(([key, field]) => [key, food[field] ?? null])
   );

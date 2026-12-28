@@ -4,6 +4,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Text } from '../components/AppText';
 import { TextInput } from '../components/AppTextInput';
+import ChatAddFood from '../components/ChatAddFood';
+import ChatChoices from '../components/ChatChoices';
 import ChatConsentSheet from '../components/ChatConsentSheet';
 import ChatDayCard, { DayFacts } from '../components/ChatDayCard';
 import ChatDaySheet from '../components/ChatDaySheet';
@@ -16,6 +18,7 @@ import { colors } from '../theme/colors';
 import { askChat, getChatProviders, isOfflineError, setChatConsent } from '../services/atlasService';
 import { todayKey } from '../utils/calculations';
 import { asksAboutDay, cardsInText, dayHeading, dayInText, isNamedDay, messagesToSend, withDay } from '../utils/chatDay';
+import { dishesInTalk, readAddRequest } from '../utils/chatFood';
 import { homeLogsState } from '../utils/homeMeal';
 import { nextDayKey, pastDayParam, previousDayKey } from '../utils/logDate';
 import useChatHistory from '../utils/useChatHistory';
@@ -45,10 +48,13 @@ const dayActions = (day, today) => [
 export default function ChatScreen({ navigation, route }) {
   const { user } = useApp();
   const { profile } = useProfile();
-  const { logsByDay, isLogsLoading, isLogsError, retryLogs } = useFoodLogs();
+  const { logsByDay, isLogsLoading, isLogsError, retryLogs, addFoodLog, removeFoodLog } = useFoodLogs();
+  const logsState = homeLogsState(isLogsLoading, isLogsError);
   // The sample account has no server account, so only the app's own cards work there.
   const hasAccount = isRemoteUser(user);
-  // One entry per question: { id, question, day, cards, reply, source, usedDay, note, pending }.
+  // One entry per question: { id, question, day, cards, reply, source, usedDay, note, pending,
+  // options, add }. `add` is a food to put in the log (see ChatAddFood); without a name it waits
+  // for one of `options`.
   const [items, setItems] = useState([]);
   const history = useChatHistory(items, hasAccount);
   const { isDesktop: wide } = useDeviceLayout();
@@ -90,7 +96,7 @@ export default function ChatScreen({ navigation, route }) {
   const day = pinnedDay ?? today;
   const canAsk = available.includes(provider);
   const shared = consent[provider] === true;
-  const ready = !!draft.trim() && !busy && loaded && canAsk;
+  const ready = !!draft.trim() && !busy && loaded;
   const actions = dayActions(day, today);
 
   const chooseDay = (key) => setPinnedDay(key < todayKey() ? key : null);
@@ -123,7 +129,7 @@ export default function ChatScreen({ navigation, route }) {
     if (!canAsk || (!typed && !mayRead)) {
       addItem({ ...item, note: canAsk
         ? { text: 'AI ไม่ได้รับอนุญาตให้อ่านบันทึก จึงแสดงข้อมูลจากแอปแทน', action: 'เปลี่ยน', request, consent: true }
-        : { text: 'ตอนนี้ใช้ AI ไม่ได้ จึงแสดงข้อมูลจากแอปแทน' } });
+        : { text: cards.length ? 'ตอนนี้ใช้ AI ไม่ได้ จึงแสดงข้อมูลจากแอปแทน' : 'ตอนนี้ใช้ AI ไม่ได้ ยังดูสรุป กราฟ และเพิ่มอาหารได้' } });
       return;
     }
 
@@ -173,7 +179,23 @@ export default function ChatScreen({ navigation, route }) {
   function send() {
     if (!ready) return;
     const question = draft.trim();
-    ask({ question, typed: true, day: dayInText(question, day, todayKey()) });
+    const forDay = dayInText(question, day, todayKey());
+    const wanted = readAddRequest(question);
+    if (wanted) startAdding(question, wanted, forDay);
+    else ask({ question, typed: true, day: forDay });
+  }
+
+  // Shows what would be added; ChatAddFood saves it when the user taps the button there.
+  function startAdding(question, { name, amount, meal }, forDay) {
+    const talk = name ? { names: [name], sure: true } : dishesInTalk(items);
+    const add = { ...amount, ...(meal && { meal }) };
+    setDraft('');
+    setError('');
+    if (talk.names.length > 1) {
+      addItem({ question, day: forDay, cards: [], add, options: talk.names.map((text) => ({ kind: 'dish', text })) });
+    } else {
+      addItem({ question, day: forDay, cards: [], add: { ...add, name: talk.names[0], ...(!talk.sure && { guess: true }) } });
+    }
   }
 
   function runAction({ label, cards, question }) {
@@ -364,7 +386,7 @@ export default function ChatScreen({ navigation, route }) {
               )}
               {item.cards.map((kind) => (
                 <ChatDayCard key={kind} kind={kind} day={item.day} today={today} logsByDay={logsByDay} profile={profile}
-                  logsState={homeLogsState(isLogsLoading, isLogsError)} onRetry={() => retryLogs()} />
+                  logsState={logsState} onRetry={() => retryLogs()} />
               ))}
               {!!item.reply && (
                 <View style={s.bubble}>
@@ -372,6 +394,23 @@ export default function ChatScreen({ navigation, route }) {
                   <Text selectable style={s.body}>{item.reply}</Text>
                   {!!item.usedDay && <DayFacts day={item.usedDay} today={today} logsByDay={logsByDay} profile={profile} />}
                 </View>
+              )}
+              {!!item.options?.length && (
+                <ChatChoices options={item.options} pick={!!item.add} disabled={busy}
+                  onSay={(question) => ask({ question, typed: true, day })}
+                  onAdd={(name) => (item.add
+                    ? changeItem(item.id, { add: { ...item.add, name }, options: undefined })
+                    : startAdding(`เพิ่ม ${name}`, { name }, day))} />
+              )}
+              {!!item.add && !item.options?.length && (
+                <ChatAddFood request={item.add} day={item.day} today={today} logsByDay={logsByDay} logsReady={logsState === 'ready'}
+                  addFoodLog={addFoodLog} removeFoodLog={removeFoodLog}
+                  facts={(key) => <DayFacts day={key} today={today} logsByDay={logsByDay} profile={profile} />}
+                  onSaved={(saved) => changeItem(item.id, { add: { ...item.add, saved } })}
+                  onUndone={() => changeItem(item.id, { add: { ...item.add, saved: undefined } })}
+                  onManual={(target) => navigation.navigate('Tabs', { screen: 'Log', params: {
+                    meal: target.meal, requestedAt: Date.now(), ...(target.day !== today && { dateKey: target.day }),
+                  } })} />
               )}
             </View>
           ))}
@@ -403,7 +442,7 @@ export default function ChatScreen({ navigation, route }) {
           <Text style={s.note}>
             {hasAccount
               ? `${providers[provider]} ได้รับข้อความและ 5 รอบก่อนหน้า · แชทเก็บไว้จนกว่าจะลบ · AI อาจตอบผิดได้`
-              : 'โหมดทดลองดูได้เฉพาะสรุปและกราฟ สมัครหรือเข้าสู่ระบบเพื่อถาม AI'}
+              : 'โหมดทดลองใช้สรุป กราฟ และเพิ่มอาหารได้ สมัครหรือเข้าสู่ระบบเพื่อถาม AI'}
           </Text>
         </View>
       </KeyboardAvoidingView>

@@ -55,6 +55,7 @@ function readTurn(id, turn, isValidDateKey) {
     // A food the user asked to add; `saved` once it is in the log.
     add: add && typeof add === 'object' ? present({
       name: text(add.name, 200),
+      guess: add.guess === true || undefined,
       quantity: amount(add.quantity, 5000),
       unit: text(add.unit, 20),
       meal: oneOf(add.meal, MEALS),

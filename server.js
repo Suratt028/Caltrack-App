@@ -37,6 +37,7 @@ const {
 const { createRateLimiter } = require('./server/rateLimit');
 const { createChatHandler } = require('./server/chat');
 const { createChatDay } = require('./server/chatDay');
+const { createChatFoods } = require('./server/chatFoods');
 const { createChatHistory } = require('./server/chatHistory');
 const { createRedisClient } = require('./server/redisClient');
 const { createWebApp } = require('./server/webApp');
@@ -2382,6 +2383,7 @@ app.post('/api/chat', requireUser, rateLimit({
   keyFn: req => req.user?.id || req.admin.email,
   message: 'ส่งครบ 30 ข้อความในหนึ่งชั่วโมงแล้ว กรุณาลองใหม่ภายหลัง',
 }), chatDay.load, createChatHandler());
+app.get('/api/chat/foods', createChatFoods({ findFoodCandidates, isConfidentMatch, sendServerError }));
 const chatHistory = createChatHistory({ isValidDateKey, sendServerError });
 app.get('/api/chat/conversations', requireUser, chatHistory.list);
 app.delete('/api/chat/conversations', requireUser, chatHistory.removeAll);

@@ -237,6 +237,7 @@ POST   /api/ai/scan
 GET    /api/chat/providers         # ผู้ให้บริการที่ใช้ได้ และการยินยอมของบัญชีนี้
 PUT    /api/chat/consent           # { provider, allow }
 POST   /api/chat                   # { messages, provider, day? } ใส่ day เพื่อให้ AI อ่านบันทึกของวันนั้น
+GET    /api/chat/foods?name=       # เมนูที่พูดถึงในแชต จับคู่กับฐานข้อมูลอาหาร
 GET    /api/chat/conversations     # ประวัติแชตของบัญชีนี้ (DELETE = ลบทั้งหมด)
 GET    /api/chat/conversations/:id # DELETE = ลบบทสนทนานี้
 PUT    /api/chat/conversations/:id/turns/:turnId  # เก็บหรือแก้หนึ่งคำถามพร้อมคำตอบ
