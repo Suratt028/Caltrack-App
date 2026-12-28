@@ -35,7 +35,7 @@ const {
   visibleAnnouncements,
 } = require('./server/announcements');
 const { createRateLimiter } = require('./server/rateLimit');
-const { createChatHandler } = require('./server/chat');
+const { createChatHandler, configuredProviders } = require('./server/chat');
 const { createRedisClient } = require('./server/redisClient');
 const { createWebApp } = require('./server/webApp');
 const { productionProblems } = require('./server/productionCheck');
@@ -2370,6 +2370,10 @@ const guestScanLimit = rateLimit({
   name: 'guest-scan', windowMs: 24 * 60 * MINUTE_MS, max: GUEST_TRIAL_SCANS_PER_DAY, keyFn: clientIp,
 });
 
+app.get('/api/chat/providers', requireUser, (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json({ providers: configuredProviders() });
+});
 app.post('/api/chat', requireUser, rateLimit({
   name: 'chat', windowMs: 60 * MINUTE_MS, max: 30,
   keyFn: req => req.user?.id || req.admin.email,
