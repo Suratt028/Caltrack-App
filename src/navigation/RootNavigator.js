@@ -8,6 +8,7 @@ import { colors } from '../theme/colors';
 import navStyles from '../style/NavigationStyles';
 
 import HomeScreen from '../screens/HomeScreen';
+import ChatScreen from '../screens/ChatScreen';
 import LogScreen from '../screens/LogScreen';
 import ScanScreen from '../screens/ScanScreen';
 import TrendsScreen from '../screens/TrendsScreen';
@@ -49,6 +50,7 @@ const WEB_LINKING = {
           Profile: 'profile',
         },
       },
+      Chat: 'chat',
       Portion: {
         path: 'log/portion/:foodId',
         // The food object can't live in a URL; React Navigation drops 'undefined'
@@ -141,6 +143,7 @@ export default function RootNavigator() {
         {/* The tab navigator lives under the "Tabs" route so flow screens can
             be pushed on top and still navigate back into a specific tab. */}
         <Stack.Screen name="Tabs" component={Tabs} />
+        <Stack.Screen name="Chat" component={ChatScreen} />
         <Stack.Screen name="Portion" component={PushedPortion} options={{ contentStyle: WEB_PORTION_FRAME }} />
       </Stack.Navigator>
     </NavigationContainer>
