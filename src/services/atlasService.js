@@ -59,8 +59,12 @@ export async function fetchWithTimeout(url, options = {}, { timeoutMs = 10000, t
   }
 }
 
-export function askChat(messages) {
-  return requestJson('/chat', { method: 'POST', body: JSON.stringify({ messages }) }, 35000);
+export function getChatProviders() {
+  return requestJson('/chat/providers');
+}
+
+export function askChat(messages, provider = 'gemini') {
+  return requestJson('/chat', { method: 'POST', body: JSON.stringify({ messages, provider }) }, 35000);
 }
 
 async function requestJson(path, options = {}, timeoutMs = 10000) {
