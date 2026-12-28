@@ -59,14 +59,18 @@ export async function fetchWithTimeout(url, options = {}, { timeoutMs = 10000, t
   }
 }
 
-async function requestJson(path, options = {}) {
+export function askChat(messages) {
+  return requestJson('/chat', { method: 'POST', body: JSON.stringify({ messages }) }, 35000);
+}
+
+async function requestJson(path, options = {}, timeoutMs = 10000) {
   // A 401 from sign-in/registration means wrong credentials, not an expired session.
   const usesUserToken = !options.headers?.Authorization && Boolean(authToken) && !path.startsWith('/auth/');
 
   const response = await fetchWithTimeout(`${API_BASE_URL}${path}`, {
     ...options,
     headers: options.headers || authHeaders({ 'Content-Type': 'application/json' }),
-  });
+  }, { timeoutMs });
 
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) {
