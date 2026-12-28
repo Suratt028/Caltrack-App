@@ -1,18 +1,56 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { createChatHandler } = require('../server/chat');
+const { createChatHandler, configuredProviders } = require('../server/chat');
+
+test('provider list returns names only and requires both Cloudflare settings', () => {
+  const env = { GEMINI_API_KEY: 'fake', OPENAI_API_KEY: ' ', CLOUDFLARE_API_TOKEN: 'fake' };
+  assert.deepEqual(configuredProviders(env), ['gemini']);
+  assert.deepEqual(configuredProviders({ ...env, CLOUDFLARE_ACCOUNT_ID: 'fake' }), ['gemini', 'cloudflare']);
+});
 
 const user = { role: 'user', content: 'แนะนำมื้อเช้า' };
-async function run(messages, fetchImpl, apiKey = 'test-key') {
+async function run(messages, fetchImpl, apiKey = 'test-key', provider, env = {}) {
   const res = {
     code: 200,
     set(name, value) { this[name] = value; },
     status(code) { this.code = code; return this; },
     json(body) { this.body = body; },
   };
-  await createChatHandler({ apiKey, fetchImpl })({ body: { messages, email: 'private' } }, res);
+  await createChatHandler({ env, apiKey, fetchImpl })({ body: { messages, provider, email: 'private' } }, res);
   return res;
 }
+
+for (const [provider, host, key] of [
+  ['groq', 'api.groq.com', 'GROQ_API_KEY'],
+  ['openai', 'api.openai.com', 'OPENAI_API_KEY'],
+  ['openrouter', 'openrouter.ai', 'OPENROUTER_API_KEY'],
+  ['cloudflare', 'api.cloudflare.com', 'CLOUDFLARE_API_TOKEN'],
+]) {
+  test(provider + ' sends only chat text to the selected host', async () => {
+    const calls = [];
+    const mock = async (url, options) => {
+      calls.push([url, options]);
+      return Response.json({ choices: [{ message: { content: 'ok' }, finish_reason: 'stop' }] });
+    };
+    const env = { [key]: 'dummy', CLOUDFLARE_ACCOUNT_ID: 'account' };
+    const result = await run([{ ...user, profile: 'private' }], mock, '', provider, env);
+    assert.deepEqual(result.body, { reply: 'ok' });
+    assert.equal(calls.length, 1);
+    const [[url, options]] = calls;
+    assert.equal(new URL(url).hostname, host);
+    assert.equal(options.headers.Authorization, 'Bearer dummy');
+    assert.deepEqual(JSON.parse(options.body).messages[1], user);
+    assert.ok(!options.body.includes('private'));
+    assert.equal((await run([user], mock, 'gemini-key', provider)).code, 503);
+    assert.equal(calls.length, 1);
+  });
+}
+
+test('reject arbitrary provider names without contacting an endpoint', async () => {
+  for (const provider of ['__proto__', 'constructor', 'https://example.org', ['openai']]) {
+    assert.equal((await run([user], null, '', provider)).code, 400);
+  }
+});
 
 test('chat sends only bounded conversation text and its own instructions', async () => {
   let request;
