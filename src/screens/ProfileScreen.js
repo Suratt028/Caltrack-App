@@ -21,6 +21,7 @@ import {
   isValidExercise,
 } from '../utils/calculations';
 import { confirmAction } from '../utils/confirm';
+import { numberError } from '../utils/profileValidation';
 import Card from '../components/Card';
 import PrimaryButton from '../components/PrimaryButton';
 import Banner from '../components/Banner';
@@ -45,6 +46,7 @@ export default function ProfileScreen() {
   const { isDesktop: wide } = useDeviceLayout();
   const isDesktop = Platform.OS === 'web' && wide;
   const [displayName, setDisplayName] = useState(profile.displayName || user?.displayName || '');
+  const [age, setAge] = useState(String(profile.age));
   const [weightKg, setWeightKg] = useState(String(profile.weightKg));
   const [workActivityLevel, setWorkActivityLevel] = useState(profile.workActivityLevel || '');
   const [exerciseDaysPerWeek, setExerciseDaysPerWeek] = useState(String(profile.exerciseDaysPerWeek ?? 0));
@@ -69,15 +71,24 @@ export default function ProfileScreen() {
     setWeightKg(String(profile.weightKg));
   }, [profile.weightKg]);
 
+  useEffect(() => {
+    setAge(String(profile.age));
+  }, [profile.age]);
+
+  const ageChanged = age.trim() !== String(profile.age);
+  // An older account may hold a fractional age; it only has to be corrected when edited.
+  const ageError = ageChanged ? numberError(age, 'age') : '';
+  // Everything on this page follows the typed age, so its effects show before saving.
+  const ageValue = ageError ? Number(profile.age) : Number(age);
   const weightValue = Number(weightKg);
   const weightValid = /^\d+(?:\.\d+)?$/.test(weightKg.trim()) && weightValue >= 20 && weightValue <= 400;
   const exerciseDays = Number(exerciseDaysPerWeek);
   const exerciseDuration = Number(exerciseMinutes);
   const exerciseValid = isValidExercise(exerciseDaysPerWeek, exerciseMinutes);
   const bmi = calculateBMI(weightValid ? weightValue : profile.weightKg, profile.heightCm);
-  const bmiCategory = Number(profile.age) >= 18 ? getBMICategory(bmi) : null;
-  const recommendedGoal = getBMIRecommendedGoal(profile.age, bmi);
-  const restrictLossGoal = bmiCategory?.key === 'low' || Number(profile.age) < 18;
+  const bmiCategory = ageValue >= 18 ? getBMICategory(bmi) : null;
+  const recommendedGoal = getBMIRecommendedGoal(ageValue, bmi);
+  const restrictLossGoal = bmiCategory?.key === 'low' || ageValue < 18;
   const availableGoals = useMemo(
     () => (restrictLossGoal ? GOALS.filter((item) => item.key !== 'lose') : GOALS),
     [restrictLossGoal]
@@ -85,6 +96,10 @@ export default function ProfileScreen() {
   // BMI only suggests a goal; it must never replace the one the user saved.
   const wantedGoal = pickedGoal || profile.goal;
   const selectedGoal = availableGoals.some((item) => item.key === wantedGoal) ? wantedGoal : recommendedGoal;
+  // "lose" goes away under 18 or at a low BMI: say what it was replaced with.
+  const goalNotice = wantedGoal === 'lose' && selectedGoal !== 'lose'
+    ? `${ageValue < 18 ? 'อายุต่ำกว่า 18 ปี' : 'BMI ต่ำกว่าเกณฑ์'} ใช้เป้าหมายลดน้ำหนักไม่ได้ เลือก “${GOALS.find((item) => item.key === selectedGoal)?.label}” ให้แทน เปลี่ยนเป็นเป้าหมายอื่นในรายการได้`
+    : '';
 
   // Live preview computed with the same helpers the app uses when saving,
   // so people can see how their choices change the daily targets.
@@ -92,6 +107,7 @@ export default function ProfileScreen() {
     try {
       const result = buildProfileGoals({
         ...profile,
+        age: ageValue,
         weightKg: weightValid ? weightValue : profile.weightKg,
         // Accounts from before the work-activity question keep the goals Home shows
         // until they answer it; '' would count as an unknown level.
@@ -107,7 +123,7 @@ export default function ProfileScreen() {
       return { preview: null, previewError: error instanceof RangeError
         ? error.message : 'ไม่สามารถคำนวณเป้าหมายได้ กรุณาตรวจสอบข้อมูลโปรไฟล์' };
     }
-  }, [profile, weightValue, weightValid, workActivityLevel, exerciseDays, exerciseDuration, exerciseValid, exerciseIntensity, selectedGoal]);
+  }, [profile, ageValue, weightValue, weightValid, workActivityLevel, exerciseDays, exerciseDuration, exerciseValid, exerciseIntensity, selectedGoal]);
 
   // One preset card per real GOALS option, each showing what that goal would
   // produce for the current body data + activity level.
@@ -120,12 +136,12 @@ export default function ProfileScreen() {
         label: item.label,
         kcal,
         macroGoals: calculateAgeBasedMacroGoals(kcal, {
-          age: profile.age,
+          age: ageValue,
           weightKg: weightValid ? weightValue : profile.weightKg,
         }),
       };
     });
-  }, [preview, profile.age, profile.weightKg, weightValid, weightValue, availableGoals]);
+  }, [preview, ageValue, profile.weightKg, weightValid, weightValue, availableGoals]);
 
   const activeActivity = WORK_ACTIVITY_LEVELS.find((item) => item.key === workActivityLevel);
   const activeGoal = GOALS.find((item) => item.key === selectedGoal);
@@ -135,12 +151,13 @@ export default function ProfileScreen() {
   };
 
   const save = async () => {
-    if (!weightValid || !exerciseValid || !workActivityLevel || !selectedGoal || saving) return;
+    if (ageError || !weightValid || !exerciseValid || !workActivityLevel || !selectedGoal || saving) return;
     setSaving(true);
     setSaveError('');
     try {
       const profilePatch = {
         displayName: displayName.trim() || profile.displayName || user?.displayName || 'ผู้ใช้ CalTrack',
+        age: ageValue,
         weightKg: weightValue,
         activityLevel: workActivityLevel,
         workActivityLevel,
@@ -154,6 +171,8 @@ export default function ProfileScreen() {
       } else {
         await updateProfile(profilePatch);
       }
+      // The saved goal is the choice now; an older pick must not come back with the next edit.
+      setPickedGoal(null);
       setSaved(true);
     } catch (error) {
       setSaveError(error?.message || 'บันทึกเป้าหมายไม่สำเร็จ กรุณาลองใหม่อีกครั้ง');
@@ -230,8 +249,28 @@ export default function ProfileScreen() {
           ใช้คำนวณอัตราการเผาผลาญพื้นฐาน (BMR) ยิ่งตรงกับความจริง เป้าหมายยิ่งแม่นยำ
         </Text>
         <View style={styles.row}><Text style={styles.label}>เพศ</Text><Text style={styles.value}>{profile.gender === 'male' ? 'ชาย' : 'หญิง'}</Text></View>
-        <View style={styles.row}><Text style={styles.label}>อายุ</Text><Text style={styles.value}>{profile.age} ปี</Text></View>
         <View style={styles.row}><Text style={styles.label}>ส่วนสูง</Text><Text style={styles.value}>{profile.heightCm} ซม.</Text></View>
+        <View style={[styles.row, { flexDirection: 'column', alignItems: 'stretch' }]}>
+          <Text style={styles.label}>อายุ (ปี)</Text>
+          <TextInput
+            editable={!saving}
+            style={[styles.input, !!ageError && styles.inputError]}
+            keyboardType="number-pad"
+            value={age}
+            onChangeText={(text) => {
+              setAge(text);
+              clearSaved();
+            }}
+            maxLength={5}
+            accessibilityLabel="อายุ หน่วยปี"
+          />
+          <Text style={[styles.inputHint, !!ageError && styles.inputHintError]}>
+            {ageError || (ageChanged && preview
+              ? `เป้าหมายใหม่ ${preview.calorieGoal.toLocaleString('th-TH')} kcal/วัน กด “บันทึกเป้าหมาย” เพื่อใช้`
+              : 'กรอกเป็นจำนวนเต็ม เช่น 25')}
+          </Text>
+          {ageChanged && !!goalNotice && <Banner tone="warning" message={goalNotice} style={styles.fieldNotice} />}
+        </View>
         <View style={[styles.row, styles.rowLast, { flexDirection: 'column', alignItems: 'stretch' }]}>
           <Text style={styles.label}>น้ำหนักปัจจุบัน (กก.)</Text>
           <TextInput
@@ -259,7 +298,7 @@ export default function ProfileScreen() {
       <BmiReferenceCard
         bmi={bmi}
         category={bmiCategory}
-        age={profile.age}
+        age={ageValue}
         heightCm={profile.heightCm}
         style={styles.cardSpacing}
       />
@@ -390,6 +429,7 @@ export default function ProfileScreen() {
         <Text style={styles.sectionHint}>
           ระบบแนะนำเป้าหมายจาก BMI แต่ใช้ค่าที่คุณเลือกเสมอ · BMI เป็นเพียงเกณฑ์คัดกรอง
         </Text>
+        <Banner tone="warning" message={goalNotice} style={styles.fieldNotice} />
         {availableGoals.map((item, index) => {
           const active = selectedGoal === item.key;
           return (
@@ -438,7 +478,7 @@ export default function ProfileScreen() {
             <Text style={styles.goalNote}>
               โปรตีนคำนวณจากน้ำหนัก × ค่าอ้างอิงตามวัย (ผู้ใหญ่ 19 ปีขึ้นไปใช้ 0.8 กรัม/กก./วัน) แล้วแบ่งพลังงานที่เหลือเป็นคาร์บ 60% และไขมัน 40% เป็นค่าอ้างอิงทั่วไป ไม่ใช่เป้าหมายเฉพาะสำหรับเพิ่มกล้ามเนื้อหรือรักษาโรค
             </Text>
-            {Number(profile.age) < 18 ? (
+            {ageValue < 18 ? (
               <Text style={styles.goalNote}>อายุต่ำกว่า 18 ปี สูตรพลังงานในแอปเป็นเพียงค่าประมาณ ควรปรึกษาแพทย์หรือนักกำหนดอาหารก่อนใช้เป้าหมาย</Text>
             ) : null}
             <Text style={styles.goalNote}>
@@ -494,8 +534,8 @@ export default function ProfileScreen() {
             title="บันทึกเป้าหมาย"
             onPress={save}
             loading={saving}
-            disabled={saving || !weightValid || !exerciseValid || !workActivityLevel || !selectedGoal}
-            accessibilityHint="บันทึกชื่อ น้ำหนัก กิจกรรมจากงาน การออกกำลังกาย และเป้าหมายที่เลือกไว้"
+            disabled={saving || !!ageError || !weightValid || !exerciseValid || !workActivityLevel || !selectedGoal}
+            accessibilityHint="บันทึกชื่อ อายุ น้ำหนัก กิจกรรมจากงาน การออกกำลังกาย และเป้าหมายที่เลือกไว้"
             style={styles.actionBtn}
           />
         </View>

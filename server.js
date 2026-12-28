@@ -42,6 +42,7 @@ const { createRateLimiter } = require('./server/rateLimit');
 const { createRedisClient } = require('./server/redisClient');
 const { createWebApp } = require('./server/webApp');
 const { productionProblems } = require('./server/productionCheck');
+const { profileProblem } = require('./server/profileRules');
 
 // Optional. Shares rate-limit counters across server instances (see server/rateLimit.js).
 const redisClient = createRedisClient(process.env.REDIS_URL);
@@ -1763,6 +1764,9 @@ app.get('/api/profiles/:userId', requireSelf, async (req, res) => {
 
 app.put('/api/profiles/:userId', requireSelf, async (req, res) => {
   try {
+    const stored = await Profile.findOne({ userId: req.params.userId }, { age: 1, goal: 1 }).lean();
+    const problem = profileProblem(stored, req.body || {});
+    if (problem) return res.status(400).json({ error: problem, code: 'INVALID_PROFILE' });
     const payload = { ...req.body, userId: req.params.userId, updatedAt: new Date() };
     const profile = await Profile.findOneAndUpdate({ userId: req.params.userId }, payload, { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true });
     res.json({ profile });
@@ -1798,7 +1802,7 @@ app.put('/api/weights/:userId/:dateKey', requireSelf, async (req, res) => {
       return res.status(400).json({ error: 'weightKg must be between 20 and 400' });
     }
     const patch = req.body.profilePatch;
-    const numeric = ['weightKg', 'kcalGoal', 'proteinGoal', 'carbsGoal', 'fatGoal', 'exerciseDaysPerWeek', 'exerciseMinutes'];
+    const numeric = ['age', 'weightKg', 'kcalGoal', 'proteinGoal', 'carbsGoal', 'fatGoal', 'exerciseDaysPerWeek', 'exerciseMinutes'];
     const strings = ['name', 'activityLevel', 'workActivityLevel', 'exerciseIntensity', 'goal'];
     if (patch !== undefined && (
       !isAroundToday(dateKey) || !patch || typeof patch !== 'object' || Array.isArray(patch)
@@ -1807,6 +1811,11 @@ app.put('/api/weights/:userId/:dateKey', requireSelf, async (req, res) => {
         : !numeric.includes(key) || !Number.isFinite(value) || value < 0)
       || (patch.weightKg !== undefined && patch.weightKg !== weightKg)
     )) return res.status(400).json({ error: 'Invalid profilePatch for today' });
+    if (patch) {
+      const stored = await Profile.findOne({ userId }, { age: 1, goal: 1 }).lean();
+      const problem = profileProblem(stored, patch);
+      if (problem) return res.status(400).json({ error: problem, code: 'INVALID_PROFILE' });
+    }
 
     const updatedAt = new Date();
     const saveWeight = (session) => WeightLog.findOneAndUpdate(
