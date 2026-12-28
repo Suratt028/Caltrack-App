@@ -18,7 +18,7 @@ import { homeLogsState } from '../utils/homeMeal';
 import { nextDayKey, pastDayParam, previousDayKey } from '../utils/logDate';
 
 const providers = {
-  gemini: 'Gemini', groq: 'Groq', openai: 'OpenAI', openrouter: 'OpenRouter', cloudflare: 'Cloudflare',
+  cloudflare: 'Cloudflare', groq: 'Groq', openai: 'OpenAI', openrouter: 'OpenRouter', gemini: 'Gemini',
 };
 
 // General questions, put in the box to edit before sending.
@@ -46,8 +46,8 @@ export default function ChatScreen({ navigation, route }) {
   // One entry per question: { id, question, day, cards, reply, source, usedDay, note }.
   const [items, setItems] = useState([]);
   const [pinnedDay, setPinnedDay] = useState(() => pastDayParam(route.params?.day)); // null = today
-  const [provider, setProvider] = useState('gemini');
-  const [available, setAvailable] = useState(hasAccount ? ['gemini'] : []);
+  const [provider, setProvider] = useState('cloudflare');
+  const [available, setAvailable] = useState(hasAccount ? ['cloudflare'] : []);
   // { [provider]: true | false }; missing = not asked yet.
   const [consent, setConsent] = useState({});
   const [loaded, setLoaded] = useState(!hasAccount);
@@ -56,11 +56,12 @@ export default function ChatScreen({ navigation, route }) {
     let active = true;
     getChatProviders().then(result => {
       if (!active || !Array.isArray(result.providers)) return;
-      const ids = Object.keys(providers).filter(id => result.providers.includes(id));
+      // The server's order: its first one answers unless the user picks another.
+      const ids = result.providers.filter(id => providers[id]);
       setAvailable(ids);
       setConsent(result.consent || {});
-      if (ids.length && !ids.includes('gemini')) setProvider(ids[0]);
-    }).catch(() => { /* Older servers support Gemini only. */ })
+      if (ids.length) setProvider(ids[0]);
+    }).catch(() => { /* Asking still works when the default is set up; the server decides. */ })
       .finally(() => active && setLoaded(true));
     return () => { active = false; };
   }, [hasAccount]);
@@ -92,8 +93,9 @@ export default function ChatScreen({ navigation, route }) {
   const changeItem = (id, patch) => setItems((current) => current.map((item) => (item.id === id ? { ...item, ...patch } : item)));
   const removeItem = (id) => setItems((current) => current.filter((item) => item.id !== id));
 
-  // request: { question, day, typed }. allowed: the consent, when it was given just now.
-  async function ask(request, allowed = consent[provider]) {
+  // request: { question, day, typed }. `using` and `allowed`: the provider and its consent, when
+  // they were chosen just now.
+  async function ask(request, using = provider, allowed = consent[using]) {
     if (sending.current) return;
     const { question, typed } = request;
     const cards = typed ? cardsInText(question) : [];
@@ -121,27 +123,29 @@ export default function ChatScreen({ navigation, route }) {
     const id = addItem(item);
     try {
       const messages = messagesToSend(items, question, { day: request.day, shared: mayRead });
-      const { reply, day: usedDay } = await askChat(messages, provider, mayRead ? request.day : undefined);
+      const { reply, day: usedDay } = await askChat(messages, using, mayRead ? request.day : undefined);
       if (!reply) throw new Error();
-      changeItem(id, { reply, source: provider, usedDay });
+      changeItem(id, { reply, source: using, usedDay });
     } catch (e) {
       const message = isOfflineError(e) ? 'เชื่อมต่อไม่ได้ กรุณาตรวจสอบอินเทอร์เน็ตแล้วส่งอีกครั้ง'
         : [400, 429, 503].includes(e.status) ? e.message : 'ส่งข้อความไม่ได้ กรุณาลองอีกครั้ง';
+      // Offered, never done alone: the user chooses who gets the question and the log.
+      const other = e.status === 503 ? available.find((name) => name !== using) : undefined;
       if (e.code === 'CHAT_CONSENT_REQUIRED') {
         // Withdrawn on another device.
         removeItem(id);
         if (typed) setDraft(question);
-        setConsent(({ [provider]: _, ...rest }) => rest);
+        setConsent(({ [using]: _, ...rest }) => rest);
         setAsking({ request });
       } else if (aboutDay) {
         changeItem(id, {
           cards: cards.length ? cards : ['summary'],
-          note: { text: `${message} ระหว่างนี้ดูข้อมูลจากแอปได้`, action: 'ถามอีกครั้ง', request },
+          note: { text: `${message} ระหว่างนี้ดูข้อมูลจากแอปได้`, action: other ? `ถาม ${providers[other]} แทน` : 'ถามอีกครั้ง', request, other },
         });
       } else {
         removeItem(id);
         setDraft(question);
-        setError(message);
+        setError(other ? `${message} หรือเลือก ${providers[other]} ด้านบนแล้วส่งอีกครั้ง` : message);
       }
     } finally {
       sending.current = false;
@@ -163,8 +167,10 @@ export default function ChatScreen({ navigation, route }) {
   function runNote(item) {
     if (item.note.consent) setAsking({ request: item.note.request });
     else {
+      const { request, other = provider } = item.note;
       removeItem(item.id);
-      ask(item.note.request);
+      setProvider(other);
+      ask(request, other);
     }
   }
 
@@ -176,7 +182,7 @@ export default function ChatScreen({ navigation, route }) {
       const saved = await setChatConsent(provider, allow);
       setConsent(saved.consent);
       setAsking(null);
-      if (request) ask(request, allow);
+      if (request) ask(request, provider, allow);
     } catch (e) {
       setAsking({ request, error: isOfflineError(e) ? e.message : 'บันทึกคำตอบไม่สำเร็จ กรุณาลองอีกครั้ง' });
     } finally {
@@ -249,8 +255,9 @@ export default function ChatScreen({ navigation, route }) {
         </View>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.providerRow}
           contentContainerStyle={s.providers} accessibilityRole="radiogroup" accessibilityLabel="เลือกผู้ให้บริการ AI">
-          {/* Usable ones first, so nothing useful starts off screen. */}
-          {Object.entries(providers).sort(([a], [b]) => available.includes(b) - available.includes(a)).map(([id, name]) => (
+          {/* Usable ones first, so nothing useful starts off screen. Gemini scans food and is only
+              shown when it is the one answering here. */}
+          {Object.entries(providers).filter(([id]) => id !== 'gemini' || available.includes(id)).sort(([a], [b]) => available.includes(b) - available.includes(a)).map(([id, name]) => (
             <Pressable key={id} accessibilityRole="radio"
               accessibilityLabel={available.includes(id) ? name : `${name} ยังไม่พร้อมใช้งาน`}
               accessibilityState={{ checked: provider === id, disabled: busy || !available.includes(id) }}

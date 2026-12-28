@@ -1,5 +1,6 @@
 const baseRules = [
-  'คุณคือผู้ช่วย CalTrack AI ตอบภาษาของผู้ใช้ เริ่มต้นด้วยภาษาไทย ใช้ข้อความธรรมดา กระชับ เป็นมิตร',
+  'คุณคือผู้ช่วย CalTrack AI ตอบภาษาของผู้ใช้ เริ่มต้นด้วยภาษาไทย กระชับ เป็นมิตร ไม่ต้องทักทาย ใช้คำสุภาพ "ครับ" ไม่ใช้ "ค่ะ" หรือ "คะ"',
+  'ตอบเป็นข้อความธรรมดาไม่เกิน 6 ประโยค ห้ามใช้ Markdown เช่น ** # หรือตาราง เพราะแอปแสดงเครื่องหมายเหล่านั้นตามตัว',
   'ช่วยเรื่องอาหาร เมนู และการใช้งาน CalTrackApp ระบุปริมาณและสมมติฐานเมื่อประมาณสารอาหาร',
   'ห้ามอ้างว่าทำรายการในแอปได้',
   'ไม่วินิจฉัยโรค ไม่แนะนำให้อดอาหาร งดมื้อ กินน้อยมาก หรือลดน้ำหนักแบบเสี่ยง แนะนำให้ปรึกษาแพทย์หรือนักกำหนดอาหารเมื่อเหมาะสม',
@@ -35,34 +36,51 @@ function withDayData(messages, day) {
 
 const { PROVIDERS } = require('./backupScan');
 
+// In the order the app offers them: the first one that is set up answers by default.
+// Chosen by asking both in Thai, see docs/chat-providers.md.
 const compatible = {
-  groq: { ...PROVIDERS.groq, model: 'llama-3.3-70b-versatile' },
-  openrouter: PROVIDERS.openrouter,
-  cloudflare: PROVIDERS.cloudflare,
-  openai: { env: ['OPENAI_API_KEY'], url: () => 'https://api.openai.com/v1/chat/completions', model: 'gpt-4.1-mini' },
+  cloudflare: { ...PROVIDERS.cloudflare, body: { ...PROVIDERS.cloudflare.body, max_tokens: 950 } },
+  groq: { ...PROVIDERS.groq, model: 'openai/gpt-oss-120b', body: { reasoning_effort: 'low', max_completion_tokens: 950 } },
+  openai: {
+    env: ['OPENAI_API_KEY'],
+    url: () => 'https://api.openai.com/v1/chat/completions',
+    model: 'gpt-4.1-mini',
+    body: { store: false, max_completion_tokens: 950 },
+  },
+  openrouter: { ...PROVIDERS.openrouter, body: { max_tokens: 950 } },
 };
+
+const isSetUp = (name, env) => compatible[name].env.every(key => env[key]?.trim());
 
 const isChatProvider = (name) => typeof name === 'string' && (name === 'gemini' || Object.hasOwn(compatible, name));
 
+// Cloudflare left 2 of 40 test questions hanging; the other answers took 8 s at most. So a
+// question that hangs is asked once more.
+const TRY_MS = 15000;
+
 async function compatibleReply(name, turns, instructions, env, fetchImpl) {
   const provider = compatible[name];
-  if (!provider.env.every(key => env[key]?.trim())) return null;
-  const response = await fetchImpl(provider.url(env), {
+  if (!isSetUp(name, env)) return null;
+  const request = {
     method: 'POST',
     headers: { Authorization: 'Bearer ' + env[provider.env[0]].trim(), 'Content-Type': 'application/json' },
-    signal: AbortSignal.timeout(30000),
     body: JSON.stringify({
       model: env[name.toUpperCase() + '_CHAT_MODEL']?.trim() || provider.model,
-      ...(name === 'openai' ? { store: false, max_completion_tokens: 950 } : { max_tokens: 950 }),
-      ...(name === 'cloudflare' ? provider.body : {}),
+      ...provider.body,
       messages: [{ role: 'system', content: instructions }, ...turns],
     }),
-  });
-  if (!response.ok) {
+  };
+  const send = async () => {
+    const response = await fetchImpl(provider.url(env), { ...request, signal: AbortSignal.timeout(TRY_MS) });
+    if (response.ok) return response.json();
     console.warn('Chat provider HTTP status', name, response.status);
     return null;
-  }
-  const choice = (await response.json())?.choices?.[0];
+  };
+  const data = await send().catch((error) => {
+    if (error.name !== 'TimeoutError') throw error;
+    return send();
+  });
+  const choice = data?.choices?.[0];
   if (choice?.finish_reason && !['stop', 'length'].includes(choice.finish_reason)) return null;
   const text = choice?.message?.content;
   return typeof text === 'string' ? text.trim().slice(0, 4000) : null;
@@ -79,7 +97,7 @@ function createChatHandler({ env = process.env, apiKey = env.GEMINI_API_KEY, fet
       return res.status(400).json({ error: 'ตรวจสอบข้อความอีกครั้ง พิมพ์ได้ไม่เกิน 1,000 ตัวอักษร' });
     }
     const unavailable = () => res.status(503).json({ error: 'แชท AI ยังไม่พร้อมใช้งาน กรุณาลองใหม่ภายหลัง' });
-    const provider = req.body.provider ?? 'gemini';
+    const provider = req.body.provider ?? defaultProvider(env);
     if (!isChatProvider(provider)) {
       return res.status(400).json({ error: 'ไม่พบผู้ให้บริการ AI ที่เลือก' });
     }
@@ -92,7 +110,7 @@ function createChatHandler({ env = process.env, apiKey = env.GEMINI_API_KEY, fet
         const reply = await compatibleReply(provider, turns, instructions, env, fetchImpl);
         return reply ? answered(reply) : unavailable();
       }
-      if (!apiKey?.trim()) return unavailable();
+      if (!apiKey?.trim() || defaultProvider(env) !== 'gemini') return unavailable();
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
       const response = await fetchImpl(url, {
         method: 'POST',
@@ -124,11 +142,15 @@ function createChatHandler({ env = process.env, apiKey = env.GEMINI_API_KEY, fet
   };
 }
 
+/**
+ * Who may answer in the chat, the default first. Gemini is kept for food scans: its free quota is
+ * small and its free terms bar personal data. It chats only when nothing else is set up.
+ */
 function configuredProviders(env = process.env) {
-  return [
-    ...(env.GEMINI_API_KEY?.trim() ? ['gemini'] : []),
-    ...Object.keys(compatible).filter(name => compatible[name].env.every(key => env[key]?.trim())),
-  ];
+  const others = Object.keys(compatible).filter(name => isSetUp(name, env));
+  return others.length || !env.GEMINI_API_KEY?.trim() ? others : ['gemini'];
 }
 
-module.exports = { createChatHandler, configuredProviders, isChatProvider };
+const defaultProvider = (env = process.env) => configuredProviders(env)[0] ?? 'gemini';
+
+module.exports = { createChatHandler, configuredProviders, defaultProvider, isChatProvider };

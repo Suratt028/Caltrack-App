@@ -16,6 +16,13 @@ const RECEIVERS = {
   cloudflare: 'Cloudflare',
 };
 
+// What the provider's own pages said on 29 Dec 2026, links in docs/chat-providers.md.
+const KEEPS = {
+  gemini: 'Google อาจให้คนอ่านข้อความและนำไปพัฒนาบริการเมื่อใช้แบบฟรี',
+  cloudflare: 'Cloudflare ระบุว่าไม่เก็บข้อความหลังตอบเสร็จ และไม่นำไปฝึก AI',
+  groq: 'Groq ระบุว่าไม่นำข้อความไปฝึก AI แต่อาจเก็บไว้ไม่เกิน 30 วันเพื่อตรวจปัญหาหรือการใช้งานผิดกติกา',
+};
+
 function Point({ icon, children }) {
   return (
     <View style={styles.point}>
@@ -42,9 +49,7 @@ export default function ChatConsentSheet({ visible, provider, saving, error, onA
         </Point>
         <Point icon="shield-checkmark-outline">ไม่ส่ง: ชื่อ อีเมล รหัสบัญชี อายุ น้ำหนัก และรูปภาพ</Point>
         <Point icon="eye-outline">
-          {provider === 'gemini'
-            ? 'Google อาจให้คนอ่านข้อความและนำไปพัฒนาบริการเมื่อใช้แบบฟรี อย่าใส่ข้อมูลส่วนตัวในชื่ออาหารหรือคำถาม'
-            : 'ผู้ให้บริการจะเก็บและใช้ข้อความตามนโยบายของตนเอง อย่าใส่ข้อมูลส่วนตัวในชื่ออาหารหรือคำถาม'}
+          {`${KEEPS[provider] || 'ผู้ให้บริการจะเก็บและใช้ข้อความตามนโยบายของตนเอง'} อย่าใส่ข้อมูลส่วนตัวในชื่ออาหารหรือคำถาม`}
         </Point>
         <Text style={styles.text}>ไม่อนุญาตก็ยังดูสรุปและกราฟได้ และเปลี่ยนใจได้ทุกเมื่อที่ด้านบนของแชต</Text>
         {!!error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}

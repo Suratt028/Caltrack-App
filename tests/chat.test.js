@@ -5,7 +5,44 @@ const { createChatHandler, configuredProviders } = require('../server/chat');
 test('provider list returns names only and requires both Cloudflare settings', () => {
   const env = { GEMINI_API_KEY: 'fake', OPENAI_API_KEY: ' ', CLOUDFLARE_API_TOKEN: 'fake' };
   assert.deepEqual(configuredProviders(env), ['gemini']);
-  assert.deepEqual(configuredProviders({ ...env, CLOUDFLARE_ACCOUNT_ID: 'fake' }), ['gemini', 'cloudflare']);
+  assert.deepEqual(configuredProviders({ ...env, CLOUDFLARE_ACCOUNT_ID: 'fake' }), ['cloudflare']);
+  assert.deepEqual(configuredProviders({}), []);
+});
+
+test('Cloudflare answers first, Groq is next, and Gemini is kept for scans', async () => {
+  const env = { GEMINI_API_KEY: 'fake', GROQ_API_KEY: 'fake', CLOUDFLARE_API_TOKEN: 'fake', CLOUDFLARE_ACCOUNT_ID: 'fake' };
+  assert.deepEqual(configuredProviders(env), ['cloudflare', 'groq']);
+  const calls = [];
+  const mock = async (url, options) => {
+    calls.push([new URL(url).hostname, JSON.parse(options.body)]);
+    return Response.json({ choices: [{ message: { content: 'ok' } }] });
+  };
+  assert.equal((await run([user], mock, 'fake', undefined, env)).code, 200);
+  assert.equal(calls[0][0], 'api.cloudflare.com');
+  assert.equal((await run([user], mock, 'fake', 'gemini', env)).code, 503);
+  assert.equal(calls.length, 1);
+  await run([user], mock, 'fake', 'groq', env);
+  // Groq shut llama-3.3-70b-versatile down on 16 Aug 2026.
+  assert.equal(calls[1][1].model, 'openai/gpt-oss-120b');
+});
+
+test('a question that hangs is asked once more, other failures are not', async () => {
+  const env = { GROQ_API_KEY: 'fake' };
+  const failing = (name, times) => {
+    const mock = async () => {
+      mock.calls += 1;
+      if (mock.calls <= times) throw new DOMException('private', name);
+      return Response.json({ choices: [{ message: { content: 'ok' } }] });
+    };
+    mock.calls = 0;
+    return mock;
+  };
+  for (const [name, times, code, calls] of [['TimeoutError', 1, 200, 2], ['TimeoutError', 9, 503, 2], ['NetworkError', 9, 503, 1]]) {
+    const mock = failing(name, times);
+    assert.equal((await run([user], mock, '', 'groq', env)).code, code);
+    assert.equal(mock.calls, calls);
+  }
+  assert.equal((await run([user], async () => Response.json(null), '', 'groq', env)).code, 503);
 });
 
 const user = { role: 'user', content: 'แนะนำมื้อเช้า' };

@@ -69,7 +69,7 @@ export function setChatConsent(provider, allow) {
 }
 
 // day ("YYYY-MM-DD", optional): the server adds this account's own log of that day to the question.
-export function askChat(messages, provider = 'gemini', day) {
+export function askChat(messages, provider, day) {
   return requestJson('/chat', { method: 'POST', body: JSON.stringify({ messages, provider, day }) }, 35000);
 }
 

@@ -1,6 +1,6 @@
 // Lets the chat answer from the signed-in user's own food log, one day at a time.
 //
-// GET  /api/chat/providers -> { providers: ['gemini'], consent: { gemini: true } }
+// GET  /api/chat/providers -> { providers: ['cloudflare', 'groq'], consent: { cloudflare: true } }
 // PUT  /api/chat/consent   { provider, allow } -> { consent }
 // POST /api/chat           { messages, provider, day?: 'YYYY-MM-DD' } -> { reply, day? }
 //
@@ -9,7 +9,7 @@
 // totals or a profile in the request body are never looked at.
 const { calculateBMI, withProfileGoals } = require('../src/utils/calculations.js');
 const { thaiDate } = require('../src/utils/thaiDate.js');
-const { configuredProviders, isChatProvider } = require('./chat');
+const { configuredProviders, defaultProvider, isChatProvider } = require('./chat');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const MAX_FOODS = 40;
@@ -94,7 +94,7 @@ function createChatDay({ User, Profile, Log, normalizeFoodLog, isValidDateKey, l
 
   // Runs before the chat handler, which reads only req.chatDay.
   const load = guarded(async (req, res, next) => {
-    const { day, provider = 'gemini' } = req.body || {};
+    const { day, provider = defaultProvider() } = req.body || {};
     if (day == null) return next();
     // A phone's "today" can be a day ahead of ours.
     if (!isValidDateKey(day) || day > localDateKey(new Date(Date.now() + DAY_MS))) {
