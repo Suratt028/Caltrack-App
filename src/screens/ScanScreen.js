@@ -8,6 +8,7 @@ import { colors, spacing } from '../theme/colors';
 import PrimaryButton from '../components/PrimaryButton';
 import FoodResultList from '../components/FoodResultList';
 import Card from '../components/Card';
+import AdultConfirm from '../components/AdultConfirm';
 import FoodScanReview from '../components/FoodScanReview';
 import MealChips, { MEAL_LABEL, defaultMealForNow } from '../components/MealChips';
 import EntryDayPicker from '../components/EntryDayPicker';
@@ -17,13 +18,14 @@ import OfflineState from '../components/OfflineState';
 import ScreenHeader from '../components/ScreenHeader';
 import ScreenScroll from '../components/ScreenScroll';
 import { useApp } from '../context/AppContext';
-import { useFoodLogActions } from '../data/useUserData';
+import { useFoodLogActions, useProfile } from '../data/useUserData';
 import { isOfflineError } from '../services/atlasService';
 import { isDemoUser } from '../data/demoData';
 import { analyzeFoodImage, analyzeFoodImageTrial, prepareScanImage } from '../services/aiVisionService';
 import { parseMealText, parseMealTextDemo } from '../services/mealTextService';
 import useFoodSearch from '../utils/useFoodSearch';
 import { isSingleFoodName } from '../utils/mealText';
+import { aiAgeProblem } from '../utils/aiAge';
 import { dayLabel } from '../utils/logDate';
 import { todayKey } from '../utils/calculations';
 import { formatServingUnit } from '../utils/foodPortions';
@@ -94,6 +96,12 @@ function FoodBoxOverlays({ items = [] }) {
 export default function ScanScreen({ navigation }) {
   const { user } = useApp();
   const { addFoodLog } = useFoodLogActions();
+  const { profile } = useProfile();
+  const demo = isDemoUser(user);
+  // Same rule as the server, which has the last word. The demo's age is made up, so it asks.
+  const aiProblem = demo ? '' : aiAgeProblem(profile?.age)?.error || '';
+  const [adult, setAdult] = useState(false);
+  const scanProblem = demo && !adult ? 'ยืนยันอายุในกรอบ "สแกนอาหารด้วยกล้อง" ด้านล่างก่อนใช้สแกน' : aiProblem;
   const [imageUri, setImageUri] = useState(null);
   const [lastScan, setLastScan] = useState(null);
   const [analyzing, setAnalyzing] = useState(false);
@@ -134,8 +142,8 @@ export default function ScanScreen({ navigation }) {
     try {
       const upload = await prepareScanImage(asset);
       // The demo has no account, so it uses the guest trial scan (nothing stored).
-      const aiResult = isDemoUser(user)
-        ? await analyzeFoodImageTrial(upload.base64, upload.mimeType)
+      const aiResult = demo
+        ? await analyzeFoodImageTrial(upload.base64, upload.mimeType, { adultConfirmed: adult })
         : await analyzeFoodImage(upload.base64, upload.mimeType, user?.id, storeImage);
       if (!validScan(aiResult)) throw new Error('ผลสแกนไม่สมบูรณ์ กรุณาลองใหม่');
       setResult({ ...aiResult, reviewKey: aiResult.scanId || `scan_${Date.now()}` });
@@ -150,7 +158,7 @@ export default function ScanScreen({ navigation }) {
   };
 
   const pickFrom = async (source) => {
-    if (busy.current) return;
+    if (busy.current || scanProblem) return;
     busy.current = true;
     let res;
     try {
@@ -188,7 +196,7 @@ export default function ScanScreen({ navigation }) {
   };
 
   // One day and meal at a time: a log entry holds one of each.
-  const showGroup = (text, groups, index, aiUnavailable) => {
+  const showGroup = (text, { groups, unsure, aiUnavailable }, index) => {
     const group = groups[index];
     const unsaid = group.dayStatus === 'unsaid';
     setDay(unsaid ? TODAY : group.dateKey);
@@ -202,6 +210,7 @@ export default function ScanScreen({ navigation }) {
       text,
       groups,
       index,
+      unsure,
       aiUnavailable,
       dayProblem: DAY_PROBLEMS[group.dayStatus],
     });
@@ -216,8 +225,8 @@ export default function ScanScreen({ navigation }) {
     setNotice('');
     setSaved(false);
     try {
-      const { groups, aiUnavailable } = isDemoUser(user) ? await parseMealTextDemo(text) : await parseMealText(text);
-      showGroup(text, groups, 0, aiUnavailable);
+      const split = demo ? await parseMealTextDemo(text) : await parseMealText(text);
+      showGroup(text, split, 0);
     } catch (error) {
       setParseError(isOfflineError(error)
         ? { offline: { timedOut: Boolean(error.timedOut) } }
@@ -292,7 +301,7 @@ export default function ScanScreen({ navigation }) {
     const { groups = [], index = 0 } = result;
     if (index + 1 < groups.length) {
       setNotice(`บันทึก${savedTo}แล้ว ตรวจรายการที่เหลือต่อได้เลย`);
-      showGroup(result.text, groups, index + 1, result.aiUnavailable);
+      showGroup(result.text, result, index + 1);
       return;
     }
     setNotice('');
@@ -339,7 +348,7 @@ export default function ScanScreen({ navigation }) {
       <ScreenScroll key={fromText ? `text_${result.index}` : 'scan'} title="สแกนอาหารด้วย AI" contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <ScreenHeader
           title="สแกนอาหารด้วย AI"
-          subtitle="ถ่ายรูปมื้ออาหาร แล้วให้ระบบช่วยประเมินแคลอรี่เบื้องต้นให้"
+          subtitle={aiProblem ? 'พิมพ์หรือค้นหาเมนู แล้วบันทึกมื้ออาหารได้เลย' : 'ถ่ายรูปมื้ออาหาร แล้วให้ระบบช่วยประเมินแคลอรี่เบื้องต้นให้'}
         />
 
         {!!notice && <Banner tone="warning" message={notice} onDismiss={() => setNotice('')} style={{ marginBottom: spacing.md }} />}
@@ -355,7 +364,9 @@ export default function ScanScreen({ navigation }) {
               submitting={parsing}
               onPhoto={pickFrom}
               onManual={openManualForm}
-              voiceAccountId={isDemoUser(user) ? null : user?.id}
+              voiceAccountId={demo || aiProblem ? null : user?.id}
+              aiProblem={aiProblem}
+              photoProblem={scanProblem}
             >
               {parseError?.message && <Banner tone="error" message={parseError.message} style={styles.searchOffline} />}
               {parseError?.offline && (
@@ -418,14 +429,24 @@ export default function ScanScreen({ navigation }) {
               )}
             </QuickAddCard>
 
+            {aiProblem ? (
+              <View style={styles.scanHero}>
+                <View style={styles.scanHeroIcon}><Ionicons name="camera-outline" size={34} color={colors.primary} /></View>
+                <Text style={styles.scanHeroTitle}>ยังใช้สแกนด้วย AI ไม่ได้</Text>
+                <Text style={styles.scanHeroText}>{aiProblem}</Text>
+              </View>
+            ) : (
+            <>
             <View style={styles.scanHero}>
               <View style={styles.scanHeroIcon}><Ionicons name="camera" size={34} color={colors.primary} /></View>
               <Text style={styles.scanHeroTitle}>สแกนอาหารด้วยกล้อง</Text>
               <Text style={styles.scanHeroText}>ถ่ายให้เห็นอาหารทั้งจานในที่ที่มีแสงพอ เพื่อให้ AI ประเมินได้แม่นขึ้น</Text>
 
+              {demo && <AdultConfirm value={adult} onChange={setAdult} />}
               <PrimaryButton
                 title="เริ่มสแกนด้วยกล้อง"
                 icon="camera"
+                disabled={Boolean(scanProblem)}
                 onPress={() => pickFrom('camera')}
                 style={{ width: '100%', marginTop: spacing.md }}
               />
@@ -474,8 +495,10 @@ export default function ScanScreen({ navigation }) {
 
             <Text style={styles.sectionTitle}>หรือเลือกรูปจากคลังภาพ</Text>
             <View style={styles.actionsRow}>
-              <PrimaryButton title="เลือกจากคลังภาพ" variant="outline" icon="images-outline" onPress={() => pickFrom('library')} style={{ flex: 1 }} />
+              <PrimaryButton title="เลือกจากคลังภาพ" variant="outline" icon="images-outline" onPress={() => pickFrom('library')} disabled={Boolean(scanProblem)} style={{ flex: 1 }} />
             </View>
+            </>
+            )}
           </View>
         )}
 
@@ -556,6 +579,9 @@ export default function ScanScreen({ navigation }) {
                 )}
                 {fromText && result.aiUnavailable && (
                   <Banner tone="warning" message="ตอนนี้ AI ช่วยแยกไม่ได้ ระบบแยกแบบง่ายให้แทน ตรวจว่ารายการครบไหม" style={styles.mealSection} />
+                )}
+                {fromText && result.unsure && !result.aiUnavailable && (
+                  <Banner tone="info" message="ระบบแยกรายการตามที่พิมพ์ ตรวจว่ารายการครบไหม" style={styles.mealSection} />
                 )}
                 {fromText && day === null && Boolean(result.dayProblem) && (
                   <Banner tone="warning" icon="calendar-outline" message={result.dayProblem} style={styles.mealSection} />

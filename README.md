@@ -218,7 +218,7 @@ GET    /api/foods/search?q=<query>&limit=<number>
 GET    /api/foods/focus
 GET    /api/foods/:foodId
 POST   /api/nutrition/calculate
-POST   /api/ai/scan/trial          # จำกัดครั้งต่อ IP ต่อวัน
+POST   /api/ai/scan/trial          # จำกัดครั้งต่อ IP ต่อวัน ต้องส่ง header X-Adult-Confirmed: yes
 GET    /api/announcements
 
 # ต้องใช้ user token (และ :userId ต้องเป็นของเจ้าของ token, แอดมินเข้าถึงได้ทุกคน)
@@ -268,6 +268,12 @@ GET/POST /api/seed-demo
 ```
 
 `/api/ai/scan` เป็น endpoint ที่แอปใช้สแกนอาหาร รับ JSON `imageBase64`, `mimeType` และ `storeImage` (ต้องเป็น `true` เมื่อผู้ใช้ยินยอมให้เก็บรูป) ผู้ใช้ระบุจาก token ซึ่งใช้นับโควตาสแกนรายวันที่ตั้งในหน้า Admin ด้วย ผลวิเคราะห์คืน `result.items` ซึ่งมีชื่ออาหาร กรอบภาพ ปริมาณโดยประมาณเป็นช่วง สารอาหารที่ AI ประเมิน และตัวเลือกอาหารจากฐานข้อมูล ผู้ใช้ต้องยืนยันชื่อและกรัมก่อนบันทึก หาก Gemini ใช้งานไม่ได้ API จะแจ้ง error แทนการคืนค่าอาหารตัวอย่าง
+
+ฟีเจอร์ที่เรียก Gemini ใช้ได้เฉพาะอายุ 18 ปีขึ้นไป ตามข้อกำหนดของ Gemini API กฎอยู่ที่ `src/utils/aiAge.js` ที่เดียว และเซิร์ฟเวอร์ใช้อายุในโปรไฟล์ของบัญชี ไม่ใช้อายุที่ส่งมากับคำขอ:
+
+- `/api/ai/scan` และ `/api/ai/transcribe` ตอบ 403 รหัส `AI_AGE_RESTRICTED` (อายุไม่ถึง) หรือ `AI_AGE_UNKNOWN` (โปรไฟล์ไม่มีอายุ รวมถึงบัญชีแอดมิน) ก่อนใช้โควตาหรือเก็บรูป
+- `/api/ai/parse-meal` ยังตอบตามปกติ แต่แยกข้อความด้วยกฎอย่างเดียว ไม่เรียก AI
+- `/api/ai/scan/trial` ตอบ 403 รหัส `AI_AGE_UNCONFIRMED` ถ้าผู้ทดลองยังไม่ยืนยันอายุ การยืนยันนี้ผู้ใช้แจ้งเอง ระบบตรวจสอบไม่ได้
 
 สำหรับการคำนวณโภชนาการ ส่ง `POST /api/nutrition/calculate` ด้วย body เช่น:
 

@@ -17,7 +17,8 @@ const isGroup = (group) => validScan(group)
 /**
  * One group per day and meal: { dateKey|null, dayStatus, meal|null, items }. A null is
  * something the text doesn't say, for the user to choose.
- * @returns {Promise<{ groups: object[], aiUnavailable: boolean }>}
+ * @returns {Promise<{ groups: object[], unsure: boolean, aiUnavailable: boolean }>} `unsure`: split by rules
+ * that weren't certain; `aiUnavailable`: because the AI should have helped but couldn't.
  */
 export async function parseMealText(text) {
   const response = await fetchWithTimeout(
@@ -38,7 +39,7 @@ export async function parseMealText(text) {
   if (!Array.isArray(data.groups) || !data.groups.length || !data.groups.every(isGroup)) {
     throw new Error('ผลที่ได้ไม่สมบูรณ์ กรุณาลองใหม่');
   }
-  return { groups: data.groups, aiUnavailable: Boolean(data.aiUnavailable) };
+  return { groups: data.groups, unsure: Boolean(data.unsure), aiUnavailable: Boolean(data.aiUnavailable) };
 }
 
 /** The demo account has no sign-in, so its text is split by rules on the device and never reaches the AI. */
@@ -53,5 +54,6 @@ export async function parseMealTextDemo(text) {
     };
   }));
   if (!items.some((item) => item.candidates.length)) throw new Error(NO_FOOD_MESSAGE);
-  return { groups: groupMealItems(items, todayKey()), aiUnavailable: false };
+  const unsure = !items.every((item) => item.candidates[0]?.confident);
+  return { groups: groupMealItems(items, todayKey()), unsure, aiUnavailable: false };
 }

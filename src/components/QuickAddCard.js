@@ -36,9 +36,11 @@ function MethodButton({ icon, label, active, ...props }) {
 /**
  * "เพิ่มรายการใหม่": type or say what was eaten, add it from a photo, or fill it in by
  * hand. `children` (search results, errors) sit right under the text box.
- * `voiceAccountId` is the signed-in account that may use speech to text, or null (the demo).
+ * `voiceAccountId` is the signed-in account that may use speech to text, or null.
+ * `aiProblem` says why this account may not use the AI features ('' when it may), and
+ * `photoProblem` why it can't scan right now; both replace the buttons they are about.
  */
-export default function QuickAddCard({ text, onChangeText, onSubmit, submitting, onPhoto, onManual, voiceAccountId, children }) {
+export default function QuickAddCard({ text, onChangeText, onSubmit, submitting, onPhoto, onManual, voiceAccountId, aiProblem = '', photoProblem = '', children }) {
   const inputRef = useRef(null);
   const [infoOpen, setInfoOpen] = useState(false);
   const [photoOpen, setPhotoOpen] = useState(false);
@@ -95,7 +97,8 @@ export default function QuickAddCard({ text, onChangeText, onSubmit, submitting,
 
   const openKeyboard = () => {
     setAskConsent(false);
-    setHint(Platform.OS === 'web' ? NO_BROWSER_MIC_HINT : KEYBOARD_MIC_HINT);
+    const hintText = Platform.OS === 'web' ? NO_BROWSER_MIC_HINT : KEYBOARD_MIC_HINT;
+    setHint(aiProblem ? `${aiProblem} ${hintText}` : hintText);
     // Android keeps focus when the keyboard is closed, so focus() alone wouldn't bring it back.
     inputRef.current?.blur();
     focusTimer.current = setTimeout(() => inputRef.current?.focus(), 50);
@@ -127,14 +130,17 @@ export default function QuickAddCard({ text, onChangeText, onSubmit, submitting,
       {infoOpen && (
         <View style={styles.info}>
           <Text style={styles.infoText}>
-            เลือกวิธีที่สะดวก: พิมพ์หรือพูดให้ AI ช่วยแยกรายการ เพิ่มจากรูปอาหาร หรือกรอกเอง ระบบจะให้ตรวจก่อนบันทึกทุกครั้ง
+            {aiProblem
+              ? 'เลือกวิธีที่สะดวก: พิมพ์หรือพูดให้ระบบแยกรายการ หรือกรอกเอง ระบบจะให้ตรวจก่อนบันทึกทุกครั้ง'
+              : 'เลือกวิธีที่สะดวก: พิมพ์หรือพูดให้ AI ช่วยแยกรายการ เพิ่มจากรูปอาหาร หรือกรอกเอง ระบบจะให้ตรวจก่อนบันทึกทุกครั้ง'}
           </Text>
-          <Text style={styles.infoText}>
+          {!!aiProblem && <Text style={styles.infoText}>{aiProblem}</Text>}
+          {!aiProblem && <Text style={styles.infoText}>
             ข้อความที่ส่งอาจถูกส่งต่อให้ Google Gemini ช่วยแยกรายการ จึงไม่ควรพิมพ์ข้อมูลส่วนตัว{' '}
             {browserSpeech.supported
               ? 'ส่วนเสียงพูด เบราว์เซอร์เป็นผู้แปลงเป็นข้อความ แอปไม่ได้รับและไม่เก็บเสียง'
               : 'เสียงพูดส่งให้ Google Gemini แปลงเป็นข้อความเช่นกัน แอปลบไฟล์เสียงทันทีหลังส่ง'}
-          </Text>
+          </Text>}
         </View>
       )}
 
@@ -222,7 +228,8 @@ export default function QuickAddCard({ text, onChangeText, onSubmit, submitting,
         <MethodButton icon="pencil-outline" label="กรอกเอง" disabled={submitting} onPress={() => leaveTo(onManual)} />
       </View>
 
-      {photoOpen && (
+      {photoOpen && Boolean(photoProblem) && <Banner tone="info" message={photoProblem} style={styles.note} />}
+      {photoOpen && !photoProblem && (
         <View style={styles.photoRow}>
           <PrimaryButton title="ถ่ายรูป" icon="camera" compact onPress={() => leaveTo(() => onPhoto('camera'))} style={styles.photoButton} />
           <PrimaryButton title="คลังภาพ" icon="images-outline" variant="outline" compact onPress={() => leaveTo(() => onPhoto('library'))} style={styles.photoButton} />

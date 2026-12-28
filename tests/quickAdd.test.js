@@ -39,7 +39,7 @@ test("the phone's own day goes with the text", async () => {
     sent = [url, JSON.parse(options.body)];
     return { ok: true, status: 200, json: async () => ({ groups: [group], aiUnavailable: true }) };
   });
-  assert.deepEqual(await parseMealText('เมื่อวาน ชาเย็น'), { groups: [group], aiUnavailable: true });
+  assert.deepEqual(await parseMealText('เมื่อวาน ชาเย็น'), { groups: [group], unsure: false, aiUnavailable: true });
   assert.deepEqual(sent, ['/api/ai/parse-meal', { text: 'เมื่อวาน ชาเย็น', today: '2027-01-01' }]);
 });
 
@@ -74,7 +74,12 @@ test('the demo account splits on the device: no request to the AI endpoint', asy
 });
 
 /** Renders the Scan screen without a DOM; `props(name)` are the props a component got. */
-function scanScreen({ parse, save = async () => {}, user = { id: 'u1' } }) {
+function scanScreen({ parse, save = async () => {}, user = { id: 'u1' }, profile = { age: 30 }, demo = false, trial }) {
+  const picked = [];
+  const picker = {
+    requestCameraPermissionsAsync: async () => { picked.push('camera'); return { granted: true }; },
+    launchCameraAsync: async () => (demo ? { assets: [{ uri: 'photo' }] } : { canceled: true }),
+  };
   const state = [];
   const refs = [];
   let cursor;
@@ -82,7 +87,7 @@ function scanScreen({ parse, save = async () => {}, user = { id: 'u1' } }) {
   let elements;
   const named = (name) => new Proxy({ default: name }, { get: (target, key) => (key === '__esModule' ? true : target[key]) });
   const components = Object.fromEntries([
-    'PrimaryButton', 'FoodResultList', 'Card', 'FoodScanReview', 'Banner', 'OfflineState', 'ScreenHeader', 'ScreenScroll', 'EntryDayPicker', 'QuickAddCard',
+    'PrimaryButton', 'FoodResultList', 'Card', 'FoodScanReview', 'Banner', 'OfflineState', 'ScreenHeader', 'ScreenScroll', 'EntryDayPicker', 'QuickAddCard', 'AdultConfirm',
   ].map((name) => [`../components/${name}`, named(name)]));
   const { default: Screen } = load('screens/ScanScreen', {
     ...components,
@@ -101,10 +106,12 @@ function scanScreen({ parse, save = async () => {}, user = { id: 'u1' } }) {
     '../style/screens/ScanScreenStyles': { __esModule: true, default: {} },
     '../components/MealChips': { __esModule: true, default: 'MealChips', MEAL_LABEL: { dinner: 'มื้อเย็น', lunch: 'มื้อเที่ยง' }, defaultMealForNow: () => 'lunch' },
     '../context/AppContext': { useApp: () => ({ user }) },
-    '../data/useUserData': { useFoodLogActions: () => ({ addFoodLog: save }) },
-    '../data/demoData': { isDemoUser: () => false },
+    '../data/useUserData': { useFoodLogActions: () => ({ addFoodLog: save }), useProfile: () => ({ profile }) },
+    '../data/demoData': { isDemoUser: () => demo },
     '../services/atlasService': { isOfflineError: () => false },
     '../services/mealTextService': { parseMealText: parse },
+    '../services/aiVisionService': { prepareScanImage: async () => ({ base64: 'AA', mimeType: 'image/jpeg' }), analyzeFoodImageTrial: trial },
+    'expo-image-picker': picker,
     '../utils/useFoodSearch': { __esModule: true, default: () => ({ results: [] }) },
     '../utils/haptics': { hapticSuccess() {} },
     '../utils/calculations': calculations,
@@ -117,8 +124,44 @@ function scanScreen({ parse, save = async () => {}, user = { id: 'u1' } }) {
     Screen({ navigation: { navigate() {} } });
   };
   render();
-  return { render, props: (name) => { render(); return elements.find(([type]) => type === name)?.[1]; } };
+  const all = (name) => { render(); return elements.filter(([type]) => type === name).map(([, props]) => props); };
+  return { render, all, picked, props: (name) => all(name)[0] };
 }
+
+test('under 18: the photo and voice buttons give way to the reason, and typing still works', async () => {
+  const groups = { groups: [group], unsure: true, aiUnavailable: false };
+  for (const [age, allowed] of [[17, false], [18, true], [undefined, false]]) {
+    const screen = scanScreen({ parse: async () => groups, profile: { age } });
+    const card = screen.props('QuickAddCard');
+    assert.equal(card.voiceAccountId, allowed ? 'u1' : null);
+    assert.equal(/18/.test(card.photoProblem), !allowed);
+    assert.equal(screen.all('PrimaryButton').length, allowed ? 2 : 0); // camera and photo library
+    await card.onPhoto('camera');
+    assert.deepEqual(screen.picked, allowed ? ['camera'] : []);
+    if (allowed) continue;
+    screen.props('QuickAddCard').onChangeText('ชาเย็น');
+    await screen.props('QuickAddCard').onSubmit();
+    assert.ok(screen.props('FoodScanReview'));
+    assert.ok(!screen.all('Banner').some(({ message }) => message.includes('AI')), 'the AI is not said to be broken');
+  }
+});
+
+test('the demo scans only after the tick, and passes it on', async () => {
+  const sent = [];
+  const screen = scanScreen({ demo: true, trial: async (...args) => { sent.push(args[2]); throw new Error('stop here'); } });
+  const camera = () => screen.all('PrimaryButton').find(({ icon }) => icon === 'camera');
+  assert.equal(camera().disabled, true);
+  await screen.props('QuickAddCard').onPhoto('camera');
+  assert.deepEqual(screen.picked, []);
+  screen.props('AdultConfirm').onChange(true);
+  assert.equal(camera().disabled, false);
+  const quiet = console.error;
+  console.error = () => {};
+  await camera().onPress();
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  console.error = quiet;
+  assert.deepEqual(sent, [{ adultConfirmed: true }]);
+});
 
 test('sending twice before the answer asks once', async () => {
   let calls = 0;

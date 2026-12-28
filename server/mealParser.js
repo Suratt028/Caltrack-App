@@ -4,6 +4,7 @@
 // our table, that is the answer and no AI is asked. Otherwise Gemini splits the text into
 // name, amount, meal and day. It never gives calories: those come from our own table.
 // If Gemini fails or answers badly, the rules' answer is used and marked `aiUnavailable`.
+// `unsure` marks any answer from the rules that they weren't certain of.
 const {
   MAX_ITEMS, MAX_NAME_LENGTH, MEAL_KEYS,
   cleanAmount, foodCandidate, groupMealItems, hasNumber, readMealText, resolveDay, splitToppings, westernDigits,
@@ -88,10 +89,11 @@ function readMealAnswer(data, text) {
  * @param {string} input.text
  * @param {string} input.today  the phone's own day, "YYYY-MM-DD"
  * @param {(text: string) => Promise<object>} [input.askAi]  Gemini's raw response; leave out when there is no key
+ * @param {boolean} [input.aiOff]  the AI is left out on purpose (under 18), so nothing is wrong with it
  * @param {(name: string, nameEn: string) => Promise<object[]>} input.findFoods  table rows, best first, with `confident`
- * @returns {Promise<{ mode: 'rules'|'ai', aiUnavailable: boolean, groups: object[] } | { problem: 'NO_FOOD'|'TOO_MANY_ITEMS' }>}
+ * @returns {Promise<{ mode: 'rules'|'ai', unsure: boolean, aiUnavailable: boolean, groups: object[] } | { problem: 'NO_FOOD'|'TOO_MANY_ITEMS' }>}
  */
-async function parseMeal({ text, today, askAi, findFoods, onAiError = () => {} }) {
+async function parseMeal({ text, today, askAi, aiOff = false, findFoods, onAiError = () => {} }) {
   const found = new Map();
   // One at a time: each lookup reads up to 1,800 rows.
   const addCandidates = async (items) => {
@@ -103,7 +105,7 @@ async function parseMeal({ text, today, askAi, findFoods, onAiError = () => {} }
     }
     return result;
   };
-  const answer = (mode, items, aiUnavailable = false) => ({ mode, aiUnavailable, groups: groupMealItems(items, today) });
+  const answer = (mode, items, unsure = false) => ({ mode, unsure, aiUnavailable: unsure && !aiOff, groups: groupMealItems(items, today) });
 
   const ruleItems = readMealText(text);
   if (ruleItems.length > MAX_ITEMS) return { problem: 'TOO_MANY_ITEMS' };
@@ -130,7 +132,7 @@ async function parseMeal({ text, today, askAi, findFoods, onAiError = () => {} }
   }
 
   // Without the AI, a sentence with nothing like a food in it is taken as not food.
-  if (!byRules.some((item) => item.candidates.length)) return { problem: 'NO_FOOD', aiUnavailable: true };
+  if (!byRules.some((item) => item.candidates.length)) return { problem: 'NO_FOOD' };
   return answer('rules', byRules, true);
 }
 

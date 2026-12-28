@@ -52,6 +52,7 @@ async function signUp(name) {
   const { body } = await api.request('POST', '/api/auth/register', {
     body: { email: `${name}@caltrack.test`, password: 'Test-Pass-1', displayName: name },
   });
+  await api.setAge(body.user.id);
   return body.user.token || body.user.authToken;
 }
 

@@ -29,6 +29,7 @@ const { backupProviders, canBackupHelp, requestScan, scanWithBackups } = require
 const { createScanTeam, teamSettings } = require('./server/scanTeam');
 const { MEAL_TEXT_MODEL, mealTextBody, parseMeal } = require('./server/mealParser');
 const { SPEECH_MODEL, readRecording, readSpeechAnswer, speechBody } = require('./server/speechText');
+const { ADULT_HEADER, aiAgeProblem, guestAgeProblem } = require('./src/utils/aiAge');
 const { MAX_TEXT_LENGTH: MEAL_TEXT_MAX_LENGTH } = require('./src/utils/mealText');
 const { FOCUS_MACROS, rankFoodsByFocus } = require('./server/foodFocus');
 const {
@@ -2372,13 +2373,32 @@ const guestScanLimit = rateLimit({
   name: 'guest-scan', windowMs: 24 * 60 * MINUTE_MS, max: GUEST_TRIAL_SCANS_PER_DAY, keyFn: clientIp,
 });
 
-app.post(SCAN_PATH, requireUser, scanJsonBody, (req, res) => handleScan(req, res));
+// The age saved in the caller's own profile decides; an age in the request is never read.
+// Admin accounts have no profile, so they can't use the AI features either.
+async function callerAiAgeProblem(req) {
+  const profile = req.user ? await Profile.findOne({ userId: req.user.id }, { age: 1 }).lean() : null;
+  return aiAgeProblem(profile?.age);
+}
+
+// For the routes that can't work without Gemini. Runs before the photo or sound is even
+// read, so a refusal uses no quota and stores nothing.
+async function requireAiAge(req, res, next) {
+  try {
+    const refusal = await callerAiAgeProblem(req);
+    return refusal ? res.status(403).json(refusal) : next();
+  } catch (error) {
+    return sendServerError(req, res, error);
+  }
+}
+
+app.post(SCAN_PATH, requireUser, requireAiAge, scanJsonBody, (req, res) => handleScan(req, res));
 
 app.post(TRIAL_SCAN_PATH, (req, res, next) => {
   if (GUEST_TRIAL_SCANS_PER_DAY === 0) {
     return res.status(403).json({ error: 'ยังไม่เปิดให้ทดลองสแกน กรุณาสมัครสมาชิกเพื่อใช้งาน', code: 'TRIAL_DISABLED' });
   }
-  return next();
+  const refusal = guestAgeProblem(req.get(ADULT_HEADER));
+  return refusal ? res.status(403).json(refusal) : next();
 }, guestScanLimit, trialScanJsonBody, (req, res) => handleScan(req, res, { guest: true }));
 
 // Off unless SHADOW_SCAN_URL is set. The photo goes to that address, so keep it on our own machines.
@@ -2675,14 +2695,17 @@ app.post('/api/ai/parse-meal', requireUser, ...mealTextLimits, async (req, res) 
     if (!isValidDateKey(today) || !isAroundToday(today)) {
       return res.status(400).json({ error: 'วันที่ในเครื่องไม่ถูกต้อง กรุณาตรวจสอบการตั้งวันที่', code: 'INVALID_TODAY' });
     }
+    // Under 18 the rules answer alone.
+    const tooYoung = Boolean(await callerAiAgeProblem(req));
     const result = await parseMeal({
       text,
       today,
-      askAi: geminiApiKey ? (input) => requestGemini(
+      aiOff: tooYoung,
+      askAi: tooYoung || !geminiApiKey ? null : (input) => requestGemini(
         `https://generativelanguage.googleapis.com/v1beta/models/${MEAL_TEXT_MODEL}:generateContent?key=${geminiApiKey}`,
         mealTextBody(input),
         MEAL_TEXT_TIMEOUT_MS
-      ) : null,
+      ),
       findFoods: async (name, nameEn) => {
         const matches = await findFoodCandidates(name, nameEn, MEAL_TEXT_CANDIDATES);
         const similar = matches.length < 3 ? await findSimilarFoods(name, matches, 3 - matches.length) : [];
@@ -2711,7 +2734,7 @@ const speechLimits = [
   rateLimit({ name: 'transcribe-day', windowMs: 24 * 60 * MINUTE_MS, max: 40, keyFn: mealTextUser }),
 ];
 
-app.post('/api/ai/transcribe', requireUser, ...speechLimits, async (req, res) => {
+app.post('/api/ai/transcribe', requireUser, requireAiAge, ...speechLimits, async (req, res) => {
   const recording = readRecording(req.body);
   if (!recording) return res.status(400).json({ error: 'ไฟล์เสียงไม่ถูกต้องหรือยาวเกินไป ลองพูดใหม่ให้สั้นลง', code: 'INVALID_AUDIO' });
   const unavailable = { error: 'ตอนนี้ถอดเสียงไม่ได้ พิมพ์หรือใช้ไมค์บนแป้นพิมพ์แทนได้เลย', code: 'SPEECH_UNAVAILABLE' };

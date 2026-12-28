@@ -22,7 +22,13 @@ test('the signed-in scan route still requires a token', async () => {
 
 test('guests reach the scanner without a token, then hit the daily limit', async () => {
   // GEMINI_API_KEY is empty in tests, so a request that gets past auth and validation stops at 503.
-  const trial = (body) => api.request('POST', '/api/ai/scan/trial', { body });
+  const trial = (body, headers = { 'X-Adult-Confirmed': 'yes' }) => api.request('POST', '/api/ai/scan/trial', { body, headers });
+
+  // Not confirmed: refused, and none of the day's tries are used up. The body can't confirm.
+  for (const headers of [{}, { 'X-Adult-Confirmed': 'no' }, {}, {}]) {
+    const refused = await trial({ ...tinyImage, age: 30, adultConfirmed: true }, headers);
+    assert.deepEqual([refused.status, refused.body.code], [403, 'AI_AGE_UNCONFIRMED']);
+  }
 
   assert.equal((await trial({})).status, 400, 'body is still validated');
   assert.equal((await trial(tinyImage)).status, 503);

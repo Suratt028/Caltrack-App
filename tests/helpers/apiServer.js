@@ -49,8 +49,8 @@ async function startApiServer({ env = {} } = {}) {
   await once(server, 'listening');
   const baseUrl = `http://127.0.0.1:${server.address().port}`;
 
-  async function request(method, path, { token, body } = {}) {
-    const headers = {};
+  async function request(method, path, { token, body, headers: extraHeaders } = {}) {
+    const headers = { ...extraHeaders };
     if (token) headers.Authorization = `Bearer ${token}`;
     if (body !== undefined) headers['Content-Type'] = 'application/json';
     const response = await fetch(`${baseUrl}${path}`, {
@@ -68,6 +68,9 @@ async function startApiServer({ env = {} } = {}) {
     return { status: response.status, headers: response.headers, body: json };
   }
 
+  // The AI features need a profile with an age of 18 or over.
+  const setAge = (userId, age = 30) => mongoose.model('Profile').updateOne({ userId }, { $set: { age } }, { upsert: true });
+
   async function stop() {
     server.closeAllConnections();
     await new Promise((resolve) => server.close(resolve));
@@ -75,7 +78,7 @@ async function startApiServer({ env = {} } = {}) {
     await mongod.stop();
   }
 
-  return { request, stop, mongoose, model: (name) => mongoose.model(name), env: TEST_ENV };
+  return { request, setAge, stop, mongoose, model: (name) => mongoose.model(name), env: TEST_ENV };
 }
 
 // The pre-scrypt password format: unsalted HMAC-SHA256 keyed with AUTH_SECRET.
