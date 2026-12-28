@@ -63,8 +63,14 @@ export function getChatProviders() {
   return requestJson('/chat/providers');
 }
 
-export function askChat(messages, provider = 'gemini') {
-  return requestJson('/chat', { method: 'POST', body: JSON.stringify({ messages, provider }) }, 35000);
+// Remembers for this account whether `provider` may read the food log of the chosen day.
+export function setChatConsent(provider, allow) {
+  return requestJson('/chat/consent', { method: 'PUT', body: JSON.stringify({ provider, allow }) });
+}
+
+// day ("YYYY-MM-DD", optional): the server adds this account's own log of that day to the question.
+export function askChat(messages, provider = 'gemini', day) {
+  return requestJson('/chat', { method: 'POST', body: JSON.stringify({ messages, provider, day }) }, 35000);
 }
 
 async function requestJson(path, options = {}, timeoutMs = 10000) {
@@ -85,6 +91,7 @@ async function requestJson(path, options = {}, timeoutMs = 10000) {
         : payload.error || 'Request failed'
     );
     error.status = response.status;
+    error.code = payload.code;
     throw error;
   }
 

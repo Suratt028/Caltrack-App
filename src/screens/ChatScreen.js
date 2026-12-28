@@ -4,62 +4,233 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Text } from '../components/AppText';
 import { TextInput } from '../components/AppTextInput';
+import ChatConsentSheet from '../components/ChatConsentSheet';
+import ChatDayCard, { DayFacts } from '../components/ChatDayCard';
+import ChatDaySheet from '../components/ChatDaySheet';
+import { useApp } from '../context/AppContext';
+import { isRemoteUser } from '../data/userDataTransforms';
+import { useFoodLogs, useProfile } from '../data/useUserData';
 import { colors } from '../theme/colors';
-import { askChat, getChatProviders, isOfflineError } from '../services/atlasService';
+import { askChat, getChatProviders, isOfflineError, setChatConsent } from '../services/atlasService';
+import { todayKey } from '../utils/calculations';
+import { asksAboutDay, cardsInText, dayHeading, dayInText, isNamedDay, messagesToSend, withDay } from '../utils/chatDay';
+import { homeLogsState } from '../utils/homeMeal';
+import { nextDayKey, pastDayParam, previousDayKey } from '../utils/logDate';
 
 const providers = {
   gemini: 'Gemini', groq: 'Groq', openai: 'OpenAI', openrouter: 'OpenRouter', cloudflare: 'Cloudflare',
 };
 
+// General questions, put in the box to edit before sending.
 const starters = [
   ['restaurant-outline', 'แนะนำมื้อเช้าโปรตีนสูงที่ทำง่าย'],
   ['calculator-outline', 'ข้าวกะเพราไก่ไข่ดาวให้พลังงานประมาณเท่าไร'],
-  ['bar-chart-outline', 'ช่วยอธิบายวิธีอ่านกราฟสารอาหารรายวัน'],
 ];
 
-export default function ChatScreen({ navigation }) {
-  const [history, setHistory] = useState([]);
+// What the buttons ask about the chosen day. The first two are answered by the app alone.
+const dayActions = (day, today) => [
+  { icon: 'list-outline', label: withDay('สรุป', day, today), cards: ['summary'] },
+  { icon: 'bar-chart-outline', label: withDay('กราฟ', day, today), cards: ['charts'] },
+  day === today
+    ? { icon: 'restaurant-outline', label: 'มื้อถัดไปกินอะไรดี', question: 'ดูจากที่บันทึกวันนี้ มื้อถัดไปควรกินอะไรดี' }
+    : { icon: 'bulb-outline', label: 'ควรปรับอะไรบ้าง', question: withDay('มีอะไรที่ควรปรับจากบันทึก', day, today) },
+  { icon: 'fitness-outline', label: 'โปรตีนพอไหม', question: `${withDay('โปรตีน', day, today)}${isNamedDay(day, today) ? '' : ' '}พอไหม` },
+];
+
+export default function ChatScreen({ navigation, route }) {
+  const { user } = useApp();
+  const { profile } = useProfile();
+  const { logsByDay, isLogsLoading, isLogsError, retryLogs } = useFoodLogs();
+  // The sample account has no server account, so only the app's own cards work there.
+  const hasAccount = isRemoteUser(user);
+  // One entry per question: { id, question, day, cards, reply, source, usedDay, note }.
+  const [items, setItems] = useState([]);
+  const [pinnedDay, setPinnedDay] = useState(() => pastDayParam(route.params?.day)); // null = today
   const [provider, setProvider] = useState('gemini');
-  const [available, setAvailable] = useState(['gemini']);
+  const [available, setAvailable] = useState(hasAccount ? ['gemini'] : []);
+  // { [provider]: true | false }; missing = not asked yet.
+  const [consent, setConsent] = useState({});
+  const [loaded, setLoaded] = useState(!hasAccount);
   useEffect(() => {
+    if (!hasAccount) return undefined;
     let active = true;
     getChatProviders().then(result => {
       if (!active || !Array.isArray(result.providers)) return;
       const ids = Object.keys(providers).filter(id => result.providers.includes(id));
       setAvailable(ids);
+      setConsent(result.consent || {});
       if (ids.length && !ids.includes('gemini')) setProvider(ids[0]);
-    }).catch(() => { /* Older servers support Gemini only. */ });
+    }).catch(() => { /* Older servers support Gemini only. */ })
+      .finally(() => active && setLoaded(true));
     return () => { active = false; };
-  }, []);
+  }, [hasAccount]);
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  // The open consent sheet; `request` is the question that waits for the answer.
+  const [asking, setAsking] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const [choosingDay, setChoosingDay] = useState(false);
   const list = useRef(null);
+  const lastItemY = useRef(0);
   const sending = useRef(false);
-  const ready = !!draft.trim() && !busy && available.includes(provider);
+  const nextId = useRef(1);
 
-  async function send() {
-    if (!ready || sending.current) return;
-    sending.current = true;
-    const next = [...history, { role: 'user', content: draft.trim() }];
-    setHistory(next);
-    setBusy(true);
+  const today = todayKey();
+  const day = pinnedDay ?? today;
+  const canAsk = available.includes(provider);
+  const shared = consent[provider] === true;
+  const ready = !!draft.trim() && !busy && loaded && canAsk;
+  const actions = dayActions(day, today);
+
+  const chooseDay = (key) => setPinnedDay(key < todayKey() ? key : null);
+  const addItem = (item) => {
+    const id = nextId.current++;
+    setItems((current) => [...current, { id, ...item }]);
+    return id;
+  };
+  const changeItem = (id, patch) => setItems((current) => current.map((item) => (item.id === id ? { ...item, ...patch } : item)));
+  const removeItem = (id) => setItems((current) => current.filter((item) => item.id !== id));
+
+  // request: { question, day, typed }. allowed: the consent, when it was given just now.
+  async function ask(request, allowed = consent[provider]) {
+    if (sending.current) return;
+    const { question, typed } = request;
+    const cards = typed ? cardsInText(question) : [];
+    const aboutDay = !typed || cards.length > 0 || asksAboutDay(question, items, request.day);
+    if (canAsk && aboutDay && allowed === undefined) {
+      setAsking({ request });
+      return;
+    }
+    const mayRead = aboutDay && allowed === true;
+    if (aboutDay && !mayRead && !cards.length) cards.push('summary');
     setError('');
-    setDraft('');
+    setPinnedDay(request.day < todayKey() ? request.day : null);
+    if (typed) setDraft('');
+    const item = { question, day: request.day, cards };
+    // A button about the day is no use without the log, so the app answers alone.
+    if (!canAsk || (!typed && !mayRead)) {
+      addItem({ ...item, note: canAsk
+        ? { text: 'AI ไม่ได้รับอนุญาตให้อ่านบันทึก จึงแสดงข้อมูลจากแอปแทน', action: 'เปลี่ยน', request, consent: true }
+        : { text: 'ตอนนี้ใช้ AI ไม่ได้ จึงแสดงข้อมูลจากแอปแทน' } });
+      return;
+    }
+
+    sending.current = true;
+    setBusy(true);
+    const id = addItem(item);
     try {
-      const { reply } = await askChat(next.slice(-11).map(({ role, content }) => ({ role, content })), provider);
+      const messages = messagesToSend(items, question, { day: request.day, shared: mayRead });
+      const { reply, day: usedDay } = await askChat(messages, provider, mayRead ? request.day : undefined);
       if (!reply) throw new Error();
-      setHistory([...next, { role: 'assistant', content: reply, source: provider }]);
+      changeItem(id, { reply, source: provider, usedDay });
     } catch (e) {
-      setHistory(history);
-      setDraft(draft);
-      setError(isOfflineError(e) ? 'เชื่อมต่อไม่ได้ กรุณาตรวจสอบอินเทอร์เน็ตแล้วส่งอีกครั้ง'
-        : [400, 429, 503].includes(e.status) ? e.message : 'ส่งข้อความไม่ได้ กรุณาลองอีกครั้ง');
+      const message = isOfflineError(e) ? 'เชื่อมต่อไม่ได้ กรุณาตรวจสอบอินเทอร์เน็ตแล้วส่งอีกครั้ง'
+        : [400, 429, 503].includes(e.status) ? e.message : 'ส่งข้อความไม่ได้ กรุณาลองอีกครั้ง';
+      if (e.code === 'CHAT_CONSENT_REQUIRED') {
+        // Withdrawn on another device.
+        removeItem(id);
+        if (typed) setDraft(question);
+        setConsent(({ [provider]: _, ...rest }) => rest);
+        setAsking({ request });
+      } else if (aboutDay) {
+        changeItem(id, {
+          cards: cards.length ? cards : ['summary'],
+          note: { text: `${message} ระหว่างนี้ดูข้อมูลจากแอปได้`, action: 'ถามอีกครั้ง', request },
+        });
+      } else {
+        removeItem(id);
+        setDraft(question);
+        setError(message);
+      }
     } finally {
       sending.current = false;
       setBusy(false);
     }
   }
+
+  function send() {
+    if (!ready) return;
+    const question = draft.trim();
+    ask({ question, typed: true, day: dayInText(question, day, todayKey()) });
+  }
+
+  function runAction({ label, cards, question }) {
+    if (cards) addItem({ question: label, day, cards });
+    else ask({ question, day });
+  }
+
+  function runNote(item) {
+    if (item.note.consent) setAsking({ request: item.note.request });
+    else {
+      removeItem(item.id);
+      ask(item.note.request);
+    }
+  }
+
+  async function answerConsent(allow) {
+    const { request } = asking;
+    setSaving(true);
+    setAsking({ request });
+    try {
+      const saved = await setChatConsent(provider, allow);
+      setConsent(saved.consent);
+      setAsking(null);
+      if (request) ask(request, allow);
+    } catch (e) {
+      setAsking({ request, error: isOfflineError(e) ? e.message : 'บันทึกคำตอบไม่สำเร็จ กรุณาลองอีกครั้ง' });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  // Keeps the newest question at the top of the view (or the end, when it is short), so a
+  // tall card is read from its beginning.
+  const showLast = () => {
+    if (items.length) list.current?.scrollTo({ y: Math.max(0, lastItemY.current - 12), animated: false });
+  };
+
+  const heading = dayHeading(day, today);
+  const dayBar = (
+    <View style={s.dayBar}>
+      <Pressable accessibilityRole="button" accessibilityLabel="ดูวันก่อนหน้า" style={s.icon}
+        disabled={busy} onPress={() => chooseDay(previousDayKey(day))}>
+        <Ionicons name="chevron-back" size={22} color={colors.primary} />
+      </Pressable>
+      <View style={s.dayText}>
+        <View style={s.dayRow}>
+          <Pressable accessibilityRole="button" accessibilityHint="เลือกวันอื่น" disabled={busy} hitSlop={8}
+            onPress={() => setChoosingDay(true)} style={s.dayRow}>
+            <Text style={s.dayTitle}>
+              {heading.title}
+              {!!heading.date && <Text style={s.dayDate}>{`  ${heading.date}`}</Text>}
+            </Text>
+            <Ionicons name="chevron-down" size={16} color={colors.primary} />
+          </Pressable>
+          {day !== today && (
+            <Pressable accessibilityRole="button" disabled={busy} hitSlop={8} onPress={() => setPinnedDay(null)}>
+              <Text style={s.smallLink}>กลับไปวันนี้</Text>
+            </Pressable>
+          )}
+        </View>
+        {canAsk && loaded && (
+          <Pressable accessibilityRole="button" accessibilityHint="เปลี่ยนการอนุญาตให้ AI อ่านบันทึก" hitSlop={10}
+            disabled={busy} onPress={() => setAsking({})} style={s.consent}>
+            <Ionicons name={shared ? 'eye-outline' : 'eye-off-outline'} size={14} color={colors.inkMuted} />
+            <Text style={s.note}>
+              {`${providers[provider]} ${shared ? 'อ่านบันทึกของวันที่เลือกได้' : 'ไม่ได้อ่านบันทึกของคุณ'} · `}
+              <Text style={s.smallLink}>เปลี่ยน</Text>
+            </Text>
+          </Pressable>
+        )}
+      </View>
+      <Pressable accessibilityRole="button" accessibilityLabel="ดูวันถัดไป" style={[s.icon, day === today && s.disabled]}
+        accessibilityState={{ disabled: day === today }} disabled={busy || day === today}
+        onPress={() => chooseDay(nextDayKey(day))}>
+        <Ionicons name="chevron-forward" size={22} color={colors.primary} />
+      </Pressable>
+    </View>
+  );
 
   return (
     <SafeAreaView style={s.page}>
@@ -71,32 +242,43 @@ export default function ChatScreen({ navigation }) {
           </Pressable>
           <Text style={s.brand}>CalTrack AI</Text>
           <Pressable accessibilityRole="button" disabled={busy} style={s.reset}
-            onPress={() => { setHistory([]); setDraft(''); setError(''); }}>
+            onPress={() => { setItems([]); setDraft(''); setError(''); }}>
             <Ionicons name="create-outline" size={19} color={colors.primary} />
             <Text style={s.link}>แชทใหม่</Text>
           </Pressable>
         </View>
-        <View style={s.providers} accessibilityRole="radiogroup" accessibilityLabel="เลือกผู้ให้บริการ AI">
-          {Object.entries(providers).map(([id, name]) => (
-            <Pressable key={id} accessibilityRole="radio" accessibilityLabel={name}
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.providerRow}
+          contentContainerStyle={s.providers} accessibilityRole="radiogroup" accessibilityLabel="เลือกผู้ให้บริการ AI">
+          {/* Usable ones first, so nothing useful starts off screen. */}
+          {Object.entries(providers).sort(([a], [b]) => available.includes(b) - available.includes(a)).map(([id, name]) => (
+            <Pressable key={id} accessibilityRole="radio"
+              accessibilityLabel={available.includes(id) ? name : `${name} ยังไม่พร้อมใช้งาน`}
               accessibilityState={{ checked: provider === id, disabled: busy || !available.includes(id) }}
               disabled={busy || !available.includes(id)}
               onPress={() => { setProvider(id); setError(''); }}
               style={[s.chip, id === provider && s.active, !available.includes(id) && s.disabled]}>
               {!available.includes(id) && <Ionicons name="lock-closed-outline" size={14} color={colors.inkMuted} />}
-              {id === provider && <Ionicons name="checkmark-circle" size={16} color={colors.primary} />}
+              {id === provider && canAsk && <Ionicons name="checkmark-circle" size={16} color={colors.primary} />}
               <Text style={s.link}>{name}</Text>
             </Pressable>
           ))}
-        </View>
-        {available.length < Object.keys(providers).length && <Text style={s.note}>ตัวเลือกที่มีรูปกุญแจยังไม่พร้อมใช้งาน</Text>}
+        </ScrollView>
+        {dayBar}
         <ScrollView ref={list} keyboardShouldPersistTaps="handled" contentContainerStyle={s.thread}
-          onContentSizeChange={() => list.current?.scrollToEnd({ animated: false })}>
-          {!history.length && (
+          onContentSizeChange={showLast}>
+          {!items.length && (
             <View style={s.welcome}>
-              <View style={s.logo}><Ionicons name="leaf" size={31} color={colors.primary} /></View>
-              <Text style={s.title}>มื้อนี้อยากรู้เรื่องอะไร?</Text>
-              <Text style={s.note}>เลือกคำถามเพื่อแก้ไขก่อนส่ง หรือพิมพ์ถามได้เลย</Text>
+              <Text style={s.title}>{withDay('อยากรู้อะไรเกี่ยวกับ', day, today)}</Text>
+              <View style={s.actionGrid}>
+                {actions.map((action) => (
+                  <Pressable key={action.label} accessibilityRole="button" style={[s.prompt, s.action, !!action.question && !loaded && s.disabled]}
+                    disabled={!!action.question && !loaded} onPress={() => runAction(action)}>
+                    <Ionicons name={action.icon} size={21} color={colors.primary} />
+                    <Text style={[s.body, s.grow]}>{action.label}</Text>
+                  </Pressable>
+                ))}
+              </View>
+              <Text style={s.note}>หรือถามเรื่องอาหารทั่วไป แก้ไขก่อนส่งได้</Text>
               {starters.map(([icon, text]) => (
                 <Pressable key={text} accessibilityRole="button" style={s.prompt} onPress={() => setDraft(text)}>
                   <Ionicons name={icon} size={21} color={colors.primary} />
@@ -106,16 +288,51 @@ export default function ChatScreen({ navigation }) {
               ))}
             </View>
           )}
-          {history.map(({ role, content, source }, index) => (
-            <View key={index} style={[s.bubble, role === 'user' && s.mine]}>
-              {role === 'assistant' && <Text style={s.link}>CalTrack AI · {providers[source]}</Text>}
-              <Text selectable style={s.body}>{content}</Text>
+          {items.map((item, index) => (
+            <View key={item.id} style={s.item} onLayout={index === items.length - 1 ? ({ nativeEvent }) => {
+              lastItemY.current = nativeEvent.layout.y;
+              showLast();
+            } : undefined}>
+              <View style={[s.bubble, s.mine]}><Text selectable style={s.body}>{item.question}</Text></View>
+              {/* Above the cards: below a tall one it would be off screen. */}
+              {!!item.note && (
+                <View accessibilityRole="alert" style={s.itemNote}>
+                  <Ionicons name="information-circle-outline" size={20} color={colors.carbStrong} />
+                  <Text style={[s.itemNoteText, s.grow]}>{item.note.text}</Text>
+                  {!!item.note.action && (
+                    <Pressable accessibilityRole="button" disabled={busy} hitSlop={10} onPress={() => runNote(item)}>
+                      <Text style={s.link}>{item.note.action}</Text>
+                    </Pressable>
+                  )}
+                </View>
+              )}
+              {item.cards.map((kind) => (
+                <ChatDayCard key={kind} kind={kind} day={item.day} today={today} logsByDay={logsByDay} profile={profile}
+                  logsState={homeLogsState(isLogsLoading, isLogsError)} onRetry={() => retryLogs()} />
+              ))}
+              {!!item.reply && (
+                <View style={s.bubble}>
+                  <Text style={s.link}>CalTrack AI · {providers[item.source]}</Text>
+                  <Text selectable style={s.body}>{item.reply}</Text>
+                  {!!item.usedDay && <DayFacts day={item.usedDay} today={today} logsByDay={logsByDay} profile={profile} />}
+                </View>
+              )}
             </View>
           ))}
           {busy && <View style={s.pending}><ActivityIndicator color={colors.primary} />
             <Text accessibilityLiveRegion="polite" style={s.note}>กำลังตอบ…</Text></View>}
         </ScrollView>
         <View style={s.footer}>
+          {!!items.length && (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={s.quick}>
+              {actions.map((action) => (
+                <Pressable key={action.label} accessibilityRole="button" disabled={busy} onPress={() => runAction(action)}
+                  style={[s.chip, busy && s.disabled]}>
+                  <Text style={s.link}>{action.label}</Text>
+                </Pressable>
+              ))}
+            </ScrollView>
+          )}
           {!!error && <Text accessibilityRole="alert" style={s.error}>{error}</Text>}
           <View style={s.composer}>
             <TextInput style={s.input} placeholder="ถามเรื่องอาหารหรือการใช้แอป…" placeholderTextColor={colors.inkMuted}
@@ -126,9 +343,17 @@ export default function ChatScreen({ navigation }) {
               <Ionicons name="arrow-up" size={23} color={colors.white} />
             </Pressable>
           </View>
-          <Text style={s.note}>เมื่อกดส่ง {providers[provider]} จะได้รับข้อความนี้และบทสนทนาก่อนหน้าสูงสุด 5 รอบ{ '\n' }กดแชทใหม่เพื่อเริ่มโดยไม่มีประวัติ • AI อาจตอบผิดได้</Text>
+          <Text style={s.note}>
+            {hasAccount
+              ? `${providers[provider]} ได้รับข้อความและ 5 รอบก่อนหน้า · AI อาจตอบผิดได้`
+              : 'โหมดทดลองดูได้เฉพาะสรุปและกราฟ สมัครหรือเข้าสู่ระบบเพื่อถาม AI'}
+          </Text>
         </View>
       </KeyboardAvoidingView>
+      <ChatDaySheet visible={choosingDay} day={day} today={today} logsByDay={logsByDay}
+        onChoose={(key) => { chooseDay(key); setChoosingDay(false); }} onClose={() => setChoosingDay(false)} />
+      <ChatConsentSheet visible={!!asking} provider={provider} saving={saving} error={asking?.error}
+        onAnswer={answerConsent} onClose={() => !saving && setAsking(null)} />
     </SafeAreaView>
   );
 }
@@ -138,7 +363,8 @@ const panel = { backgroundColor: colors.surface, borderWidth: 1, borderColor: co
 const s = StyleSheet.create({
   page: { flex: 1, backgroundColor: colors.bg },
   frame: { flex: 1, width: '100%', maxWidth: 780, alignSelf: 'center' },
-  providers: { ...row, flexWrap: 'wrap', justifyContent: 'center', gap: 6, padding: 8 },
+  providerRow: { flexGrow: 0, flexShrink: 0 },
+  providers: { ...row, flexGrow: 1, justifyContent: 'center', gap: 6, padding: 8 },
   chip: { ...panel, ...row, gap: 4, minHeight: 40, paddingHorizontal: 10 },
   active: { borderColor: colors.primary, backgroundColor: colors.primarySoft },
   header: { ...row, padding: 12, borderBottomWidth: 1, borderColor: colors.border },
@@ -148,7 +374,19 @@ const s = StyleSheet.create({
   link: { color: colors.primary, fontSize: 14, fontWeight: '600' },
   thread: { flexGrow: 1, padding: 18, gap: 14 },
   welcome: { flexGrow: 1, justifyContent: 'center', gap: 12, width: '100%', maxWidth: 490, alignSelf: 'center' },
-  logo: { alignSelf: 'center', borderRadius: 22, padding: 16, backgroundColor: colors.primarySoft },
+  dayBar: { ...row, gap: 4, paddingHorizontal: 8, paddingVertical: 4, borderTopWidth: 1, borderBottomWidth: 1, borderColor: colors.border },
+  dayText: { flex: 1, alignItems: 'center', gap: 2 },
+  dayRow: { ...row, gap: 6 },
+  dayTitle: { color: colors.ink, fontSize: 16, lineHeight: 24, fontWeight: '700' },
+  dayDate: { color: colors.inkMuted, fontSize: 13, fontWeight: '400' },
+  consent: { ...row, gap: 4 },
+  smallLink: { color: colors.primary, fontSize: 12, fontWeight: '700' },
+  item: { gap: 10 },
+  itemNote: { ...row, gap: 8, padding: 12, borderRadius: 14, backgroundColor: colors.warnBg },
+  itemNoteText: { color: colors.carbStrong, fontSize: 14, lineHeight: 22 },
+  quick: { gap: 6 },
+  actionGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  action: { flexGrow: 1, flexBasis: 150, padding: 12, gap: 8 },
   title: { textAlign: 'center', fontWeight: '700', color: colors.ink, fontSize: 24 },
   note: { color: colors.inkMuted, textAlign: 'center', fontSize: 12, lineHeight: 19 },
   prompt: { ...panel, ...row, padding: 16 },
@@ -158,10 +396,11 @@ const s = StyleSheet.create({
   bubble: { ...panel, alignSelf: 'flex-start', maxWidth: '92%', padding: 14, gap: 4, borderBottomLeftRadius: 4 },
   mine: { alignSelf: 'flex-end', backgroundColor: colors.primarySoft, borderBottomLeftRadius: 18, borderBottomRightRadius: 4 },
   pending: { ...row },
-  footer: { padding: 14, gap: 8 },
+  footer: { paddingHorizontal: 14, paddingVertical: 8, gap: 6 },
   error: { color: colors.danger, textAlign: 'center' },
-  composer: { ...panel, ...row, padding: 6, paddingLeft: 16, borderRadius: 28 },
-  input: { flex: 1, minWidth: 0, height: 44, fontSize: 16, color: colors.ink },
+  composer: { ...panel, ...row, padding: 6, borderRadius: 28 },
+  // Rounded like the box around it, so the browser's focus ring fits.
+  input: { flex: 1, minWidth: 0, height: 44, paddingHorizontal: 12, borderRadius: 22, fontSize: 16, color: colors.ink },
   send: { backgroundColor: colors.primary, borderRadius: 22 },
   disabled: { opacity: 0.45 },
 });

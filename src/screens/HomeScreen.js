@@ -589,7 +589,7 @@ export default function HomeScreen({ navigation }) {
   const nextMealKey = defaultMealForNow();
   const chatButton = (
     <PrimaryButton title="แชทกับ CalTrack AI" icon="chatbubbles-outline"
-      variant="outline" onPress={() => navigation.navigate('Chat')} />
+      variant="outline" onPress={() => navigation.navigate('Chat', isToday ? undefined : { day: selectedKey })} />
   );
   const quickActions = isToday ? (
     <View style={[styles.actions, compact && styles.vertical]}>
