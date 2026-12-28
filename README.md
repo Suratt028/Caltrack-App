@@ -318,7 +318,9 @@ npx expo export --platform android
 - การสมัคร/เข้าสู่ระบบต้องใช้ MongoDB ที่เชื่อมต่อได้ หาก backend หรือฐานข้อมูลไม่พร้อม ระบบจะแจ้งข้อผิดพลาดและจะไม่สร้างบัญชี local แทน
 - route ข้อมูลผู้ใช้ตรวจ user token และอนุญาตเฉพาะเจ้าของ `userId` (หรือแอดมิน); seed demo ใช้ได้เฉพาะแอดมิน
 - ถ้ารันหลาย instance ให้ตั้ง `REDIS_URL` เพื่อนับ rate limit ร่วมกัน หากไม่ตั้งหรือ Redis ล่ม แต่ละ process จะนับแยกในหน่วยความจำ
-- CORS เปิดกว้างด้วยค่าเริ่มต้นของ `cors()` ควรจำกัด origin ก่อน deploy จริง
+- CORS เปิดกว้างเป็นค่าเริ่มต้น จำกัดได้ด้วย `CORS_ORIGINS`
+- เมื่อ `NODE_ENV=production` server จะไม่เปิดถ้า `AUTH_SECRET` อ่อนหรือ `ADMIN_PASSWORD` เป็นค่าเริ่มต้น
+- วิธีเปิดเป็นเว็บสาธารณะ: [docs/deploy-render.md](docs/deploy-render.md)
 - `/api/diagnostics` เปิดสาธารณะ บอกว่าตั้ง Gemini key แล้วหรือยัง และสถานะที่เก็บ rate limit
 - Admin Web ต้องตั้งค่า `ADMIN_EMAIL` และ `ADMIN_PASSWORD` ใน backend และควรใช้ HTTPS เมื่อ deploy จริง
 - Admin token มีอายุ 8 ชั่วโมง และห้ามนำค่า credential ไปใส่ใน `EXPO_PUBLIC_*`
