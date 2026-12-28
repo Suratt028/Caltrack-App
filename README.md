@@ -237,6 +237,9 @@ POST   /api/ai/scan
 GET    /api/chat/providers         # ผู้ให้บริการที่ใช้ได้ และการยินยอมของบัญชีนี้
 PUT    /api/chat/consent           # { provider, allow }
 POST   /api/chat                   # { messages, provider, day? } ใส่ day เพื่อให้ AI อ่านบันทึกของวันนั้น
+GET    /api/chat/conversations     # ประวัติแชตของบัญชีนี้ (DELETE = ลบทั้งหมด)
+GET    /api/chat/conversations/:id # DELETE = ลบบทสนทนานี้
+PUT    /api/chat/conversations/:id/turns/:turnId  # เก็บหรือแก้หนึ่งคำถามพร้อมคำตอบ
 GET    /api/scan-images/:scanId   # เฉพาะรูปของตัวเอง
 GET    /api/tickets               # ผู้ใช้เห็นเฉพาะของตัวเอง แอดมินเห็นทั้งหมด
 POST   /api/tickets

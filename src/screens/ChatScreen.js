@@ -7,7 +7,9 @@ import { TextInput } from '../components/AppTextInput';
 import ChatConsentSheet from '../components/ChatConsentSheet';
 import ChatDayCard, { DayFacts } from '../components/ChatDayCard';
 import ChatDaySheet from '../components/ChatDaySheet';
+import ChatHistory from '../components/ChatHistory';
 import { useApp } from '../context/AppContext';
+import { newFoodLogId as newId } from '../data/foodLogWrites';
 import { isRemoteUser } from '../data/userDataTransforms';
 import { useFoodLogs, useProfile } from '../data/useUserData';
 import { colors } from '../theme/colors';
@@ -16,6 +18,8 @@ import { todayKey } from '../utils/calculations';
 import { asksAboutDay, cardsInText, dayHeading, dayInText, isNamedDay, messagesToSend, withDay } from '../utils/chatDay';
 import { homeLogsState } from '../utils/homeMeal';
 import { nextDayKey, pastDayParam, previousDayKey } from '../utils/logDate';
+import useChatHistory from '../utils/useChatHistory';
+import useDeviceLayout from '../utils/useDeviceLayout';
 
 // Names for "who gets this", by the ids in server/chat.js.
 const providers = {
@@ -44,8 +48,12 @@ export default function ChatScreen({ navigation, route }) {
   const { logsByDay, isLogsLoading, isLogsError, retryLogs } = useFoodLogs();
   // The sample account has no server account, so only the app's own cards work there.
   const hasAccount = isRemoteUser(user);
-  // One entry per question: { id, question, day, cards, reply, source, usedDay, note }.
+  // One entry per question: { id, question, day, cards, reply, source, usedDay, note, pending }.
   const [items, setItems] = useState([]);
+  const history = useChatHistory(items, hasAccount);
+  const { isDesktop: wide } = useDeviceLayout();
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [historyError, setHistoryError] = useState('');
   const [pinnedDay, setPinnedDay] = useState(() => pastDayParam(route.params?.day)); // null = today
   // The server's first one, until the user asks another after a failure or starts a new chat.
   const [provider, setProvider] = useState('cloudflare');
@@ -77,7 +85,6 @@ export default function ChatScreen({ navigation, route }) {
   const list = useRef(null);
   const lastItemY = useRef(0);
   const sending = useRef(false);
-  const nextId = useRef(1);
 
   const today = todayKey();
   const day = pinnedDay ?? today;
@@ -88,7 +95,7 @@ export default function ChatScreen({ navigation, route }) {
 
   const chooseDay = (key) => setPinnedDay(key < todayKey() ? key : null);
   const addItem = (item) => {
-    const id = nextId.current++;
+    const id = newId();
     setItems((current) => [...current, { id, ...item }]);
     return id;
   };
@@ -122,12 +129,12 @@ export default function ChatScreen({ navigation, route }) {
 
     sending.current = true;
     setBusy(true);
-    const id = addItem(item);
+    const id = addItem({ ...item, pending: true });
     try {
       const messages = messagesToSend(items, question, { day: request.day, shared: mayRead });
       const { reply, day: usedDay } = await askChat(messages, using, mayRead ? request.day : undefined);
       if (!reply) throw new Error();
-      changeItem(id, { reply, source: using, usedDay });
+      changeItem(id, { reply, source: using, usedDay, pending: false });
     } catch (e) {
       const message = isOfflineError(e) ? 'เชื่อมต่อไม่ได้ กรุณาตรวจสอบอินเทอร์เน็ตแล้วส่งอีกครั้ง'
         : [400, 429, 503].includes(e.status) ? e.message : 'ส่งข้อความไม่ได้ กรุณาลองอีกครั้ง';
@@ -141,6 +148,7 @@ export default function ChatScreen({ navigation, route }) {
         setAsking({ request });
       } else if (aboutDay) {
         changeItem(id, {
+          pending: false,
           cards: cards.length ? cards : ['summary'],
           note: {
             text: `${message} ระหว่างนี้ดูข้อมูลจากแอปได้`,
@@ -150,7 +158,7 @@ export default function ChatScreen({ navigation, route }) {
           },
         });
       } else if (other) {
-        changeItem(id, { note: { text: message, action: `ถาม ${providers[other]} แทน`, request, other } });
+        changeItem(id, { pending: false, note: { text: message, action: `ถาม ${providers[other]} แทน`, request, other } });
       } else {
         removeItem(id);
         setDraft(question);
@@ -199,12 +207,50 @@ export default function ChatScreen({ navigation, route }) {
     }
   }
 
+  function showConversation(next) {
+    setItems(next);
+    setDraft('');
+    setError('');
+    setProvider(available[0] ?? provider);
+    setHistoryOpen(false);
+  }
+  function startNew() {
+    history.startNew();
+    showConversation([]);
+  }
+  // Runs one change of the history; the open conversation goes blank when it was deleted.
+  async function changeHistory(change, failed) {
+    setHistoryError('');
+    try {
+      await change();
+    } catch (e) {
+      setHistoryError(isOfflineError(e) ? e.message : failed);
+    }
+  }
+  const historyProps = {
+    history,
+    enabled: hasAccount,
+    disabled: busy,
+    error: historyError,
+    onNew: startNew,
+    onOpen: (id) => changeHistory(async () => showConversation(await history.open(id)), 'เปิดบทสนทนาไม่สำเร็จ กรุณาลองอีกครั้ง'),
+    onRemove: (id) => changeHistory(async () => {
+      await history.remove(id);
+      if (id === history.currentId) startNew();
+    }, 'ลบไม่สำเร็จ กรุณาลองอีกครั้ง'),
+    onRemoveAll: () => changeHistory(async () => {
+      await history.removeAll();
+      startNew();
+    }, 'ลบไม่สำเร็จ กรุณาลองอีกครั้ง'),
+  };
+
   // Keeps the newest question at the top of the view (or the end, when it is short), so a
   // tall card is read from its beginning.
   const showLast = () => {
     if (items.length) list.current?.scrollTo({ y: Math.max(0, lastItemY.current - 12), animated: false });
   };
 
+  const lastTalk = history.conversations[0];
   const heading = dayHeading(day, today);
   const dayBar = (
     <View style={s.dayBar}>
@@ -248,16 +294,21 @@ export default function ChatScreen({ navigation, route }) {
   );
 
   return (
-    <SafeAreaView style={s.page}>
-      <KeyboardAvoidingView style={s.frame} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <SafeAreaView style={[s.page, wide && s.pageWide]}>
+      <ChatHistory {...historyProps} wide={wide} visible={historyOpen} onClose={() => setHistoryOpen(false)} />
+      <KeyboardAvoidingView style={[s.frame, wide && s.frameWide]} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <View style={s.header}>
           <Pressable accessibilityRole="button" accessibilityLabel="กลับหน้าหลัก" style={s.icon}
             onPress={() => navigation.canGoBack() ? navigation.goBack() : navigation.replace('Tabs')}>
             <Ionicons name="arrow-back" size={23} color={colors.ink} />
           </Pressable>
+          {!wide && (
+            <Pressable accessibilityRole="button" accessibilityLabel="ประวัติแชต" style={s.icon} onPress={() => setHistoryOpen(true)}>
+              <Ionicons name="menu" size={24} color={colors.ink} />
+            </Pressable>
+          )}
           <Text style={s.brand}>CalTrack AI</Text>
-          <Pressable accessibilityRole="button" disabled={busy} style={s.reset}
-            onPress={() => { setItems([]); setDraft(''); setError(''); setProvider(available[0] ?? provider); }}>
+          <Pressable accessibilityRole="button" disabled={busy} style={s.reset} onPress={startNew}>
             <Ionicons name="create-outline" size={19} color={colors.primary} />
             <Text style={s.link}>แชทใหม่</Text>
           </Pressable>
@@ -277,6 +328,12 @@ export default function ChatScreen({ navigation, route }) {
                   </Pressable>
                 ))}
               </View>
+              {!!lastTalk && (
+                <Pressable accessibilityRole="button" style={s.prompt} onPress={() => historyProps.onOpen(lastTalk.id)}>
+                  <Ionicons name="chatbubbles-outline" size={21} color={colors.primary} />
+                  <Text numberOfLines={1} style={[s.body, s.grow]}>{`คุยต่อ: ${lastTalk.title}`}</Text>
+                </Pressable>
+              )}
               <Text style={s.note}>หรือถามเรื่องอาหารทั่วไป แก้ไขก่อนส่งได้</Text>
               {starters.map(([icon, text]) => (
                 <Pressable key={text} accessibilityRole="button" style={s.prompt} onPress={() => setDraft(text)}>
@@ -333,6 +390,7 @@ export default function ChatScreen({ navigation, route }) {
             </ScrollView>
           )}
           {!!error && <Text accessibilityRole="alert" style={s.error}>{error}</Text>}
+          {history.unsaved && <Text style={s.note}>ยังบันทึกบทสนทนานี้ไม่ได้ จะลองใหม่เมื่อคุยต่อ</Text>}
           <View style={s.composer}>
             <TextInput style={s.input} placeholder="ถามเรื่องอาหารหรือการใช้แอป…" placeholderTextColor={colors.inkMuted}
               accessibilityLabel="ข้อความ" maxLength={1000} value={draft} onChangeText={setDraft}
@@ -344,7 +402,7 @@ export default function ChatScreen({ navigation, route }) {
           </View>
           <Text style={s.note}>
             {hasAccount
-              ? `${providers[provider]} ได้รับข้อความและ 5 รอบก่อนหน้า · AI อาจตอบผิดได้`
+              ? `${providers[provider]} ได้รับข้อความและ 5 รอบก่อนหน้า · แชทเก็บไว้จนกว่าจะลบ · AI อาจตอบผิดได้`
               : 'โหมดทดลองดูได้เฉพาะสรุปและกราฟ สมัครหรือเข้าสู่ระบบเพื่อถาม AI'}
           </Text>
         </View>
@@ -361,6 +419,8 @@ const row = { flexDirection: 'row', alignItems: 'center', gap: 10 };
 const panel = { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: 18 };
 const s = StyleSheet.create({
   page: { flex: 1, backgroundColor: colors.bg },
+  pageWide: { flexDirection: 'row' },
+  frameWide: { alignSelf: 'stretch', marginHorizontal: 'auto' },
   frame: { flex: 1, width: '100%', maxWidth: 780, alignSelf: 'center' },
   chip: { ...panel, ...row, gap: 4, minHeight: 40, paddingHorizontal: 10 },
   header: { ...row, padding: 12, borderBottomWidth: 1, borderColor: colors.border },

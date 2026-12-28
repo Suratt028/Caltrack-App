@@ -22,7 +22,7 @@ const chatDay = loadModule('src/utils/chatDay.js', { './logDate': logDate, './th
 const today = '2027-01-02';
 
 test('the chat screen files parse', () => {
-  for (const file of ['screens/ChatScreen', 'components/ChatDayCard', 'components/ChatDaySheet', 'components/ChatConsentSheet']) {
+  for (const file of ['screens/ChatScreen', 'components/ChatDayCard', 'components/ChatDaySheet', 'components/ChatConsentSheet', 'components/ChatHistory']) {
     transformFileSync(require.resolve(`../src/${file}`), { parserOpts: { plugins: ['jsx'] } });
   }
 });

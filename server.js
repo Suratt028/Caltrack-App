@@ -37,6 +37,7 @@ const {
 const { createRateLimiter } = require('./server/rateLimit');
 const { createChatHandler } = require('./server/chat');
 const { createChatDay } = require('./server/chatDay');
+const { createChatHistory } = require('./server/chatHistory');
 const { createRedisClient } = require('./server/redisClient');
 const { createWebApp } = require('./server/webApp');
 const { productionProblems } = require('./server/productionCheck');
@@ -1640,7 +1641,7 @@ app.patch('/api/admin/users/:userId', requireAdmin, async (req, res) => {
 
 async function clearDiary(userId, session) {
   // Operations in one MongoDB session must run sequentially.
-  for (const model of [Profile, Log, WeightLog, UserFood]) {
+  for (const model of [Profile, Log, WeightLog, UserFood, chatHistory.Conversation]) {
     await model.deleteMany({ userId }, { session });
   }
 }
@@ -2381,6 +2382,12 @@ app.post('/api/chat', requireUser, rateLimit({
   keyFn: req => req.user?.id || req.admin.email,
   message: 'ส่งครบ 30 ข้อความในหนึ่งชั่วโมงแล้ว กรุณาลองใหม่ภายหลัง',
 }), chatDay.load, createChatHandler());
+const chatHistory = createChatHistory({ isValidDateKey, sendServerError });
+app.get('/api/chat/conversations', requireUser, chatHistory.list);
+app.delete('/api/chat/conversations', requireUser, chatHistory.removeAll);
+app.get('/api/chat/conversations/:id', requireUser, chatHistory.open);
+app.delete('/api/chat/conversations/:id', requireUser, chatHistory.remove);
+app.put('/api/chat/conversations/:id/turns/:turnId', requireUser, chatHistory.saveTurn);
 
 app.post(SCAN_PATH, requireUser, scanJsonBody, (req, res) => handleScan(req, res));
 

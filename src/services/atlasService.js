@@ -73,6 +73,30 @@ export function askChat(messages, provider, day) {
   return requestJson('/chat', { method: 'POST', body: JSON.stringify({ messages, provider, day }) }, 35000);
 }
 
+// The account's earlier conversations. Kept on the server only, never on the device.
+const conversationPath = (id) => `/chat/conversations/${encodeURIComponent(id)}`;
+
+export async function fetchConversations() {
+  return (await requestJson('/chat/conversations')).conversations || [];
+}
+
+export async function fetchConversation(id) {
+  return (await requestJson(conversationPath(id))).conversation;
+}
+
+// Safe to repeat: a turn that is already there is replaced.
+export function saveConversationTurn(id, turn) {
+  return requestJson(`${conversationPath(id)}/turns/${encodeURIComponent(turn.id)}`, { method: 'PUT', body: JSON.stringify({ turn }) });
+}
+
+export function deleteConversation(id) {
+  return requestJson(conversationPath(id), { method: 'DELETE' });
+}
+
+export function deleteAllConversations() {
+  return requestJson('/chat/conversations', { method: 'DELETE' });
+}
+
 async function requestJson(path, options = {}, timeoutMs = 10000) {
   // A 401 from sign-in/registration means wrong credentials, not an expired session.
   const usesUserToken = !options.headers?.Authorization && Boolean(authToken) && !path.startsWith('/auth/');
