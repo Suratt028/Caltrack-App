@@ -587,6 +587,10 @@ export default function HomeScreen({ navigation }) {
   );
 
   const nextMealKey = defaultMealForNow();
+  const chatButton = (
+    <PrimaryButton title="แชทกับ CalTrack AI" icon="chatbubbles-outline"
+      variant="outline" onPress={() => navigation.navigate('Chat')} />
+  );
   const quickActions = isToday ? (
     <View style={[styles.actions, compact && styles.vertical]}>
       <PrimaryButton
@@ -664,6 +668,7 @@ export default function HomeScreen({ navigation }) {
             </View>
             <View style={styles.desktopRight}>
               {quickActions}
+              {chatButton}
               {latestMealCard}
               {foodBlock}
             </View>
@@ -685,6 +690,7 @@ export default function HomeScreen({ navigation }) {
         {noticeBanner}
         {energyBlock}
         {quickActions}
+        {chatButton}
         {/* Food for the selected day, grouped by meal */}
         {foodBlock}
         {weekBlock}
