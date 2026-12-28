@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { createChatHandler, configuredProviders } = require('../server/chat');
+const { createChatHandler, configuredProviders, plainText } = require('../server/chat');
 
 test('provider list returns names only and requires both Cloudflare settings', () => {
   const env = { GEMINI_API_KEY: 'fake', OPENAI_API_KEY: ' ', CLOUDFLARE_API_TOKEN: 'fake' };
@@ -130,5 +130,35 @@ test('missing key, bad responses and network errors do not leak provider details
     const result = await run([user], provider);
     assert.equal(result.code, 503);
     assert.ok(!result.body.error.includes('private'));
+  }
+});
+
+test('Markdown marks are taken out and the words stay', () => {
+  for (const [markdown, plain] of [
+    ['- **แกงจืดเต้าหู้:** ประมาณ 300 kcal', '- แกงจืดเต้าหู้: ประมาณ 300 kcal'],
+    ['กินไป 48 **50 กรัม** แล้ว', 'กินไป 48 50 กรัม แล้ว'],
+    ['โปรตีน**พอ**แล้ว', 'โปรตีนพอแล้ว'],
+    ['## มื้อเย็น\n* ปลานึ่ง\n  * ผักลวก\n* **ไข่ต้ม**', 'มื้อเย็น\n- ปลานึ่ง\n  - ผักลวก\n- ไข่ต้ม'],
+    ['ลอง *ปลาย่าง* หรือ __ไข่ต้ม__ หรือ ***เต้าหู้***', 'ลอง ปลาย่าง หรือ ไข่ต้ม หรือ เต้าหู้'],
+    ['```text\nกดปุ่ม `สรุปวันนี้`\n```', 'กดปุ่ม สรุปวันนี้'],
+    ['คำตอบที่ถูกตัด **แกงจืด', 'คำตอบที่ถูกตัด แกงจืด'],
+  ]) assert.equal(plainText(markdown), plain);
+});
+
+test('text that only looks like Markdown is kept', () => {
+  for (const text of [
+    '2*3*4 = 24 และ 2 * 3 * 4', '2**3 และ 4 ** 5', '150 × 2 = 300', '1. ข้าวต้ม\n2. ไข่ต้ม', '- ปลา\n- ผัก',
+    '> 500 kcal', 'เมนู #1', 'ราคา 50*', 'food_name_th', 'ข้าว (1 จาน) ~300 kcal\n\nกินคู่กับผัก',
+  ]) assert.equal(plainText(text), text);
+});
+
+test('every provider gives plain text, and an answer of marks alone counts as no answer', async () => {
+  const env = { GROQ_API_KEY: 'x', OPENAI_API_KEY: 'x', OPENROUTER_API_KEY: 'x', CLOUDFLARE_API_TOKEN: 'x', CLOUDFLARE_ACCOUNT_ID: 'x' };
+  const says = (text) => async () => Response.json({
+    candidates: [{ content: { parts: [{ text: text.slice(0, 3) }, { text: text.slice(3) }] } }], choices: [{ message: { content: text } }],
+  });
+  for (const provider of ['gemini', 'groq', 'openai', 'openrouter', 'cloudflare']) {
+    assert.deepEqual((await run([user], says('**ไข่ต้ม** 2 ฟอง'), 'key', provider, provider === 'gemini' ? {} : env)).body, { reply: 'ไข่ต้ม 2 ฟอง' }, provider);
+    assert.equal((await run([user], says('****'), 'key', provider, provider === 'gemini' ? {} : env)).code, 503, provider);
   }
 });

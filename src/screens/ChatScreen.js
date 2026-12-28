@@ -17,6 +17,7 @@ import { asksAboutDay, cardsInText, dayHeading, dayInText, isNamedDay, messagesT
 import { homeLogsState } from '../utils/homeMeal';
 import { nextDayKey, pastDayParam, previousDayKey } from '../utils/logDate';
 
+// Names for "who gets this", by the ids in server/chat.js.
 const providers = {
   cloudflare: 'Cloudflare', groq: 'Groq', openai: 'OpenAI', openrouter: 'OpenRouter', gemini: 'Gemini',
 };
@@ -46,6 +47,7 @@ export default function ChatScreen({ navigation, route }) {
   // One entry per question: { id, question, day, cards, reply, source, usedDay, note }.
   const [items, setItems] = useState([]);
   const [pinnedDay, setPinnedDay] = useState(() => pastDayParam(route.params?.day)); // null = today
+  // The server's first one, until the user asks another after a failure or starts a new chat.
   const [provider, setProvider] = useState('cloudflare');
   const [available, setAvailable] = useState(hasAccount ? ['cloudflare'] : []);
   // { [provider]: true | false }; missing = not asked yet.
@@ -140,12 +142,19 @@ export default function ChatScreen({ navigation, route }) {
       } else if (aboutDay) {
         changeItem(id, {
           cards: cards.length ? cards : ['summary'],
-          note: { text: `${message} ระหว่างนี้ดูข้อมูลจากแอปได้`, action: other ? `ถาม ${providers[other]} แทน` : 'ถามอีกครั้ง', request, other },
+          note: {
+            text: `${message} ระหว่างนี้ดูข้อมูลจากแอปได้`,
+            action: other ? `ถาม ${providers[other]} แทน` : 'ถามอีกครั้ง',
+            request,
+            other,
+          },
         });
+      } else if (other) {
+        changeItem(id, { note: { text: message, action: `ถาม ${providers[other]} แทน`, request, other } });
       } else {
         removeItem(id);
         setDraft(question);
-        setError(other ? `${message} หรือเลือก ${providers[other]} ด้านบนแล้วส่งอีกครั้ง` : message);
+        setError(message);
       }
     } finally {
       sending.current = false;
@@ -248,28 +257,11 @@ export default function ChatScreen({ navigation, route }) {
           </Pressable>
           <Text style={s.brand}>CalTrack AI</Text>
           <Pressable accessibilityRole="button" disabled={busy} style={s.reset}
-            onPress={() => { setItems([]); setDraft(''); setError(''); }}>
+            onPress={() => { setItems([]); setDraft(''); setError(''); setProvider(available[0] ?? provider); }}>
             <Ionicons name="create-outline" size={19} color={colors.primary} />
             <Text style={s.link}>แชทใหม่</Text>
           </Pressable>
         </View>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.providerRow}
-          contentContainerStyle={s.providers} accessibilityRole="radiogroup" accessibilityLabel="เลือกผู้ให้บริการ AI">
-          {/* Usable ones first, so nothing useful starts off screen. Gemini scans food and is only
-              shown when it is the one answering here. */}
-          {Object.entries(providers).filter(([id]) => id !== 'gemini' || available.includes(id)).sort(([a], [b]) => available.includes(b) - available.includes(a)).map(([id, name]) => (
-            <Pressable key={id} accessibilityRole="radio"
-              accessibilityLabel={available.includes(id) ? name : `${name} ยังไม่พร้อมใช้งาน`}
-              accessibilityState={{ checked: provider === id, disabled: busy || !available.includes(id) }}
-              disabled={busy || !available.includes(id)}
-              onPress={() => { setProvider(id); setError(''); }}
-              style={[s.chip, id === provider && s.active, !available.includes(id) && s.disabled]}>
-              {!available.includes(id) && <Ionicons name="lock-closed-outline" size={14} color={colors.inkMuted} />}
-              {id === provider && canAsk && <Ionicons name="checkmark-circle" size={16} color={colors.primary} />}
-              <Text style={s.link}>{name}</Text>
-            </Pressable>
-          ))}
-        </ScrollView>
         {dayBar}
         <ScrollView ref={list} keyboardShouldPersistTaps="handled" contentContainerStyle={s.thread}
           onContentSizeChange={showLast}>
@@ -370,10 +362,7 @@ const panel = { backgroundColor: colors.surface, borderWidth: 1, borderColor: co
 const s = StyleSheet.create({
   page: { flex: 1, backgroundColor: colors.bg },
   frame: { flex: 1, width: '100%', maxWidth: 780, alignSelf: 'center' },
-  providerRow: { flexGrow: 0, flexShrink: 0 },
-  providers: { ...row, flexGrow: 1, justifyContent: 'center', gap: 6, padding: 8 },
   chip: { ...panel, ...row, gap: 4, minHeight: 40, paddingHorizontal: 10 },
-  active: { borderColor: colors.primary, backgroundColor: colors.primarySoft },
   header: { ...row, padding: 12, borderBottomWidth: 1, borderColor: colors.border },
   icon: { width: 44, height: 44, justifyContent: 'center', alignItems: 'center' },
   brand: { flex: 1, fontSize: 19, fontWeight: '700', color: colors.ink },
@@ -381,7 +370,7 @@ const s = StyleSheet.create({
   link: { color: colors.primary, fontSize: 14, fontWeight: '600' },
   thread: { flexGrow: 1, padding: 18, gap: 14 },
   welcome: { flexGrow: 1, justifyContent: 'center', gap: 12, width: '100%', maxWidth: 490, alignSelf: 'center' },
-  dayBar: { ...row, gap: 4, paddingHorizontal: 8, paddingVertical: 4, borderTopWidth: 1, borderBottomWidth: 1, borderColor: colors.border },
+  dayBar: { ...row, gap: 4, paddingHorizontal: 8, paddingVertical: 4, borderBottomWidth: 1, borderColor: colors.border },
   dayText: { flex: 1, alignItems: 'center', gap: 2 },
   dayRow: { ...row, gap: 6 },
   dayTitle: { color: colors.ink, fontSize: 16, lineHeight: 24, fontWeight: '700' },
