@@ -35,7 +35,8 @@ const {
   visibleAnnouncements,
 } = require('./server/announcements');
 const { createRateLimiter } = require('./server/rateLimit');
-const { createChatHandler, configuredProviders } = require('./server/chat');
+const { createChatHandler } = require('./server/chat');
+const { createChatDay } = require('./server/chatDay');
 const { createRedisClient } = require('./server/redisClient');
 const { createWebApp } = require('./server/webApp');
 const { productionProblems } = require('./server/productionCheck');
@@ -226,6 +227,8 @@ const userSchema = new mongoose.Schema({
   appleId: { type: String, unique: true, sparse: true },
   displayName: String,
   role: { type: String, enum: ['user', 'admin'], default: 'user' },
+  // Which AI providers may read this account's food log in the chat, e.g. { gemini: true }.
+  chatConsent: { type: Map, of: Boolean, default: undefined, select: false },
   createdAt: { type: Date, default: Date.now },
 });
 
@@ -2370,15 +2373,14 @@ const guestScanLimit = rateLimit({
   name: 'guest-scan', windowMs: 24 * 60 * MINUTE_MS, max: GUEST_TRIAL_SCANS_PER_DAY, keyFn: clientIp,
 });
 
-app.get('/api/chat/providers', requireUser, (req, res) => {
-  res.set('Cache-Control', 'no-store');
-  res.json({ providers: configuredProviders() });
-});
+const chatDay = createChatDay({ User, Profile, Log, normalizeFoodLog, isValidDateKey, localDateKey, sendServerError });
+app.get('/api/chat/providers', requireUser, chatDay.providers);
+app.put('/api/chat/consent', requireUser, chatDay.setConsent);
 app.post('/api/chat', requireUser, rateLimit({
   name: 'chat', windowMs: 60 * MINUTE_MS, max: 30,
   keyFn: req => req.user?.id || req.admin.email,
   message: 'ส่งครบ 30 ข้อความในหนึ่งชั่วโมงแล้ว กรุณาลองใหม่ภายหลัง',
-}), createChatHandler());
+}), chatDay.load, createChatHandler());
 
 app.post(SCAN_PATH, requireUser, scanJsonBody, (req, res) => handleScan(req, res));
 
