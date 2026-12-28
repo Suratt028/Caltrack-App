@@ -187,6 +187,10 @@ test('a recording becomes text; silence, failures and bad files are told apart',
   assert.match(geminiCalls[0].url, /gemini-3\.5-flash-lite:/);
   assert.equal(geminiCalls[0].body.contents[0].parts[0].inline_data.mime_type, 'audio/webm');
 
+  // iPhone browsers can't record WebM and pick MP4, which Gemini knows as M4A.
+  assert.equal((await speak({ ...sound, mimeType: 'audio/mp4; codecs=mp4a.40.2' }, { token: other })).status, 200);
+  assert.equal(geminiCalls[1].body.contents[0].parts[0].inline_data.mime_type, 'audio/m4a');
+
   geminiReply = reply(200, raw({ text: '' }));
   assert.equal((await speak(sound, { token: other })).body.code, 'NO_SPEECH');
   geminiReply = reply(429, { error: { status: 'RESOURCE_EXHAUSTED' } });
@@ -194,6 +198,6 @@ test('a recording becomes text; silence, failures and bad files are told apart',
   assert.deepEqual([failed.status, failed.body.code], [502, 'SPEECH_UNAVAILABLE']);
 
   const statuses = [];
-  for (let i = 0; i < 4; i += 1) statuses.push((await speak(sound, { token: other })).status);
-  assert.deepEqual(statuses, [502, 502, 502, 429]);
+  for (let i = 0; i < 3; i += 1) statuses.push((await speak(sound, { token: other })).status);
+  assert.deepEqual(statuses, [502, 502, 429]);
 });
