@@ -1,11 +1,15 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Text } from '../components/AppText';
 import { TextInput } from '../components/AppTextInput';
 import { colors } from '../theme/colors';
-import { askChat, isOfflineError } from '../services/atlasService';
+import { askChat, getChatProviders, isOfflineError } from '../services/atlasService';
+
+const providers = {
+  gemini: 'Gemini', groq: 'Groq', openai: 'OpenAI', openrouter: 'OpenRouter', cloudflare: 'Cloudflare',
+};
 
 const starters = [
   ['restaurant-outline', 'แนะนำมื้อเช้าโปรตีนสูงที่ทำง่าย'],
@@ -15,12 +19,24 @@ const starters = [
 
 export default function ChatScreen({ navigation }) {
   const [history, setHistory] = useState([]);
+  const [provider, setProvider] = useState('gemini');
+  const [available, setAvailable] = useState(['gemini']);
+  useEffect(() => {
+    let active = true;
+    getChatProviders().then(result => {
+      if (!active || !Array.isArray(result.providers)) return;
+      const ids = Object.keys(providers).filter(id => result.providers.includes(id));
+      setAvailable(ids);
+      if (ids.length && !ids.includes('gemini')) setProvider(ids[0]);
+    }).catch(() => { /* Older servers support Gemini only. */ });
+    return () => { active = false; };
+  }, []);
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const list = useRef(null);
   const sending = useRef(false);
-  const ready = !!draft.trim() && !busy;
+  const ready = !!draft.trim() && !busy && available.includes(provider);
 
   async function send() {
     if (!ready || sending.current) return;
@@ -31,9 +47,9 @@ export default function ChatScreen({ navigation }) {
     setError('');
     setDraft('');
     try {
-      const { reply } = await askChat(next.slice(-11));
+      const { reply } = await askChat(next.slice(-11).map(({ role, content }) => ({ role, content })), provider);
       if (!reply) throw new Error();
-      setHistory([...next, { role: 'assistant', content: reply }]);
+      setHistory([...next, { role: 'assistant', content: reply, source: provider }]);
     } catch (e) {
       setHistory(history);
       setDraft(draft);
@@ -60,6 +76,20 @@ export default function ChatScreen({ navigation }) {
             <Text style={s.link}>แชทใหม่</Text>
           </Pressable>
         </View>
+        <View style={s.providers} accessibilityRole="radiogroup" accessibilityLabel="เลือกผู้ให้บริการ AI">
+          {Object.entries(providers).map(([id, name]) => (
+            <Pressable key={id} accessibilityRole="radio" accessibilityLabel={name}
+              accessibilityState={{ checked: provider === id, disabled: busy || !available.includes(id) }}
+              disabled={busy || !available.includes(id)}
+              onPress={() => { setProvider(id); setError(''); }}
+              style={[s.chip, id === provider && s.active, !available.includes(id) && s.disabled]}>
+              {!available.includes(id) && <Ionicons name="lock-closed-outline" size={14} color={colors.inkMuted} />}
+              {id === provider && <Ionicons name="checkmark-circle" size={16} color={colors.primary} />}
+              <Text style={s.link}>{name}</Text>
+            </Pressable>
+          ))}
+        </View>
+        {available.length < Object.keys(providers).length && <Text style={s.note}>ตัวเลือกที่มีรูปกุญแจยังไม่พร้อมใช้งาน</Text>}
         <ScrollView ref={list} keyboardShouldPersistTaps="handled" contentContainerStyle={s.thread}
           onContentSizeChange={() => list.current?.scrollToEnd({ animated: false })}>
           {!history.length && (
@@ -76,9 +106,9 @@ export default function ChatScreen({ navigation }) {
               ))}
             </View>
           )}
-          {history.map(({ role, content }, index) => (
+          {history.map(({ role, content, source }, index) => (
             <View key={index} style={[s.bubble, role === 'user' && s.mine]}>
-              {role === 'assistant' && <Text style={s.link}>CalTrack AI</Text>}
+              {role === 'assistant' && <Text style={s.link}>CalTrack AI · {providers[source]}</Text>}
               <Text selectable style={s.body}>{content}</Text>
             </View>
           ))}
@@ -96,7 +126,7 @@ export default function ChatScreen({ navigation }) {
               <Ionicons name="arrow-up" size={23} color={colors.white} />
             </Pressable>
           </View>
-          <Text style={s.note}>ส่งเฉพาะข้อความแชทให้ Google Gemini • เมื่อออกจากหน้านี้แชทจะหายไป{ '\n' }AI อาจตอบผิดได้ โปรดตรวจสอบข้อมูลสำคัญ</Text>
+          <Text style={s.note}>เมื่อกดส่ง {providers[provider]} จะได้รับข้อความนี้และบทสนทนาก่อนหน้าสูงสุด 5 รอบ{ '\n' }กดแชทใหม่เพื่อเริ่มโดยไม่มีประวัติ • AI อาจตอบผิดได้</Text>
         </View>
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -108,6 +138,9 @@ const panel = { backgroundColor: colors.surface, borderWidth: 1, borderColor: co
 const s = StyleSheet.create({
   page: { flex: 1, backgroundColor: colors.bg },
   frame: { flex: 1, width: '100%', maxWidth: 780, alignSelf: 'center' },
+  providers: { ...row, flexWrap: 'wrap', justifyContent: 'center', gap: 6, padding: 8 },
+  chip: { ...panel, ...row, gap: 4, minHeight: 40, paddingHorizontal: 10 },
+  active: { borderColor: colors.primary, backgroundColor: colors.primarySoft },
   header: { ...row, padding: 12, borderBottomWidth: 1, borderColor: colors.border },
   icon: { width: 44, height: 44, justifyContent: 'center', alignItems: 'center' },
   brand: { flex: 1, fontSize: 19, fontWeight: '700', color: colors.ink },
