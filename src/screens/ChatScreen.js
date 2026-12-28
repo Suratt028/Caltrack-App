@@ -17,6 +17,7 @@ import { asksAboutDay, cardsInText, dayHeading, dayInText, isNamedDay, messagesT
 import { homeLogsState } from '../utils/homeMeal';
 import { nextDayKey, pastDayParam, previousDayKey } from '../utils/logDate';
 
+// Names for "who gets this", by the ids in server/chat.js.
 const providers = {
   gemini: 'Gemini', groq: 'Groq', openai: 'OpenAI', openrouter: 'OpenRouter', cloudflare: 'Cloudflare',
 };
@@ -46,6 +47,7 @@ export default function ChatScreen({ navigation, route }) {
   // One entry per question: { id, question, day, cards, reply, source, usedDay, note }.
   const [items, setItems] = useState([]);
   const [pinnedDay, setPinnedDay] = useState(() => pastDayParam(route.params?.day)); // null = today
+  // Gemini when the server has it, otherwise the first one it does have.
   const [provider, setProvider] = useState('gemini');
   const [available, setAvailable] = useState(hasAccount ? ['gemini'] : []);
   // { [provider]: true | false }; missing = not asked yet.
@@ -247,22 +249,6 @@ export default function ChatScreen({ navigation, route }) {
             <Text style={s.link}>แชทใหม่</Text>
           </Pressable>
         </View>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.providerRow}
-          contentContainerStyle={s.providers} accessibilityRole="radiogroup" accessibilityLabel="เลือกผู้ให้บริการ AI">
-          {/* Usable ones first, so nothing useful starts off screen. */}
-          {Object.entries(providers).sort(([a], [b]) => available.includes(b) - available.includes(a)).map(([id, name]) => (
-            <Pressable key={id} accessibilityRole="radio"
-              accessibilityLabel={available.includes(id) ? name : `${name} ยังไม่พร้อมใช้งาน`}
-              accessibilityState={{ checked: provider === id, disabled: busy || !available.includes(id) }}
-              disabled={busy || !available.includes(id)}
-              onPress={() => { setProvider(id); setError(''); }}
-              style={[s.chip, id === provider && s.active, !available.includes(id) && s.disabled]}>
-              {!available.includes(id) && <Ionicons name="lock-closed-outline" size={14} color={colors.inkMuted} />}
-              {id === provider && canAsk && <Ionicons name="checkmark-circle" size={16} color={colors.primary} />}
-              <Text style={s.link}>{name}</Text>
-            </Pressable>
-          ))}
-        </ScrollView>
         {dayBar}
         <ScrollView ref={list} keyboardShouldPersistTaps="handled" contentContainerStyle={s.thread}
           onContentSizeChange={showLast}>
@@ -363,10 +349,7 @@ const panel = { backgroundColor: colors.surface, borderWidth: 1, borderColor: co
 const s = StyleSheet.create({
   page: { flex: 1, backgroundColor: colors.bg },
   frame: { flex: 1, width: '100%', maxWidth: 780, alignSelf: 'center' },
-  providerRow: { flexGrow: 0, flexShrink: 0 },
-  providers: { ...row, flexGrow: 1, justifyContent: 'center', gap: 6, padding: 8 },
   chip: { ...panel, ...row, gap: 4, minHeight: 40, paddingHorizontal: 10 },
-  active: { borderColor: colors.primary, backgroundColor: colors.primarySoft },
   header: { ...row, padding: 12, borderBottomWidth: 1, borderColor: colors.border },
   icon: { width: 44, height: 44, justifyContent: 'center', alignItems: 'center' },
   brand: { flex: 1, fontSize: 19, fontWeight: '700', color: colors.ink },
@@ -374,7 +357,7 @@ const s = StyleSheet.create({
   link: { color: colors.primary, fontSize: 14, fontWeight: '600' },
   thread: { flexGrow: 1, padding: 18, gap: 14 },
   welcome: { flexGrow: 1, justifyContent: 'center', gap: 12, width: '100%', maxWidth: 490, alignSelf: 'center' },
-  dayBar: { ...row, gap: 4, paddingHorizontal: 8, paddingVertical: 4, borderTopWidth: 1, borderBottomWidth: 1, borderColor: colors.border },
+  dayBar: { ...row, gap: 4, paddingHorizontal: 8, paddingVertical: 4, borderBottomWidth: 1, borderColor: colors.border },
   dayText: { flex: 1, alignItems: 'center', gap: 2 },
   dayRow: { ...row, gap: 6 },
   dayTitle: { color: colors.ink, fontSize: 16, lineHeight: 24, fontWeight: '700' },
