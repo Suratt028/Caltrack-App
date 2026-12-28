@@ -25,5 +25,5 @@ export default StyleSheet.create({
   search: { ...row, borderRadius: radius.input, backgroundColor: colors.surfaceMuted, paddingRight: spacing.xs },
   input: { flex: 1, minWidth: 0, height: size.touch, paddingHorizontal: spacing.ms, borderRadius: radius.input, fontSize: fontSize.lg, color: colors.ink },
   touch: { minWidth: size.touch, minHeight: size.touch, alignItems: 'center', justifyContent: 'center' },
-  dayRow: { ...row, minHeight: size.touch },
+  dayRow: { ...row, minHeight: size.touch, paddingRight: spacing.sm },
 });

@@ -192,7 +192,7 @@ export default function ChatAddFood({ request, day, today, logsByDay, logsReady,
 
   return (
     <Card style={styles.card}>
-      <Text accessibilityRole="header" style={styles.title}>{food ? 'เพิ่มในบันทึกอาหาร' : 'อยากเพิ่มเมนูไหน'}</Text>
+      {!food && match.state !== 'loading' && <Text accessibilityRole="header" style={styles.title}>อยากเพิ่มเมนูไหน</Text>}
       {match.state === 'loading' && <ActivityIndicator accessibilityLabel="กำลังค้นหาเมนู" color={colors.primary} />}
       {match.state === 'error' && (
         <Banner tone="error" message="ค้นหาเมนูไม่สำเร็จ" actionTitle="ลองอีกครั้ง" onAction={() => find(query.trim() || request.name)} />
@@ -200,21 +200,23 @@ export default function ChatAddFood({ request, day, today, logsByDay, logsReady,
       {food && (
         <>
           <View style={styles.row}>
-            <Text style={[styles.strong, styles.grow]}>{food.name}</Text>
+            <Text accessibilityRole="header" style={[styles.title, styles.grow]}>{food.name}</Text>
             <Pressable accessibilityRole="button" accessibilityState={{ expanded: choosing }} hitSlop={8} onPress={() => setChoosing(!choosing)}>
               <Text style={styles.link}>{choosing ? 'ปิด' : 'เปลี่ยนเมนู'}</Text>
             </Pressable>
           </View>
           {!choosing && (
             <>
-              <Text style={styles.figure}>
-                {missing.includes('kcal') || amount == null ? '—' : formatNumber(scaled.kcal)}<Text style={styles.unit}> kcal</Text>
-              </Text>
-              {amount != null && !missing.length && (
-                <Text style={styles.note}>{`โปรตีน ${formatNumber(scaled.protein)} ก. · คาร์บ ${formatNumber(scaled.carbs)} ก. · ไขมัน ${formatNumber(scaled.fat)} ก. · ค่าประมาณจากฐานข้อมูลของแอป`}</Text>
-              )}
+              <View>
+                <Text style={styles.figure}>
+                  {missing.includes('kcal') || amount == null ? '—' : `≈ ${formatNumber(scaled.kcal)}`}<Text style={styles.unit}> kcal</Text>
+                </Text>
+                {amount != null && !missing.length && (
+                  <Text style={styles.note}>{`โปรตีน ${formatNumber(scaled.protein)} ก. · คาร์บ ${formatNumber(scaled.carbs)} ก. · ไขมัน ${formatNumber(scaled.fat)} ก.`}</Text>
+                )}
+              </View>
               {missing.length > 0 && <Banner tone="warning" message="เมนูนี้มีข้อมูลสารอาหารไม่ครบ กรุณาเลือกเมนูอื่น" />}
-              <PortionStepper amount={amount} inputValue={draft} onInputChange={setDraft} onChange={(value) => setDraft(String(value))}
+              <PortionStepper label="" amount={amount} inputValue={draft} onInputChange={setDraft} onChange={(value) => setDraft(String(value))}
                 step={unit === GRAMS ? 10 : 0.5} min={minOf(unit)} max={maxOf(unit, unitGrams)} disabled={saving}
                 unit={unit === GRAMS || amount == null ? unit : `${unit} ${formatApproxGrams(grams)}`} />
               {serving.unit !== GRAMS && (
@@ -222,13 +224,15 @@ export default function ChatAddFood({ request, day, today, logsByDay, logsReady,
                   options={[{ value: serving.unit, label: serving.unit }, { value: GRAMS, label: GRAMS }]} />
               )}
               <SegmentedControl label="มื้ออาหาร" options={MEAL_SEGMENTS} value={meal} onChange={setMeal} />
-              <Pressable accessibilityRole="button" accessibilityLabel={`วันที่บันทึก ${dayLabel(dateKey, today)} กดเพื่อเปลี่ยน`} disabled={saving}
-                onPress={() => setPickingDay(true)} style={styles.dayRow}>
-                <Text style={styles.text}>{withDay('บันทึกลง', dateKey, today)}</Text>
-                <Ionicons name="chevron-down" size={16} color={colors.primary} />
-              </Pressable>
               {!!error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
-              <PrimaryButton title="บันทึกรายการนี้" icon="add" loading={saving} disabled={blocked} onPress={save} />
+              <View style={styles.row}>
+                <Pressable accessibilityRole="button" accessibilityLabel={`วันที่บันทึก ${dayLabel(dateKey, today)} กดเพื่อเปลี่ยน`} disabled={saving}
+                  onPress={() => setPickingDay(true)} style={styles.dayRow}>
+                  <Text style={styles.text}>{dayLabel(dateKey, today)}</Text>
+                  <Ionicons name="chevron-down" size={16} color={colors.primary} />
+                </Pressable>
+                <PrimaryButton title="บันทึกรายการนี้" icon="add" loading={saving} disabled={blocked} onPress={save} style={styles.grow} />
+              </View>
             </>
           )}
         </>

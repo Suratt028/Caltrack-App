@@ -9,6 +9,7 @@ export default StyleSheet.create({
   main: { flex: 1, minHeight: size.controlLg, justifyContent: 'center', paddingHorizontal: spacing.md, paddingVertical: spacing.sm },
   text: { fontSize: fontSize.lg, lineHeight: lineHeight.lg, color: colors.ink },
   note: { fontSize: fontSize.sm, lineHeight: lineHeight.sm, color: colors.inkMuted },
+  kcal: { fontSize: fontSize.sm, lineHeight: lineHeight.sm, fontWeight: '600', color: colors.ink },
   add: { ...row, gap: spacing.xs, alignSelf: 'stretch', minHeight: size.controlLg, paddingHorizontal: spacing.md, borderLeftWidth: 1, borderColor: colors.border },
   link: { fontSize: fontSize.md, fontWeight: '600', color: colors.primary },
   arrow: { marginRight: spacing.md },

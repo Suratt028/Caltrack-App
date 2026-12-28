@@ -72,6 +72,8 @@ test('answers based on the log are resent only for the same day and with permiss
   const sent = (options) => chatDay.messagesToSend(items, 'new', options).map((m) => m.content);
   assert.deepEqual(sent({ day: today, shared: true }), ['q1', 'general', 'q2', 'today', 'new']);
   assert.deepEqual(sent({ day: today, shared: false }), ['q1', 'general', 'new']);
+  const chosen = [{ question: 'q', reply: 'r', options: [{ kind: 'dish', text: 'ส้มตำ' }, { kind: 'ask', text: 'เผ็ด' }] }];
+  assert.equal(chatDay.messagesToSend(chosen, 'new', { day: today })[1].content, 'r\n[เมนู] ส้มตำ\n[ตอบ] เผ็ด');
   const many = Array.from({ length: 9 }, (_, i) => ({ question: `q${i}`, reply: 'r' }));
   assert.equal(chatDay.messagesToSend(many, 'new', { day: today }).length, 11);
 });

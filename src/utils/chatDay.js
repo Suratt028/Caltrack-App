@@ -67,6 +67,13 @@ export function cardsInText(text) {
 }
 
 const MAX_TURNS = 5;
+const MAX_ANSWER = 4000; // the server's limit for one earlier answer
+
+// The choices go back the way the model wrote them (server/chatOptions.js), so it knows what
+// "อันที่สอง" means and keeps the form.
+const withOptions = ({ reply, options = [] }) => [
+  reply, ...options.map(({ kind, text }) => `[${kind === 'dish' ? 'เมนู' : 'ตอบ'}] ${text}`),
+].join('\n').slice(0, MAX_ANSWER);
 
 /**
  * The messages for the AI: earlier answered questions, then the new one. An answer that was
@@ -80,7 +87,7 @@ export function messagesToSend(items, question, { day, shared }) {
       .slice(-MAX_TURNS)
       .flatMap((item) => [
         { role: 'user', content: item.question },
-        { role: 'assistant', content: item.reply },
+        { role: 'assistant', content: withOptions(item) },
       ]),
     { role: 'user', content: question },
   ];

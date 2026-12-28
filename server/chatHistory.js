@@ -49,8 +49,8 @@ function readTurn(id, turn, isValidDateKey) {
     reply: text(turn.reply, 4000),
     source: isChatProvider(turn.source) ? turn.source : undefined,
     usedDay: day(turn.usedDay),
-    options: Array.isArray(turn.options) ? turn.options.slice(0, 6).map((option) => ({
-      kind: option?.kind === 'dish' ? 'dish' : 'ask', text: text(option?.text, 80),
+    options: Array.isArray(turn.options) ? turn.options.slice(0, 6).map((option) => present({
+      kind: option?.kind === 'dish' ? 'dish' : 'ask', text: text(option?.text, 80), note: text(option?.note, 80),
     })).filter((option) => option.text) : undefined,
     // A food the user asked to add; `saved` once it is in the log.
     add: add && typeof add === 'object' ? present({

@@ -18,7 +18,7 @@ import { colors } from '../theme/colors';
 import { askChat, getChatProviders, isOfflineError, setChatConsent } from '../services/atlasService';
 import { todayKey } from '../utils/calculations';
 import { asksAboutDay, cardsInText, dayHeading, dayInText, isNamedDay, messagesToSend, withDay } from '../utils/chatDay';
-import { dishesInTalk, readAddRequest } from '../utils/chatFood';
+import { amountOfDish, dishesInTalk, readAddRequest } from '../utils/chatFood';
 import { homeLogsState } from '../utils/homeMeal';
 import { nextDayKey, pastDayParam, previousDayKey } from '../utils/logDate';
 import useChatHistory from '../utils/useChatHistory';
@@ -138,9 +138,9 @@ export default function ChatScreen({ navigation, route }) {
     const id = addItem({ ...item, pending: true });
     try {
       const messages = messagesToSend(items, question, { day: request.day, shared: mayRead });
-      const { reply, day: usedDay } = await askChat(messages, using, mayRead ? request.day : undefined);
+      const { reply, options, day: usedDay } = await askChat(messages, using, mayRead ? request.day : undefined);
       if (!reply) throw new Error();
-      changeItem(id, { reply, source: using, usedDay, pending: false });
+      changeItem(id, { reply, options, source: using, usedDay, pending: false });
     } catch (e) {
       const message = isOfflineError(e) ? 'เชื่อมต่อไม่ได้ กรุณาตรวจสอบอินเทอร์เน็ตแล้วส่งอีกครั้ง'
         : [400, 429, 503].includes(e.status) ? e.message : 'ส่งข้อความไม่ได้ กรุณาลองอีกครั้ง';
@@ -187,15 +187,12 @@ export default function ChatScreen({ navigation, route }) {
 
   // Shows what would be added; ChatAddFood saves it when the user taps the button there.
   function startAdding(question, { name, amount, meal }, forDay) {
-    const talk = name ? { names: [name], sure: true } : dishesInTalk(items);
+    const { dishes, sure } = name ? { dishes: [{ text: name }], sure: true } : dishesInTalk(items);
     const add = { ...amount, ...(meal && { meal }) };
     setDraft('');
     setError('');
-    if (talk.names.length > 1) {
-      addItem({ question, day: forDay, cards: [], add, options: talk.names.map((text) => ({ kind: 'dish', text })) });
-    } else {
-      addItem({ question, day: forDay, cards: [], add: { ...add, name: talk.names[0], ...(!talk.sure && { guess: true }) } });
-    }
+    if (dishes.length > 1) addItem({ question, day: forDay, cards: [], add, options: dishes });
+    else addItem({ question, day: forDay, cards: [], add: { ...amountOfDish(dishes[0]?.note), ...add, name: dishes[0]?.text, ...(!sure && { guess: true }) } });
   }
 
   function runAction({ label, cards, question }) {
@@ -364,6 +361,7 @@ export default function ChatScreen({ navigation, route }) {
                   <Ionicons name="arrow-up-outline" size={17} color={colors.inkMuted} style={s.arrow} />
                 </Pressable>
               ))}
+              {hasAccount && <Text style={s.note}>บทสนทนาเก็บไว้ในบัญชีของคุณ ดูหรือลบได้ที่ประวัติแชต</Text>}
             </View>
           )}
           {items.map((item, index) => (
@@ -398,9 +396,9 @@ export default function ChatScreen({ navigation, route }) {
               {!!item.options?.length && (
                 <ChatChoices options={item.options} pick={!!item.add} disabled={busy}
                   onSay={(question) => ask({ question, typed: true, day })}
-                  onAdd={(name) => (item.add
-                    ? changeItem(item.id, { add: { ...item.add, name }, options: undefined })
-                    : startAdding(`เพิ่ม ${name}`, { name }, day))} />
+                  onAdd={({ text: name, note }) => (item.add
+                    ? changeItem(item.id, { add: { ...amountOfDish(note), ...item.add, name }, options: undefined })
+                    : startAdding(`เพิ่ม ${name}`, { name, amount: amountOfDish(note) }, day))} />
               )}
               {!!item.add && !item.options?.length && (
                 <ChatAddFood request={item.add} day={item.day} today={today} logsByDay={logsByDay} logsReady={logsState === 'ready'}
@@ -441,7 +439,7 @@ export default function ChatScreen({ navigation, route }) {
           </View>
           <Text style={s.note}>
             {hasAccount
-              ? `${providers[provider]} ได้รับข้อความและ 5 รอบก่อนหน้า · แชทเก็บไว้จนกว่าจะลบ · AI อาจตอบผิดได้`
+              ? `${providers[provider]} ได้รับข้อความและ 5 รอบก่อนหน้า · AI อาจตอบผิดได้`
               : 'โหมดทดลองใช้สรุป กราฟ และเพิ่มอาหารได้ สมัครหรือเข้าสู่ระบบเพื่อถาม AI'}
           </Text>
         </View>
@@ -481,7 +479,7 @@ const s = StyleSheet.create({
   itemNoteText: { color: colors.carbStrong, fontSize: 14, lineHeight: 22 },
   quick: { gap: 6 },
   actionGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  action: { flexGrow: 1, flexBasis: 150, padding: 12, gap: 8 },
+  action: { flexGrow: 1, flexBasis: '40%', padding: 12, gap: 8 },
   title: { textAlign: 'center', fontWeight: '700', color: colors.ink, fontSize: 24 },
   note: { color: colors.inkMuted, textAlign: 'center', fontSize: 12, lineHeight: 19 },
   prompt: { ...panel, ...row, padding: 16 },

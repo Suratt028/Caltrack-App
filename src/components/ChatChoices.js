@@ -29,7 +29,7 @@ function useServingNotes(names) {
 }
 
 /**
- * Choices as full-width rows of text. options: [{ kind: 'dish' | 'ask', text }].
+ * Choices as full-width rows of text. options: [{ kind: 'dish' | 'ask', text, note }].
  * An 'ask' row is sent as the next message. A dish row asks about the dish, with a button that
  * adds it; with `pick` ("เพิ่มเมนูไหน") the whole row adds it.
  */
@@ -38,20 +38,22 @@ export default function ChatChoices({ options, pick = false, disabled, onSay, on
   return (
     <View style={styles.list}>
       {pick && <Text style={styles.note}>เพิ่มเมนูไหน</Text>}
-      {options.map(({ kind, text }) => {
+      {options.map((option) => {
+        const { kind, text, note } = option;
         const dish = kind === 'dish';
         return (
           <View key={`${kind}:${text}`} style={[styles.row, disabled && styles.disabled]}>
             <Pressable accessibilityRole="button" disabled={disabled}
-              accessibilityLabel={[pick ? `เพิ่ม ${text}` : dish ? `ถามเรื่อง ${text}` : text, notes[text]].filter(Boolean).join(' ')}
-              onPress={() => (pick ? onAdd(text) : onSay(dish ? `ขอรายละเอียดเมนู${text}` : text))}
+              accessibilityLabel={[pick ? `เพิ่ม ${text}` : dish ? `ถามเรื่อง ${text}` : text, note, notes[text]].filter(Boolean).join(' ')}
+              onPress={() => (pick ? onAdd(option) : onSay(dish ? `ขอรายละเอียดเมนู${text}` : text))}
               style={({ pressed }) => [styles.main, pressed && styles.pressed]}>
               <Text style={styles.text}>{text}</Text>
-              {!!notes[text] && <Text style={styles.note}>{notes[text]}</Text>}
+              {!!note && <Text style={styles.note}>{note}</Text>}
+              {!!notes[text] && <Text style={styles.kcal}>{notes[text]}</Text>}
             </Pressable>
             {dish && !pick ? (
               <Pressable accessibilityRole="button" accessibilityLabel={`เพิ่ม ${text} ในบันทึก`} disabled={disabled}
-                onPress={() => onAdd(text)} style={({ pressed }) => [styles.add, pressed && styles.pressed]}>
+                onPress={() => onAdd(option)} style={({ pressed }) => [styles.add, pressed && styles.pressed]}>
                 <Ionicons name="add" size={18} color={colors.primary} />
                 <Text style={styles.link}>เพิ่ม</Text>
               </Pressable>

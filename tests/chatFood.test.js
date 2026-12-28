@@ -12,7 +12,7 @@ function loadModule(relativePath, stubs = {}) {
   return mod.exports;
 }
 const portions = loadModule('src/utils/foodPortions.js');
-const { readAddRequest, dishesInTalk, usualServing } = loadModule('src/utils/chatFood.js', { './foodPortions': portions });
+const { amountOfDish, readAddRequest, dishesInTalk, usualServing } = loadModule('src/utils/chatFood.js', { './foodPortions': portions });
 
 test('the add screen files parse', () => {
   for (const file of ['ChatAddFood', 'ChatChoices']) {
@@ -23,7 +23,7 @@ test('the add screen files parse', () => {
 test('asking for a food to be logged is understood, with its amount and meal', () => {
   const bare = { name: '', amount: null, meal: null };
   for (const [text, expected] of [
-    ['เพิ่ม', bare], ['เพิ่มเลยครับ', bare], ['บันทึกให้หน่อย', bare], ['เพิ่มอันนี้', bare], ['เพิ่มเมนูนี้ให้หน่อยได้ไหม', bare], ['กินไปแล้ว', bare],
+    ['เพิ่ม', bare], ['เพิ่มเลยครับ', bare], ['บันทึกให้หน่อย', bare], ['เพิ่มอันนี้', bare], ['เพิ่มเมนูนี้ให้หน่อย', bare], ['เพิ่มเมนูนี้ให้หน่อยได้ไหม', bare], ['กินไปแล้ว', bare],
     ['กินไปแล้ว 1 จาน', { ...bare, amount: { quantity: 1, unit: 'จาน' } }],
     ['เพิ่มครึ่งจาน', { ...bare, amount: { quantity: 0.5, unit: 'จาน' } }],
     ['เพิ่มข้าวมันไก่ 2 จาน', { ...bare, name: 'ข้าวมันไก่', amount: { quantity: 2, unit: 'จาน' } }],
@@ -45,9 +45,15 @@ test('questions and advice are left for the AI', () => {
 test('a bare request means the dishes of the last answer', () => {
   const dish = (text) => ({ kind: 'dish', text });
   const answer = { question: 'กินอะไรดี', reply: 'x', options: [{ kind: 'ask', text: 'เน้นโปรตีน' }, dish('ต้มยำกุ้ง'), dish('ส้มตำ')] };
-  assert.deepEqual(dishesInTalk([answer, { question: 'สรุป', cards: ['summary'] }]), { names: ['ต้มยำกุ้ง', 'ส้มตำ'], sure: true });
-  assert.deepEqual(dishesInTalk([answer, { question: 'ข้าวมันไก่ต้มกี่แคล', reply: 'y' }]), { names: ['ข้าวมันไก่ต้ม'], sure: false });
-  assert.deepEqual(dishesInTalk([]), { names: [], sure: false });
+  assert.deepEqual(dishesInTalk([answer, { question: 'สรุป', cards: ['summary'] }]), { dishes: [dish('ต้มยำกุ้ง'), dish('ส้มตำ')], sure: true });
+  assert.deepEqual(dishesInTalk([answer, { question: 'ข้าวมันไก่ต้มกี่แคล', reply: 'y' }]), { dishes: [{ text: 'ข้าวมันไก่ต้ม' }], sure: false });
+  assert.deepEqual(dishesInTalk([]), { dishes: [], sure: false });
+});
+
+test('a dish row that starts with an amount fills it in', () => {
+  assert.deepEqual(amountOfDish('2 ฟอง กินกับขนมปัง 1 แผ่น'), { quantity: 2, unit: 'ฟอง' });
+  assert.equal(amountOfDish('กินกับขนมปัง 1 แผ่น'), null);
+  assert.equal(amountOfDish(undefined), null);
 });
 
 test('one serving is worked out from the table row', () => {
