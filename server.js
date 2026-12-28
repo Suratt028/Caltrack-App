@@ -35,6 +35,7 @@ const {
   visibleAnnouncements,
 } = require('./server/announcements');
 const { createRateLimiter } = require('./server/rateLimit');
+const { createChatHandler } = require('./server/chat');
 const { createRedisClient } = require('./server/redisClient');
 const { createWebApp } = require('./server/webApp');
 const { productionProblems } = require('./server/productionCheck');
@@ -2368,6 +2369,12 @@ const GUEST_TRIAL_SCANS_PER_DAY = (() => {
 const guestScanLimit = rateLimit({
   name: 'guest-scan', windowMs: 24 * 60 * MINUTE_MS, max: GUEST_TRIAL_SCANS_PER_DAY, keyFn: clientIp,
 });
+
+app.post('/api/chat', requireUser, rateLimit({
+  name: 'chat', windowMs: 60 * MINUTE_MS, max: 30,
+  keyFn: req => req.user?.id || req.admin.email,
+  message: 'ส่งครบ 30 ข้อความในหนึ่งชั่วโมงแล้ว กรุณาลองใหม่ภายหลัง',
+}), createChatHandler());
 
 app.post(SCAN_PATH, requireUser, scanJsonBody, (req, res) => handleScan(req, res));
 
