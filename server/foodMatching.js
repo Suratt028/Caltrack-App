@@ -24,6 +24,11 @@ const RAW_PENALTY = 25;
 // Vegetarian imitations ("หมูย่าง, อาหารเจ") are only meant when the name says so.
 const VEGETARIAN_MARKER = 'อาหารเจ';
 const VEGETARIAN_PENALTY = 25;
+// Dried or candied fruit has 5-12 times the energy of fresh ("แคนตาลูป, อบแห้ง" 325 kcal,
+// fresh 27), so preserved fruit and vegetables are only meant when the name says so.
+const PRESERVED_PATTERN = /แห้ง|ตาก|กวน|ดอง|แช่อิ่ม|เชื่อม|กระป๋อง|อบกรอบ|ทอดกรอบ/;
+const PRESERVED_GROUPS = ['ผลไม้', 'ผัก']; // start of the group name: nuts are "ถั่วเมล็ดแห้ง … ผลไม้เปลือกแข็ง"
+const PRESERVED_PENALTY = 25;
 const EN_STOP_WORDS = new Set(['with', 'and', 'the', 'of', 'in', 'a', 'thai', 'style', 'fresh', 'food']);
 
 // A name reached through an alias ranks just below the same match on the name itself.
@@ -166,6 +171,13 @@ function isRawStaple(food) {
     && COOKED_WHEN_SCANNED_GROUPS.some((group) => String(food.foodGroupTh || '').includes(group));
 }
 
+// A preserved fruit or vegetable row for a name that doesn't ask for one.
+function isUnaskedPreserved(food, query) {
+  return PRESERVED_PATTERN.test(food.nameTh)
+    && PRESERVED_GROUPS.some((group) => String(food.foodGroupTh || '').startsWith(group))
+    && !PRESERVED_PATTERN.test(query);
+}
+
 // Per-row values reused across query variants (segmenting is the slow part).
 function prepareFood(food) {
   const nameTh = canonicalSpelling(String(food.nameTh || '').trim());
@@ -264,6 +276,10 @@ function scorePrepared(row, nameTh, nameEn) {
     score -= VEGETARIAN_PENALTY;
     matchType = 'partial'; // never pre-selected for the real thing
   }
+  if (isUnaskedPreserved(row.food, nameTh)) {
+    score -= PRESERVED_PENALTY;
+    matchType = 'partial'; // never pre-selected for the fresh food
+  }
   return { score: Math.round(score * 10) / 10, matchType };
 }
 
@@ -306,7 +322,7 @@ function rankFoodCandidates(foods, nameTh, nameEn, limit = 5, { aliases = [] } =
 // orders them. Exact > listed variant ("ข้าวเจ้า" → "ข้าวเจ้า, นึ่ง") > starts
 // with > contains, on the Thai name (any spelling or alias) or the English
 // name; rows with incomplete nutrition and raw staples sink.
-const SEARCH_RAW_PENALTY = 8;
+const SEARCH_RAW_PENALTY = 8; // also for preserved fruit and vegetables
 
 function searchMatchScore(text, rawText, query, rawQuery) {
   if (!text || !query) return 0;
@@ -342,7 +358,7 @@ function scoreSearchResult(row, variants, q) {
 
   let score = best - Math.min(10, extraLength / 4);
   if (!hasCompleteNutrition(row.food)) score -= 30;
-  if (isRawStaple(row.food)) score -= SEARCH_RAW_PENALTY;
+  if (isRawStaple(row.food) || isUnaskedPreserved(row.food, q)) score -= SEARCH_RAW_PENALTY;
   return score;
 }
 

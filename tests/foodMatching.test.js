@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { rankFoodCandidates, isConfidentMatch, searchTerms } = require('../server/foodMatching');
+const { rankFoodCandidates, rankSearchResults, isConfidentMatch, searchTerms } = require('../server/foodMatching');
 
 const complete = { kcal: 100, protein_g: 5, fat_g: 3, carbAvailable_g: 12 };
 const food = (foodId, nameTh, nameEn, extra = {}) => ({ foodId, nameTh, nameEn, foodGroupTh: 'อาหารปรุงสำเร็จ', ...complete, ...extra });
@@ -95,4 +95,44 @@ test('a listed dish with an extra detail comes first, but is left for the user t
   const [first] = rankFoodCandidates(foods, 'แกงเขียวหวาน, ไก่, ฟักเขียว', '');
   assert.equal(first.nameTh, 'แกงเขียวหวาน, ไก่');
   assert.equal(isConfidentMatch(first), false);
+});
+
+// Rows from data/foods.json: the shorter "อบแห้ง"/"กวน" names used to win over the fresh fruit.
+const fruit = (nameTh, kcal, foodGroupTh = 'ผลไม้และผลิตภัณฑ์') => food(nameTh, nameTh, '', { kcal, foodGroupTh });
+const FRUIT = [
+  fruit('แคนตาลูป, เนื้อเหลือง', 27), fruit('แคนตาลูป, อบแห้ง', 325),
+  fruit('สับปะรด, ภูแล', 60), fruit('สับปะรด, กวน', 348), fruit('สับปะรด, ในน้ำเชื่อม, บรรจุกระป๋อง', 67),
+  fruit('สตรอว์เบอร์รี่', 30), fruit('สตรอเบอร์รี่, อบแห้ง', 349),
+  fruit('มะขาม, ดอง', 53), fruit('เห็ดหอม, แห้ง', 329, 'ผักและผลิตภัณฑ์'),
+];
+const bestFruit = (name, aliases = []) => rankFoodCandidates(FRUIT, name, '', 5, { aliases })[0];
+
+test('fresh fruit is matched to the fresh row, not a dried or candied one', () => {
+  for (const [name, alias, expected] of [
+    ['แคนตาลูป, สด', 'แคนตาลูป', 'แคนตาลูป, เนื้อเหลือง'],
+    ['สับปะรด, สด', 'สับปะรด', 'สับปะรด, ภูแล'],
+    ['สตรอว์เบอร์รี, สด', 'สตรอเบอร์รี่', 'สตรอว์เบอร์รี่'],
+  ]) {
+    const best = bestFruit(name, [alias]);
+    assert.equal(best.nameTh, expected);
+    assert.ok(isConfidentMatch(best), name);
+  }
+});
+
+test('a preserved row is only suggested when the name does not say it is preserved', () => {
+  assert.equal(isConfidentMatch(bestFruit('มะขาม')), false);
+  assert.equal(isConfidentMatch(bestFruit('เห็ดหอม')), false);
+});
+
+test('preserved fruit is still matched when the name asks for it', () => {
+  for (const name of ['แคนตาลูปอบแห้ง', 'สับปะรดกวน', 'มะขามดอง', 'สตรอเบอร์รี่อบแห้ง', 'เห็ดหอมแห้ง']) {
+    const best = bestFruit(name, [name.replace(/อบแห้ง|กวน|ดอง|แห้ง/, '')]);
+    assert.equal(best.nameTh.replace(', ', ''), name);
+    assert.ok(isConfidentMatch(best), name);
+  }
+});
+
+test('typed search lists fresh fruit before preserved fruit', () => {
+  assert.equal(rankSearchResults(FRUIT, 'สับปะรด')[0].nameTh, 'สับปะรด, ภูแล');
+  assert.equal(rankSearchResults(FRUIT, 'สับปะรดกวน')[0].nameTh, 'สับปะรด, กวน');
 });
