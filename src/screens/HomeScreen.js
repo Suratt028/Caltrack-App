@@ -7,6 +7,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../theme/colors';
 import { useApp } from '../context/AppContext';
 import { useFoodLogs, useProfile, useWeights } from '../data/useUserData';
+import useBodyCheck from '../data/useBodyCheck';
+import BodyCheckForm from '../components/BodyCheckForm';
 import CalorieRing from '../components/CalorieRing';
 import MacroBar from '../components/MacroBar';
 import ScreenScroll from '../components/ScreenScroll';
@@ -101,6 +103,7 @@ export default function HomeScreen({ navigation }) {
       unsubscribe();
     };
   }, [navigation]);
+  const bodyCheck = useBodyCheck(today);
   const noticeTimer = useRef(null);
   const [editing, setEditing] = useState(null); // { entry, dateKey }
   const [copyingMeal, setCopyingMeal] = useState(null);
@@ -622,6 +625,9 @@ export default function HomeScreen({ navigation }) {
       <Text style={styles.latestNote}>บันทึกอยู่ในยอด{isToday ? 'วันนี้' : 'ของวันนั้น'}แล้ว</Text>
     </Card>
   ) : null;
+
+  // Weekly weight and height check. An entry being edited or copied is finished first.
+  if (bodyCheck.step !== 'closed' && !editing && !copyingMeal) return <BodyCheckForm check={bodyCheck} />;
 
   if (logsState !== 'ready') {
     return (

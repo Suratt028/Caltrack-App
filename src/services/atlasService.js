@@ -243,14 +243,18 @@ export async function fetchWeights(userId) {
   return payload.weights || [];
 }
 
+// A height in profilePatch goes next to the weight: together they are the weekly check
+// (see server/bodyCheck.js).
 export async function saveWeight(userId, dateKey, weightKg, profilePatch) {
+  const { heightCm, ...patch } = profilePatch || {};
   const payload = await requestJson(`/weights/${userId}/${dateKey}`, {
     method: 'PUT',
-    body: JSON.stringify({ weightKg, profilePatch }),
+    body: JSON.stringify({ weightKg, heightCm, profilePatch: profilePatch && patch }),
   });
   if (profilePatch) {
     if (!payload?.profile || Number(payload.profile.weightKg) !== weightKg ||
-        Number(payload.weight?.weightKg) !== weightKg || payload.weight.dateKey !== dateKey) {
+        Number(payload.weight?.weightKg) !== weightKg || payload.weight.dateKey !== dateKey ||
+        (heightCm !== undefined && Number(payload.profile.heightCm) !== heightCm)) {
       throw new Error('ไม่สามารถยืนยันการบันทึกน้ำหนักและโปรไฟล์ได้ กรุณาโหลดข้อมูลใหม่');
     }
     return mapRemoteProfile(payload.profile);

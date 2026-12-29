@@ -44,6 +44,7 @@ const { createChatDay } = require('./server/chatDay');
 const { createChatFoods } = require('./server/chatFoods');
 const { createChatHistory } = require('./server/chatHistory');
 const { createRedisClient } = require('./server/redisClient');
+const { bodyCheckProblem } = require('./server/bodyCheck');
 const { createWebApp } = require('./server/webApp');
 const { productionProblems } = require('./server/productionCheck');
 const { profileProblem } = require('./server/profileRules');
@@ -253,6 +254,8 @@ const profileSchema = new mongoose.Schema({
   exerciseIntensity: String,
   goal: String,
   targetWeightKg: Number,
+  // Day key when weight and height were last checked together (server/bodyCheck.js).
+  bodyCheckedOn: String,
   kcalGoal: Number,
   proteinGoal: Number,
   carbsGoal: Number,
@@ -1774,6 +1777,8 @@ app.put('/api/profiles/:userId', requireSelf, async (req, res) => {
     const problem = profileProblem(stored, req.body || {});
     if (problem) return res.status(400).json({ error: problem, code: 'INVALID_PROFILE' });
     const payload = { ...req.body, userId: req.params.userId, updatedAt: new Date() };
+    // Only today's date (sign-up) is news; an older one is the app sending back what it had.
+    if (!isAroundToday(payload.bodyCheckedOn)) delete payload.bodyCheckedOn;
     const profile = await Profile.findOneAndUpdate({ userId: req.params.userId }, payload, { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true });
     res.json({ profile });
   } catch (error) {
@@ -1807,6 +1812,12 @@ app.put('/api/weights/:userId/:dateKey', requireSelf, async (req, res) => {
     if (!Number.isFinite(weightKg) || weightKg < 20 || weightKg > 400) {
       return res.status(400).json({ error: 'weightKg must be between 20 and 400' });
     }
+    const { heightCm } = req.body;
+    if (heightCm !== undefined) {
+      const stored = await Profile.findOne({ userId }, { age: 1, goal: 1 }).lean();
+      const problem = bodyCheckProblem(stored, { ...req.body, weightKg }, isAroundToday(dateKey));
+      if (problem) return res.status(400).json({ error: problem, code: 'INVALID_BODY_CHECK' });
+    }
     const patch = req.body.profilePatch;
     const numeric = ['age', 'weightKg', 'kcalGoal', 'proteinGoal', 'carbsGoal', 'fatGoal', 'exerciseDaysPerWeek', 'exerciseMinutes'];
     const strings = ['name', 'activityLevel', 'workActivityLevel', 'exerciseIntensity', 'goal'];
@@ -1833,7 +1844,8 @@ app.put('/api/weights/:userId/:dateKey', requireSelf, async (req, res) => {
     const result = await mongoose.connection.transaction(async (session) => {
       const weight = await saveWeight(session);
       const profile = await Profile.findOneAndUpdate(
-        { userId }, { $set: { ...patch, weightKg, updatedAt } },
+        { userId },
+        { $set: { ...patch, ...(heightCm !== undefined && { heightCm, bodyCheckedOn: dateKey }), weightKg, updatedAt } },
         { returnDocument: 'after', session, runValidators: true, upsert: true },
       );
       if (!profile) throw new Error('Profile missing during weigh-in');
