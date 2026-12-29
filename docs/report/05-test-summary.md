@@ -2,12 +2,12 @@
 
 ## ผลชุดทดสอบอัตโนมัติ
 
-รัน `npm test` เมื่อ 29 ธ.ค. 2569 ที่ commit `1e86085` ด้วย Node.js 24.12.0 บน Windows 11
+รัน `npm test` เมื่อ 30 ธ.ค. 2569 ที่ commit `0591bca` ด้วย Node.js 24.12.0 บน Windows 11
 
 | รายการ | ผล |
 | --- | --- |
-| ทั้งหมด | 505 |
-| ผ่าน | 505 |
+| ทั้งหมด | 509 |
+| ผ่าน | 509 |
 | ไม่ผ่าน / ข้าม | 0 / 0 |
 | จำนวนไฟล์ | 69 |
 
@@ -20,7 +20,7 @@
 | ตรวจน้ำหนักและส่วนสูงทุก 7 วัน | `bodyCheck`, `bodyCheckApi` | 21 |
 | พิมพ์หรือพูดรายการอาหาร | `mealParser`, `mealText`, `quickAdd` | 33 |
 | แชตกับ AI | `chat`, `chatDay`, `chatDayApi`, `chatFood`, `chatHistory`, `chatOptions` | 48 |
-| ค้นหาและจับคู่อาหาร | `foodMatching`, `foodSearch`, `thaiFoodAliases`, `foodDisplayName`, `foodFocus`, `foodFocusApi`, `quickPicks`, `fuzzySearch`, `describeFoods` | 53 |
+| ค้นหาและจับคู่อาหาร | `foodMatching`, `foodSearch`, `thaiFoodAliases`, `foodDisplayName`, `foodFocus`, `foodFocusApi`, `quickPicks`, `fuzzySearch`, `describeFoods` | 57 |
 | ชุดข้อมูลอาหารและหน่วย | `foodsDataset`, `fetchers`, `servingUnits`, `dishPortions`, `cookedRice` | 36 |
 | สูตรโภชนาการ โปรไฟล์ อายุ และปริมาณ | `profileNutrition`, `nutritionMath`, `weightOutlook`, `phase1Validation`, `phase2Portion`, `profileAge`, `aiAge` | 46 |
 | สแกน AI | `geminiScanError`, `geminiScanRequest`, `guestTrialScan`, `scanQuota`, `shadowScan`, `backupScan`, `scanTeam`, `scanPrompt`, `phase2ScanReview` | 57 |
@@ -29,9 +29,9 @@
 | ประกาศและแจ้งเตือน | `announcements`, `announcementsApi`, `noticeReminders` | 10 |
 | วันที่ สี และธีม | `thaiDate`, `themeTokens` | 14 |
 | การเปิดเว็บและเครื่องมือทดสอบ | `webApp`, `cleanMongoMem` | 7 |
-| **รวม** | **69 ไฟล์** | **505** |
+| **รวม** | **69 ไฟล์** | **509** |
 
-จำนวนเพิ่มจาก 145 (`7fa4b56`) เป็น 189 (`e2b947d`), 220 (`ea840ed`), 357 (`ec453eb`) และ 505 ผ่านครบทุกครั้ง
+จำนวนเพิ่มจาก 145 (`7fa4b56`) เป็น 189 (`e2b947d`), 220 (`ea840ed`), 357 (`ec453eb`), 505 (`1e86085`) และ 509 ผ่านครบทุกครั้ง 4 กรณีล่าสุดตรวจการจับคู่ผลไม้สดกับผลไม้แปรรูป
 
 ## ตัวอย่างสำหรับตาราง test case
 
@@ -59,13 +59,15 @@
 | AT-20 | ถามแชตเรื่องบันทึกโดยยังไม่อนุญาต | HTTP 403 และไม่ส่งบันทึกให้ AI | ผ่าน |
 | AT-21 | เปิดบทสนทนาของผู้ใช้อื่น | ไม่พบบทสนทนา | ผ่าน |
 | AT-22 | แยกข้อความเมื่อ Gemini ล้มเหลว | ได้คำตอบจากกฎแทน | ผ่าน |
+| AT-23 | จับคู่ "แคนตาลูป, สด" | ได้แคนตาลูปสด ไม่ใช่อบแห้ง | ผ่าน |
+| AT-24 | จับคู่ "สับปะรดกวน" | ได้สับปะรดกวนตามที่ระบุ | ผ่าน |
 
 ## สิ่งที่ชุดทดสอบไม่ครอบคลุม
 
 - หน้าจอและการกดใช้งานจริง
 - โมเดลจำแนกอาหารและคุณภาพการค้นหาวัดผลแยกต่างหาก ดู [08 ข้อ 1.3](08-gaps.md) และ [10](10-models-and-search.md)
 - คุณภาพคำตอบของแชต การแยกข้อความ และการถอดเสียงด้วย AI จริง เทสต์ใช้คำตอบจำลอง
-- ความแม่นยำของ Gemini เทสต์ตรวจเฉพาะการลองซ้ำ การสลับโมเดล ข้อผิดพลาด และโควตา
+- ความแม่นยำของการสแกน วัดแยกกับภาพ 30 ภาพและ Nutrition5k 30 จาน ดู [10 ข้อ 2](10-models-and-search.md) เทสต์ตรวจเฉพาะการลองซ้ำ การสลับโมเดล ข้อผิดพลาด และโควตา
 - อุปกรณ์จริง ความเร็ว และการรองรับผู้ใช้จำนวนมาก
 - การเข้าสู่ระบบด้วย Google/Apple แบบครบขั้นตอน
 
