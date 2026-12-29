@@ -28,6 +28,7 @@ const { DEFAULT_SCAN_PROMPT, SHORT_RESPONSE_SCHEMA, SHORT_SCAN_PROMPT, geminiSca
 const { backupProviders, canBackupHelp, requestScan, scanWithBackups } = require('./server/backupScan');
 const { createScanTeam, teamSettings } = require('./server/scanTeam');
 const { MEAL_TEXT_MODEL, mealTextBody, parseMeal } = require('./server/mealParser');
+const { splitScanToppings } = require('./server/scanToppings');
 const { SPEECH_MODEL, readRecording, readSpeechAnswer, speechBody } = require('./server/speechText');
 const { ADULT_HEADER, aiAgeProblem, guestAgeProblem } = require('./src/utils/aiAge');
 const { MAX_TEXT_LENGTH: MEAL_TEXT_MAX_LENGTH } = require('./src/utils/mealText');
@@ -2642,8 +2643,16 @@ async function handleScan(req, res, { guest = false } = {}) {
         return res.status(422).json({ error: 'ไม่พบรายการอาหารในภาพ กรุณาลองถ่ายใหม่หรือค้นหาอาหารด้วยตนเอง' });
       }
 
+      const rawItems = await splitScanToppings(parsed.items, async (egg) => {
+        const [food] = await findFoodCandidates(egg, '', 1);
+        return isConfidentMatch(food) ? food : undefined;
+      }).catch((splitError) => {
+        console.warn('Scan toppings could not be split:', splitError.message);
+        return parsed.items;
+      });
+
       const items = [];
-      for (const rawItem of parsed.items) {
+      for (const rawItem of rawItems) {
         const nameTh = rawItem.name_th.trim();
         const grams = rawItem.estimated_grams;
 

@@ -224,16 +224,28 @@ function readFoods(text) {
 }
 
 // The table has no "ข้าวกะเพราไก่ไข่ดาว", so the egg on top is a food of its own, one per plate.
-// "ข้าวไข่ดาว" and "ข้าวราดยำไข่ดาว" are left whole: there the egg is the dish.
-const EGG_ON_TOP = /^((?:ข้าว.{4,}?|(?:ผัด)?กร?ะเพรา.{2,}?))\s*(?:ใส่|โปะ|เพิ่ม)?\s*(ไข่ดาว|ไข่เจียว|ไข่ต้ม|ไข่ข้น)$/;
+// "ข้าวไข่ดาว", "ข้าวหน้าไข่ข้น" and "ข้าวราดยำไข่ดาว" are left whole: there the egg is the dish.
+// The photo scan writes "ข้าวราดผัดกะเพราไก่, ไข่ดาว" and may count the eggs.
+const EGG_ON_TOP = new RegExp('^((?:ข้าว.{4,}?|(?:ผัด)?กร?ะเพรา.{2,}?))[\\s,+(]*(?:ใส่|โปะ|เพิ่ม|และ|กับ|พร้อม)?\\s*'
+  + `(ไข่ดาว|ไข่เจียว|ไข่ต้ม|ไข่ข้น)(?:\\s*([1-9]|${WORDS})\\s*(?:ฟอง|ใบ|ลูก))?\\s*\\)?$`);
+const EGG_IS_THE_DISH = /^ข้าวราดยำ|(?:ราด|หน้า)$/;
+
+/** "ข้าวกะเพราไก่ไข่ดาว 2 ฟอง" → { dish: "ข้าวกะเพราไก่", egg: "ไข่ดาว", count: 2 }; null when there is no egg on top. */
+function splitEgg(name) {
+  const match = westernDigits(name).trim().match(EGG_ON_TOP);
+  const dish = match?.[1].replace(/[\s,+(]+$/, '');
+  if (!match || EGG_IS_THE_DISH.test(dish)) return null;
+  return { dish, egg: match[2], count: Math.max(1, toNumber(match[3] || 1)) };
+}
+
 function splitToppings(items) {
   return items.flatMap((item) => {
-    const match = item.name.match(EGG_ON_TOP);
-    if (!match || /(?:ยำ|ราด)$/.test(match[1])) return [item];
+    const parts = splitEgg(item.name);
+    if (!parts) return [item];
     const plates = item.amount && !['กรัม', 'กิโลกรัม'].includes(item.amount.unit) ? item.amount.quantity : null;
     return [
-      { ...item, name: match[1] },
-      { ...item, name: match[2], amount: plates && Number.isInteger(plates) ? { quantity: plates, unit: '' } : null },
+      { ...item, name: parts.dish },
+      { ...item, name: parts.egg, amount: plates && Number.isInteger(plates) ? { quantity: plates, unit: '' } : null },
     ];
   });
 }
@@ -349,5 +361,5 @@ function foodCandidate(food, confident) {
 
 module.exports = {
   MAX_TEXT_LENGTH, MAX_ITEMS, MAX_NAME_LENGTH, MEAL_KEYS,
-  resolveDay, readMealText, splitToppings, cleanAmount, westernDigits, hasNumber, isSingleFoodName, groupMealItems, amountGrams, amountText, foodCandidate,
+  resolveDay, readMealText, splitEgg, splitToppings, cleanAmount, westernDigits, hasNumber, isSingleFoodName, groupMealItems, amountGrams, amountText, foodCandidate,
 };
