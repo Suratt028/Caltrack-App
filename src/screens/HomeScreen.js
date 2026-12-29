@@ -20,6 +20,7 @@ import MealEntryCard from '../components/MealEntryCard';
 import { MEALS, MEAL_LABEL, defaultMealForNow } from '../components/MealChips';
 import useDeviceLayout from '../utils/useDeviceLayout';
 import WeekOverviewCard from '../components/WeekOverviewCard';
+import InstallHint from '../components/InstallHint';
 import { isDemoUser } from '../data/demoData';
 import AnnouncementsBanner from '../components/AnnouncementsBanner';
 import { calculateAgeBasedMacroGoals, calculateBMI, getBMICategory, todayKey } from '../utils/calculations';
@@ -701,6 +702,7 @@ export default function HomeScreen({ navigation }) {
         {foodBlock}
         {weekBlock}
         {healthBlock}
+        {!isDemoUser(user) && <InstallHint style={styles.banner} />}
       </ScreenScroll>
       {editSheet}
     </SafeAreaView>

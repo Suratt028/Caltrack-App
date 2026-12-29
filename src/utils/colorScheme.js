@@ -9,6 +9,13 @@ export const DARK_MODE_READY = true;
 export const darkModeAvailable = DARK_MODE_READY && Platform.OS === 'web' && typeof document !== 'undefined';
 
 const STORAGE_KEY = 'caltrack-theme';
+// Page background in each theme (--ct-bg). An installed iPhone app paints its status bar with it.
+const BAR_COLORS = { light: '#F7F5F0', dark: '#12201A' };
+
+function applyScheme(scheme) {
+  document.documentElement.dataset.theme = scheme;
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', BAR_COLORS[scheme]);
+}
 
 function savedOrSystemScheme() {
   try {
@@ -22,7 +29,7 @@ function savedOrSystemScheme() {
 
 /** Call once before the first render so the page never flashes the wrong theme. */
 export function initColorScheme() {
-  if (darkModeAvailable) document.documentElement.dataset.theme = savedOrSystemScheme();
+  if (darkModeAvailable) applyScheme(savedOrSystemScheme());
 }
 
 /** @returns {[boolean, () => void]} whether dark mode is on, and a toggle that remembers the choice */
@@ -32,7 +39,7 @@ export function useDarkMode() {
     if (!darkModeAvailable) return;
     // Read the page, not local state: Profile and the account menu both have a switch.
     const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
-    document.documentElement.dataset.theme = next;
+    applyScheme(next);
     try {
       window.localStorage.setItem(STORAGE_KEY, next);
     } catch {

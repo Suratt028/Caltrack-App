@@ -10,6 +10,7 @@ import Card from './Card';
 import PressableScale from './PressableScale';
 import PrimaryButton from './PrimaryButton';
 import { colors } from '../theme/colors';
+import { isAppleHomeScreenApp } from '../utils/installedApp';
 import { MAX_TEXT_LENGTH } from '../utils/mealText';
 import useSpeechInput from '../utils/useSpeechInput';
 import useVoiceRecorder, { MAX_RECORDING_SECONDS } from '../utils/useVoiceRecorder';
@@ -93,7 +94,7 @@ export default function QuickAddCard({ text, onChangeText, onSubmit, submitting,
 
   const openKeyboard = () => {
     setAskConsent(false);
-    const hintText = Platform.OS === 'web' ? NO_BROWSER_MIC_HINT : KEYBOARD_MIC_HINT;
+    const hintText = Platform.OS === 'web' && !isAppleHomeScreenApp ? NO_BROWSER_MIC_HINT : KEYBOARD_MIC_HINT;
     setHint(aiProblem ? `${aiProblem} ${hintText}` : hintText);
     // Android keeps focus when the keyboard is closed, so focus() alone wouldn't bring it back.
     inputRef.current?.blur();

@@ -1,6 +1,7 @@
 import { createAdminSession, createLogInspector } from './adminSession';
 import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, Platform, ScrollView, View, Modal, StyleSheet } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Text } from '../../components/AppText';
 import { TextInput } from '../../components/AppTextInput';
 import { API_BASE_URL } from '../../config';
@@ -231,7 +232,7 @@ function AdminConsole({ session, user, logout }) {
   );
 
   return (
-    <View style={[styles.shell, !isDesktop && styles.shellCompact]}>
+    <SafeAreaView edges={['top', 'bottom']} style={[styles.shell, !isDesktop && styles.shellCompact]}>
       {isDesktop ? (
         <View style={styles.sidebar}>
           <Text style={styles.brand}>CalTrack <Text style={styles.brandSub}>Admin</Text></Text>
@@ -305,7 +306,7 @@ function AdminConsole({ session, user, logout }) {
           {page === 'support' && <Support session={session} />}
         </ScrollView>
       </View>
-    </View>
+    </SafeAreaView>
   );
 }
 
