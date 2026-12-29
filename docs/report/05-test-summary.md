@@ -2,32 +2,36 @@
 
 ## ผลชุดทดสอบอัตโนมัติ
 
-รัน `npm test` เมื่อ 25 ธ.ค. 2569 ที่ commit `ec453eb` ด้วย Node.js 24.12.0 บน Windows 11
+รัน `npm test` เมื่อ 29 ธ.ค. 2569 ที่ commit `1e86085` ด้วย Node.js 24.12.0 บน Windows 11
 
 | รายการ | ผล |
 | --- | --- |
-| ทั้งหมด | 357 |
-| ผ่าน | 357 |
+| ทั้งหมด | 505 |
+| ผ่าน | 505 |
 | ไม่ผ่าน / ข้าม | 0 / 0 |
-| จำนวนไฟล์ | 48 |
+| จำนวนไฟล์ | 69 |
 
 เครื่องมือคือ `node --test` ที่มากับ Node.js และ `mongodb-memory-server` ซึ่งเป็น MongoDB ชั่วคราวแบบ replica set จึงไม่แตะฐานข้อมูลจริง GitHub Actions รันชุดเดียวกันทุก pull request และทุก push เข้า `main` (`.github/workflows/test.yml`)
 
 | กลุ่ม | ไฟล์ใน `tests/` | จำนวน |
 | --- | --- | --- |
 | บัญชี สิทธิ์ และแอดมิน | `api`, `passwordReset`, `adminFoods`, `deletedAccountToken`, `phase1Admin`, `phase1AdminTabs` | 73 |
-| บันทึกอาหาร น้ำหนัก และข้อมูลผู้ใช้ | `logsApi`, `userData`, `trendStats`, `entryEdit`, `phase1Cache`, `phase1Client`, `phase1Db`, `phase2Home`, `phase2Log`, `phase2Writes` | 75 |
-| ค้นหาและจับคู่อาหาร | `foodMatching`, `foodSearch`, `thaiFoodAliases`, `foodDisplayName`, `foodFocus`, `foodFocusApi`, `quickPicks`, `fuzzySearch` | 49 |
-| ชุดข้อมูลอาหารและหน่วย | `foodsDataset`, `fetchers`, `servingUnits`, `dishPortions` | 33 |
-| สูตรโภชนาการ โปรไฟล์ และปริมาณ | `profileNutrition`, `nutritionMath`, `weightOutlook`, `phase1Validation`, `phase2Portion` | 31 |
-| สแกน AI | `geminiScanError`, `geminiScanRequest`, `guestTrialScan`, `scanQuota`, `shadowScan`, `backupScan`, `scanTeam`, `phase2ScanReview` | 55 |
+| บันทึกอาหาร น้ำหนัก แนวโน้ม และข้อมูลผู้ใช้ | `logsApi`, `userData`, `trendStats`, `trendCharts`, `mealTimeline`, `entryEdit`, `phase1Cache`, `phase1Client`, `phase1Db`, `phase2Home`, `phase2Log`, `phase2Writes` | 84 |
+| ตรวจน้ำหนักและส่วนสูงทุก 7 วัน | `bodyCheck`, `bodyCheckApi` | 21 |
+| พิมพ์หรือพูดรายการอาหาร | `mealParser`, `mealText`, `quickAdd` | 33 |
+| แชตกับ AI | `chat`, `chatDay`, `chatDayApi`, `chatFood`, `chatHistory`, `chatOptions` | 48 |
+| ค้นหาและจับคู่อาหาร | `foodMatching`, `foodSearch`, `thaiFoodAliases`, `foodDisplayName`, `foodFocus`, `foodFocusApi`, `quickPicks`, `fuzzySearch`, `describeFoods` | 53 |
+| ชุดข้อมูลอาหารและหน่วย | `foodsDataset`, `fetchers`, `servingUnits`, `dishPortions`, `cookedRice` | 36 |
+| สูตรโภชนาการ โปรไฟล์ อายุ และปริมาณ | `profileNutrition`, `nutritionMath`, `weightOutlook`, `phase1Validation`, `phase2Portion`, `profileAge`, `aiAge` | 46 |
+| สแกน AI | `geminiScanError`, `geminiScanRequest`, `guestTrialScan`, `scanQuota`, `shadowScan`, `backupScan`, `scanTeam`, `scanPrompt`, `phase2ScanReview` | 57 |
 | ตรวจข้อมูลที่ API ของบันทึกและสแกน | `phase2Backend` | 16 |
 | จำกัดความถี่ | `rateLimit`, `apiRateLimit` | 7 |
 | ประกาศและแจ้งเตือน | `announcements`, `announcementsApi`, `noticeReminders` | 10 |
-| สี ความคมชัด และธีม | `themeTokens` | 8 |
-| **รวม** | **48 ไฟล์** | **357** |
+| วันที่ สี และธีม | `thaiDate`, `themeTokens` | 14 |
+| การเปิดเว็บและเครื่องมือทดสอบ | `webApp`, `cleanMongoMem` | 7 |
+| **รวม** | **69 ไฟล์** | **505** |
 
-จำนวนเพิ่มจาก 145 (`7fa4b56`) เป็น 189 (`e2b947d`), 220 (`ea840ed`) และ 357 ผ่านครบทุกครั้ง
+จำนวนเพิ่มจาก 145 (`7fa4b56`) เป็น 189 (`e2b947d`), 220 (`ea840ed`), 357 (`ec453eb`) และ 505 ผ่านครบทุกครั้ง
 
 ## ตัวอย่างสำหรับตาราง test case
 
@@ -50,11 +54,17 @@
 | AT-15 | บันทึกอาหารล่วงหน้าหลายวัน | HTTP 400 และไม่บันทึก | ผ่าน |
 | AT-16 | ผู้ใช้อายุ 17 ปีชั่งน้ำหนัก | บันทึกได้และได้เป้าหมายใหม่ | ผ่าน |
 | AT-17 | AI ส่งรายการที่ขาดน้ำหนักมา 1 รายการ | การสแกนทั้งรูปไม่สำเร็จ | ผ่าน |
+| AT-18 | ผู้ใช้อายุ 17 ปีเรียกสแกนหรือถอดเสียง | HTTP 403 โดยไม่ใช้โควตาหรือเก็บรูป | ผ่าน |
+| AT-19 | บันทึกน้ำหนักและส่วนสูงพร้อมกัน | แก้น้ำหนัก โปรไฟล์ และวันที่ตรวจใน transaction เดียว | ผ่าน |
+| AT-20 | ถามแชตเรื่องบันทึกโดยยังไม่อนุญาต | HTTP 403 และไม่ส่งบันทึกให้ AI | ผ่าน |
+| AT-21 | เปิดบทสนทนาของผู้ใช้อื่น | ไม่พบบทสนทนา | ผ่าน |
+| AT-22 | แยกข้อความเมื่อ Gemini ล้มเหลว | ได้คำตอบจากกฎแทน | ผ่าน |
 
 ## สิ่งที่ชุดทดสอบไม่ครอบคลุม
 
 - หน้าจอและการกดใช้งานจริง
 - โมเดลจำแนกอาหารและคุณภาพการค้นหาวัดผลแยกต่างหาก ดู [08 ข้อ 1.3](08-gaps.md) และ [10](10-models-and-search.md)
+- คุณภาพคำตอบของแชต การแยกข้อความ และการถอดเสียงด้วย AI จริง เทสต์ใช้คำตอบจำลอง
 - ความแม่นยำของ Gemini เทสต์ตรวจเฉพาะการลองซ้ำ การสลับโมเดล ข้อผิดพลาด และโควตา
 - อุปกรณ์จริง ความเร็ว และการรองรับผู้ใช้จำนวนมาก
 - การเข้าสู่ระบบด้วย Google/Apple แบบครบขั้นตอน
