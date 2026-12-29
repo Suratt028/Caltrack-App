@@ -140,6 +140,10 @@ export default StyleSheet.create({
     color: colors.inkMuted,
     marginTop: spacing.xs,
   },
+  fieldNotice: {
+    marginTop: spacing.sm,
+    marginBottom: spacing.sm,
+  },
   inputHintError: {
     color: colors.danger,
     fontWeight: '600',

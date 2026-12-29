@@ -6,6 +6,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { Text } from '../components/AppText';
 import PrimaryButton from '../components/PrimaryButton';
 import Banner from '../components/Banner';
+import AdultConfirm from '../components/AdultConfirm';
 import { analyzeFoodImageTrial, prepareScanImage } from '../services/aiVisionService';
 import { summarizeScanItems } from '../utils/trialScan';
 import { colors } from '../theme/colors';
@@ -31,6 +32,7 @@ export default function TrialScanScreen({ onClose, onSignup }) {
   const [error, setError] = useState('');
   const [summary, setSummary] = useState(null);
   const [limitReached, setLimitReached] = useState(false);
+  const [adult, setAdult] = useState(false);
 
   // Shared by a new photo and "try again" after a failed scan.
   const analyze = async (asset) => {
@@ -41,7 +43,7 @@ export default function TrialScanScreen({ onClose, onSignup }) {
     setAnalyzing(true);
     try {
       const upload = await prepareScanImage(asset);
-      const result = await analyzeFoodImageTrial(upload.base64, upload.mimeType);
+      const result = await analyzeFoodImageTrial(upload.base64, upload.mimeType, { adultConfirmed: adult });
       setSummary(summarizeScanItems(result.items));
     } catch (scanError) {
       if (scanError?.code === 'RATE_LIMITED' || scanError?.code === 'TRIAL_DISABLED') setLimitReached(true);
@@ -68,7 +70,7 @@ export default function TrialScanScreen({ onClose, onSignup }) {
     if (asset?.uri) await analyze(asset);
   };
 
-  const canPick = !analyzing && !limitReached;
+  const canPick = adult && !analyzing && !limitReached;
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
@@ -95,6 +97,7 @@ export default function TrialScanScreen({ onClose, onSignup }) {
             <Text style={styles.introText}>
               ไม่ต้องสมัครสมาชิก รูปจะไม่ถูกเก็บไว้ ถ่ายจากด้านบนให้เห็นทั้งจานจะได้ผลแม่นขึ้น
             </Text>
+            <AdultConfirm value={adult} onChange={setAdult} />
           </View>
         ) : (
           <Image

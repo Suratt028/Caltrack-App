@@ -9,7 +9,9 @@ import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../theme/colors';
 import { fetchFocusFoods, macroEnergyShares } from '../services/foodService';
 import FoodFocusPicker, { focusByKey } from '../components/FoodFocusPicker';
-import { useFoodLogs } from '../data/useUserData';
+import { useFoodLogs, useProfile } from '../data/useUserData';
+import { aiAgeProblem } from '../utils/aiAge';
+import { searchByDescription } from '../services/foodService';
 import FoodSearchRow from '../components/FoodSearchRow';
 import FoodResultList from '../components/FoodResultList';
 import RecentFoodRow from '../components/RecentFoodRow';
@@ -31,6 +33,41 @@ import { formatServingUnit } from '../utils/foodPortions';
 import styles from '../style/screens/LogScreenStyles';
 
 const SEARCH_LIMIT = 20;
+
+function DescriptionSearch({ query, renderFood }) {
+  const { profile } = useProfile();
+  const [foods, setFoods] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  if (aiAgeProblem(profile?.age) || query.length < 2 || query.length > 100) return null;
+  async function search() {
+    setBusy(true);
+    setError('');
+    try {
+      setFoods(await searchByDescription(query));
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Card style={styles.emptyCard}>
+      {foods ? (
+        <>
+          <Text style={styles.similarHeading}>{foods.length ? 'เมนูที่ AI แนะนำจากฐานข้อมูล' : 'ไม่พบเมนูเพิ่มเติม ลองเปลี่ยนคำค้น'}</Text>
+          {foods.map(renderFood)}
+        </>
+      ) : (
+        <>
+          <Text style={styles.quickPickHint}>เมื่อกดค้นหา แอปจะส่งเฉพาะคำค้นนี้ไปยัง Cloudflare เพื่อช่วยหาชื่อเมนู</Text>
+          {!!error && <Banner tone="error" message={error} />}
+          <PrimaryButton title="ค้นหาจากคำบรรยายด้วย AI" loading={busy} onPress={search} />
+        </>
+      )}
+    </Card>
+  );
+}
 const MAX_KCAL = 10000;
 
 /**
@@ -105,6 +142,11 @@ export default function LogScreen({ navigation, route }) {
   const [manualName, setManualName] = useState('');
   const [manualKcal, setManualKcal] = useState('');
   const [saving, setSaving] = useState(false);
+  // "กรอกเอง" on the Scan tab opens this tab with the form ready.
+  const openManual = Boolean(route?.params?.manual);
+  useEffect(() => {
+    if (openManual) setManualOpen(true);
+  }, [openManual, route?.params?.requestedAt]);
   const [saveError, setSaveError] = useState('');
   const [savedNotice, setSavedNotice] = useState('');
   const [repeatingName, setRepeatingName] = useState('');
@@ -534,6 +576,9 @@ export default function LogScreen({ navigation, route }) {
               <View><FoodResultList foods={results} renderFood={renderFoodRow} headingStyle={styles.similarHeading} /></View>
             )}
 
+            {!!query.trim() && !searching && !searchError && !searchOffline && results.every(food => food.similar) && (
+              <DescriptionSearch key={query.trim()} query={query.trim()} renderFood={renderFoodRow} />
+            )}
             {/* Gentle info notice */}
             <View style={styles.noticeCard}>
               <Ionicons name="information-circle" size={20} color={colors.primaryDark} style={styles.noticeIcon} />

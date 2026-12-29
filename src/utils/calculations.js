@@ -157,8 +157,8 @@ export function calculateAgeBasedMacroGoals(calorieGoal, { age, weightKg }) {
 }
 
 export function validateProfile(profile) {
-  // Whole years are only asked for at sign-up (numberError): age can't be edited later,
-  // so a stored 17.5 must keep its goals.
+  // Whole years are only asked for when an age is typed (numberError, at sign-up and on
+  // Profile), so a 17.5 stored before that rule keeps its goals.
   if (!profile || !inProfileRange(profile.age, ...AGE_LIMITS)) return AGE_ERROR;
   if (calculateBMR(profile) === null) return 'ตรวจสอบเพศ อายุ ส่วนสูง และน้ำหนักอีกครั้ง ไม่สามารถคำนวณพลังงานได้';
   const { activityLevel, workActivityLevel, exerciseDaysPerWeek, exerciseMinutes, exerciseIntensity, goal } = profile;

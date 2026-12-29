@@ -1,7 +1,7 @@
 // src/services/foodService.js
 // Food lookups against the CalTrack server (MongoDB "foods" collection, values per 100 g).
 import { API_BASE_URL } from '../config';
-import { fetchWithTimeout } from './atlasService';
+import { authHeaders, fetchWithTimeout, notifyUnauthorized } from './atlasService';
 import { getFoodDisplayName } from '../utils/foodDisplayName';
 import { servingUnitFor } from '../utils/dishPortions';
 
@@ -37,7 +37,8 @@ export function normalizeNutritionFood(food) {
   };
 }
 
-export async function searchNutritionFoods(query, limit = 5) {
+/** Food-table rows as the server sends them, best match first. */
+export async function searchFoodRows(query, limit = 5) {
   const normalizedQuery = String(query || '').trim();
   if (!normalizedQuery) return [];
   const resultLimit = Math.max(1, Math.min(20, Math.trunc(Number(limit) || 5)));
@@ -50,7 +51,23 @@ export async function searchNutritionFoods(query, limit = 5) {
     throw new Error(payload.error || `ค้นหาฐานข้อมูลอาหารไม่สำเร็จ (${response.status})`);
   }
 
-  return (Array.isArray(payload.results) ? payload.results : []).map(normalizeNutritionFood);
+  return Array.isArray(payload.results) ? payload.results : [];
+}
+
+export async function searchNutritionFoods(query, limit = 5) {
+  return (await searchFoodRows(query, limit)).map(normalizeNutritionFood);
+}
+
+export async function searchByDescription(q) {
+  const response = await fetchWithTimeout(API_BASE_URL + '/foods/describe', {
+    method: 'POST',
+    headers: authHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ q }),
+  }, { timeoutMs: 12000 });
+  if (response.status === 401) notifyUnauthorized();
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || 'ค้นหาด้วย AI ไม่สำเร็จ กรุณาลองอีกครั้ง');
+  return data.results.map(normalizeNutritionFood);
 }
 
 /**

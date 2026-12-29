@@ -27,6 +27,10 @@ const { buildFuzzyIndex } = require('./server/fuzzySearch');
 const { DEFAULT_SCAN_PROMPT, SHORT_RESPONSE_SCHEMA, SHORT_SCAN_PROMPT, geminiScanBody, parseScanJson } = require('./server/scanPrompt');
 const { backupProviders, canBackupHelp, requestScan, scanWithBackups } = require('./server/backupScan');
 const { createScanTeam, teamSettings } = require('./server/scanTeam');
+const { MEAL_TEXT_MODEL, mealTextBody, parseMeal } = require('./server/mealParser');
+const { SPEECH_MODEL, readRecording, readSpeechAnswer, speechBody } = require('./server/speechText');
+const { ADULT_HEADER, aiAgeProblem, guestAgeProblem } = require('./src/utils/aiAge');
+const { MAX_TEXT_LENGTH: MEAL_TEXT_MAX_LENGTH } = require('./src/utils/mealText');
 const { FOCUS_MACROS, rankFoodsByFocus } = require('./server/foodFocus');
 const {
   KINDS: ANNOUNCEMENT_KINDS,
@@ -42,6 +46,7 @@ const { createChatHistory } = require('./server/chatHistory');
 const { createRedisClient } = require('./server/redisClient');
 const { createWebApp } = require('./server/webApp');
 const { productionProblems } = require('./server/productionCheck');
+const { profileProblem } = require('./server/profileRules');
 
 // Optional. Shares rate-limit counters across server instances (see server/rateLimit.js).
 const redisClient = createRedisClient(process.env.REDIS_URL);
@@ -1765,6 +1770,9 @@ app.get('/api/profiles/:userId', requireSelf, async (req, res) => {
 
 app.put('/api/profiles/:userId', requireSelf, async (req, res) => {
   try {
+    const stored = await Profile.findOne({ userId: req.params.userId }, { age: 1, goal: 1 }).lean();
+    const problem = profileProblem(stored, req.body || {});
+    if (problem) return res.status(400).json({ error: problem, code: 'INVALID_PROFILE' });
     const payload = { ...req.body, userId: req.params.userId, updatedAt: new Date() };
     const profile = await Profile.findOneAndUpdate({ userId: req.params.userId }, payload, { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true });
     res.json({ profile });
@@ -1800,7 +1808,7 @@ app.put('/api/weights/:userId/:dateKey', requireSelf, async (req, res) => {
       return res.status(400).json({ error: 'weightKg must be between 20 and 400' });
     }
     const patch = req.body.profilePatch;
-    const numeric = ['weightKg', 'kcalGoal', 'proteinGoal', 'carbsGoal', 'fatGoal', 'exerciseDaysPerWeek', 'exerciseMinutes'];
+    const numeric = ['age', 'weightKg', 'kcalGoal', 'proteinGoal', 'carbsGoal', 'fatGoal', 'exerciseDaysPerWeek', 'exerciseMinutes'];
     const strings = ['name', 'activityLevel', 'workActivityLevel', 'exerciseIntensity', 'goal'];
     if (patch !== undefined && (
       !isAroundToday(dateKey) || !patch || typeof patch !== 'object' || Array.isArray(patch)
@@ -1809,6 +1817,11 @@ app.put('/api/weights/:userId/:dateKey', requireSelf, async (req, res) => {
         : !numeric.includes(key) || !Number.isFinite(value) || value < 0)
       || (patch.weightKg !== undefined && patch.weightKg !== weightKg)
     )) return res.status(400).json({ error: 'Invalid profilePatch for today' });
+    if (patch) {
+      const stored = await Profile.findOne({ userId }, { age: 1, goal: 1 }).lean();
+      const problem = profileProblem(stored, patch);
+      if (problem) return res.status(400).json({ error: problem, code: 'INVALID_PROFILE' });
+    }
 
     const updatedAt = new Date();
     const saveWeight = (session) => WeightLog.findOneAndUpdate(
@@ -2036,18 +2049,25 @@ async function findSimilarFoods(q, found, limit) {
   return ids.filter((id) => byId.has(id)).map((id) => ({ ...byId.get(id), matchType: 'fuzzy' }));
 }
 
+async function lookupFoods(q, limit, includeSimilar = true) {
+    const rawSource = looseNameRegexSource(q);
+    if (!rawSource) return [];
+    return lookupFoodNames(q, rawSource, limit, includeSimilar);
+}
+
 app.get('/api/foods/search', async (req, res) => {
   try {
     // A repeated or nested ?q= arrives as an array/object; treat it as no query.
     const q = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 100) : '';
     const limit = parseLimit(req.query.limit, 20, 100);
-    const rawSource = looseNameRegexSource(q);
+    const results = await lookupFoods(q, limit);
+    res.json({ results, count: results.length });
+  } catch (error) {
+    sendServerError(req, res, error);
+  }
+});
 
-    // Empty, or only spaces/punctuation: nothing to look up.
-    if (!rawSource) {
-      return res.json({ results: [], count: 0 });
-    }
-
+async function lookupFoodNames(q, rawSource, limit, includeSimilar) {
     const thaiSources = thaiNameVariants(q).map((variant) => looseNameRegexSource(variant.name));
     const anyName = (prefix) => [
       ...thaiSources.map((source) => ({ nameTh: new RegExp(prefix + source, 'i') })),
@@ -2073,11 +2093,21 @@ app.get('/api/foods/search', async (req, res) => {
       wordHits.forEach((food) => pool.set(String(food._id), food));
     }
     const results = rankSearchResults([...pool.values()], q, limit);
-    if (results.length < limit) results.push(...await findSimilarFoods(q, results, limit - results.length));
+    if (includeSimilar && results.length < limit) results.push(...await findSimilarFoods(q, results, limit - results.length));
+    return results;
+}
 
-    res.json({ results, count: results.length });
+const { describeFoods } = require('./server/describeFoods');
+app.post('/api/foods/describe', requireUser, requireAiAge, rateLimit({
+  name: 'describe-food', windowMs: 60 * MINUTE_MS, max: 20, keyFn: req => req.user.id,
+}), async (req, res) => {
+  const q = typeof req.body?.q === 'string' ? req.body.q.trim() : '';
+  if (q.length < 2 || q.length > 100 || !looseNameRegexSource(q)) return res.sendStatus(400);
+  try {
+    const results = await describeFoods(q, name => lookupFoods(name, 5, false));
+    res.json({ results });
   } catch (error) {
-    sendServerError(req, res, error);
+    res.status(503).json({ error: 'ค้นหาด้วย AI ไม่สำเร็จ กรุณาลองอีกครั้ง' });
   }
 });
 
@@ -2391,13 +2421,32 @@ app.get('/api/chat/conversations/:id', requireUser, chatHistory.open);
 app.delete('/api/chat/conversations/:id', requireUser, chatHistory.remove);
 app.put('/api/chat/conversations/:id/turns/:turnId', requireUser, chatHistory.saveTurn);
 
-app.post(SCAN_PATH, requireUser, scanJsonBody, (req, res) => handleScan(req, res));
+// The age saved in the caller's own profile decides; an age in the request is never read.
+// Admin accounts have no profile, so they can't use the AI features either.
+async function callerAiAgeProblem(req) {
+  const profile = req.user ? await Profile.findOne({ userId: req.user.id }, { age: 1 }).lean() : null;
+  return aiAgeProblem(profile?.age);
+}
+
+// For the routes that can't work without Gemini. Runs before the photo or sound is even
+// read, so a refusal uses no quota and stores nothing.
+async function requireAiAge(req, res, next) {
+  try {
+    const refusal = await callerAiAgeProblem(req);
+    return refusal ? res.status(403).json(refusal) : next();
+  } catch (error) {
+    return sendServerError(req, res, error);
+  }
+}
+
+app.post(SCAN_PATH, requireUser, requireAiAge, scanJsonBody, (req, res) => handleScan(req, res));
 
 app.post(TRIAL_SCAN_PATH, (req, res, next) => {
   if (GUEST_TRIAL_SCANS_PER_DAY === 0) {
     return res.status(403).json({ error: 'ยังไม่เปิดให้ทดลองสแกน กรุณาสมัครสมาชิกเพื่อใช้งาน', code: 'TRIAL_DISABLED' });
   }
-  return next();
+  const refusal = guestAgeProblem(req.get(ADULT_HEADER));
+  return refusal ? res.status(403).json(refusal) : next();
 }, guestScanLimit, trialScanJsonBody, (req, res) => handleScan(req, res, { guest: true }));
 
 // Off unless SHADOW_SCAN_URL is set. The photo goes to that address, so keep it on our own machines.
@@ -2672,6 +2721,85 @@ async function handleScan(req, res, { guest = false } = {}) {
     }
   }
 }
+
+// POST /api/ai/parse-meal
+// Body: { text: "เมื่อวานเย็น ข้าวมันไก่ 1 จาน กับชาเย็น", today: "2026-12-27" (the phone's own day) }
+// Splits the text into foods for the review screen; saves nothing. See server/mealParser.js.
+const MEAL_TEXT_TIMEOUT_MS = 8000;
+const MEAL_TEXT_CANDIDATES = 5;
+const mealTextUser = (req) => req.user?.id || req.admin?.email;
+const mealTextLimits = [
+  rateLimit({ name: 'parse-meal', windowMs: MINUTE_MS, max: 10, keyFn: mealTextUser }),
+  rateLimit({ name: 'parse-meal-day', windowMs: 24 * 60 * MINUTE_MS, max: 100, keyFn: mealTextUser }),
+];
+
+app.post('/api/ai/parse-meal', requireUser, ...mealTextLimits, async (req, res) => {
+  try {
+    const text = typeof req.body?.text === 'string' ? req.body.text.trim() : '';
+    const { today } = req.body || {};
+    if (!text || text.length > MEAL_TEXT_MAX_LENGTH) {
+      return res.status(400).json({ error: `พิมพ์รายการอาหารไม่เกิน ${MEAL_TEXT_MAX_LENGTH} ตัวอักษร`, code: 'INVALID_TEXT' });
+    }
+    if (!isValidDateKey(today) || !isAroundToday(today)) {
+      return res.status(400).json({ error: 'วันที่ในเครื่องไม่ถูกต้อง กรุณาตรวจสอบการตั้งวันที่', code: 'INVALID_TODAY' });
+    }
+    // Under 18 the rules answer alone.
+    const tooYoung = Boolean(await callerAiAgeProblem(req));
+    const result = await parseMeal({
+      text,
+      today,
+      aiOff: tooYoung,
+      askAi: tooYoung || !geminiApiKey ? null : (input) => requestGemini(
+        `https://generativelanguage.googleapis.com/v1beta/models/${MEAL_TEXT_MODEL}:generateContent?key=${geminiApiKey}`,
+        mealTextBody(input),
+        MEAL_TEXT_TIMEOUT_MS
+      ),
+      findFoods: async (name, nameEn) => {
+        const matches = await findFoodCandidates(name, nameEn, MEAL_TEXT_CANDIDATES);
+        const similar = matches.length < 3 ? await findSimilarFoods(name, matches, 3 - matches.length) : [];
+        return [...matches.map((food) => ({ ...food, confident: isConfidentMatch(food) })), ...similar];
+      },
+      // Never the text itself: what someone ate is personal.
+      onAiError: (error) => console.warn('Meal text AI failed, using the rules:', { status: error.status || null, code: error.code || error.name }),
+    });
+    if (result.problem === 'TOO_MANY_ITEMS') {
+      return res.status(422).json({ error: 'รายการเยอะเกินไป กรุณาแบ่งส่งทีละมื้อ', code: result.problem });
+    }
+    if (result.problem) {
+      return res.status(422).json({ error: 'ไม่พบชื่ออาหารในข้อความ ลองพิมพ์ชื่อเมนู เช่น "ข้าวมันไก่ 1 จาน"', code: result.problem });
+    }
+    return res.json({ success: true, ...result });
+  } catch (error) {
+    return sendServerError(req, res, error);
+  }
+});
+
+// POST /api/ai/transcribe
+// Body: { audioBase64, mimeType } (up to 30 s). Returns { text } for the user to check; keeps nothing.
+const SPEECH_TIMEOUT_MS = 15000;
+const speechLimits = [
+  rateLimit({ name: 'transcribe', windowMs: MINUTE_MS, max: 6, keyFn: mealTextUser }),
+  rateLimit({ name: 'transcribe-day', windowMs: 24 * 60 * MINUTE_MS, max: 40, keyFn: mealTextUser }),
+];
+
+app.post('/api/ai/transcribe', requireUser, requireAiAge, ...speechLimits, async (req, res) => {
+  const recording = readRecording(req.body);
+  if (!recording) return res.status(400).json({ error: 'ไฟล์เสียงไม่ถูกต้องหรือยาวเกินไป ลองพูดใหม่ให้สั้นลง', code: 'INVALID_AUDIO' });
+  const unavailable = { error: 'ตอนนี้ถอดเสียงไม่ได้ พิมพ์หรือใช้ไมค์บนแป้นพิมพ์แทนได้เลย', code: 'SPEECH_UNAVAILABLE' };
+  if (!geminiApiKey) return res.status(503).json(unavailable);
+  try {
+    const text = readSpeechAnswer(await requestGemini(
+      `https://generativelanguage.googleapis.com/v1beta/models/${SPEECH_MODEL}:generateContent?key=${geminiApiKey}`,
+      speechBody(recording),
+      SPEECH_TIMEOUT_MS
+    ));
+    if (!text) return res.status(422).json({ error: 'ไม่ได้ยินเสียงพูด ลองพูดใกล้ไมค์อีกครั้ง', code: 'NO_SPEECH' });
+    return res.json({ success: true, text });
+  } catch (error) {
+    console.warn('Speech to text failed:', { status: error.status || null, code: error.code || error.name });
+    return res.status(502).json(unavailable);
+  }
+});
 
 app.get('/api/scan-images/:scanId', requireUser, async (req, res) => {
   try {

@@ -126,6 +126,7 @@ describe('POST /api/ai/scan with the shadow test on', () => {
     const reg = await api.request('POST', '/api/auth/register', { body: { email: 'shadow@caltrack.test', password: 'secret123' } });
     user = { id: reg.body.user.id, token: reg.body.user.token };
     assert.ok(user.id && user.token);
+    await api.setAge(user.id);
   });
   after(async () => {
     globalThis.fetch = realFetch;

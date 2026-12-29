@@ -178,6 +178,7 @@ describe('POST /api/ai/scan results', () => {
     estimated_grams: { min: 200, likely: 300, max: 350 }, estimated_nutrition: { kcal: 500 }, ...fields,
   });
   const scan = () => api.request('POST', '/api/ai/scan', { token: user.token, body: { imageBase64: 'aGVsbG8=', mimeType: 'image/jpeg' } });
+  before(() => api.setAge(user.id));
   beforeEach(() => { scanAnswer = { reference_object: '', items: [dish()] }; });
 
   test('one unusable dish fails the whole scan', async () => {

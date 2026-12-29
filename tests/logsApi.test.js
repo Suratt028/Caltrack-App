@@ -162,6 +162,7 @@ describe('request body limits', () => {
     const anonymous = await request('POST', '/api/ai/scan', { body: { imageBase64 } });
     assert.equal(anonymous.status, 401);
     // Signed in, the 3 MB body is accepted; the test server has no Gemini key, hence 503.
+    await api.setAge(alice.id);
     const signedIn = await request('POST', '/api/ai/scan', { token: alice.token, body: { imageBase64 } });
     assert.equal(signedIn.status, 503);
   });

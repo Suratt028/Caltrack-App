@@ -132,7 +132,8 @@ describe('POST /api/ai/scan with the team test on', () => {
   beforeEach(() => { asked = 0; });
 
   async function scanAs(email) {
-    const { token } = (await api.request('POST', '/api/auth/register', { body: { email, password: 'secret123' } })).body.user;
+    const { token, id } = (await api.request('POST', '/api/auth/register', { body: { email, password: 'secret123' } })).body.user;
+    await api.setAge(id);
     const res = await api.request('POST', '/api/ai/scan', { token, body: { imageBase64: 'aGVsbG8=', mimeType: 'image/jpeg' } });
     assert.equal(res.status, 200);
     return res.body;

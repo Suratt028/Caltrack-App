@@ -1,5 +1,6 @@
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { API_BASE_URL } from '../config';
+import { ADULT_CONFIRMED, ADULT_HEADER } from '../utils/aiAge';
 import { authHeaders, fetchWithTimeout, isOfflineError, notifyUnauthorized } from './atlasService';
 
 // The server stops looking for an answer after 85 s (SCAN_BUDGET_MS in server.js), so
@@ -43,7 +44,7 @@ export async function analyzeFoodImage(
   userId = null,
   storeImage = false,
   maxRetries = 1,
-  { trial = false } = {}
+  { trial = false, adultConfirmed = false } = {}
 ) {
   if (!base64) {
     throw new Error('กรุณาระบุข้อมูลรูปภาพก่อนทำการวิเคราะห์');
@@ -61,7 +62,7 @@ export async function analyzeFoodImage(
         {
           method: 'POST',
           headers: trial
-            ? { 'Content-Type': 'application/json' }
+            ? { 'Content-Type': 'application/json', ...(adultConfirmed && { [ADULT_HEADER]: ADULT_CONFIRMED }) }
             : authHeaders({ 'Content-Type': 'application/json' }),
           body: JSON.stringify(trial
             ? { imageBase64: cleanBase64, mimeType }
@@ -131,7 +132,10 @@ export async function analyzeFoodImage(
   }
 }
 
-/** Trial scan from the sign-in screen: no account, nothing stored, limited per IP per day. */
-export function analyzeFoodImageTrial(base64, mimeType = 'image/jpeg') {
-  return analyzeFoodImage(base64, mimeType, null, false, 1, { trial: true });
+/**
+ * Trial scan from the sign-in screen: no account, nothing stored, limited per IP per day.
+ * `adultConfirmed` is the guest's own word that they are 18 or over; the server refuses without it.
+ */
+export function analyzeFoodImageTrial(base64, mimeType = 'image/jpeg', { adultConfirmed = false } = {}) {
+  return analyzeFoodImage(base64, mimeType, null, false, 1, { trial: true, adultConfirmed });
 }

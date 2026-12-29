@@ -11,54 +11,6 @@ export default StyleSheet.create({
     paddingTop: spacing.ml,
     paddingBottom: spacing.xxl,
   },
-  databaseSearchCard: {
-    backgroundColor: colors.surface,
-    borderRadius: radius.lg,
-    ...shadows.card,
-    padding: spacing.md,
-    marginBottom: spacing.md,
-  },
-  databaseSearchHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: spacing.sm,
-  },
-  databaseSearchIcon: {
-    width: 34,
-    height: 34,
-    borderRadius: radius.pill,
-    backgroundColor: colors.primarySoft,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: spacing.sm,
-  },
-  databaseSearchTitle: {
-    color: colors.ink,
-    fontSize: fontSize.base,
-    fontWeight: '800',
-  },
-  databaseSearchSubtitle: {
-    color: colors.inkMuted,
-    fontSize: fontSize.xs,
-    marginTop: spacing.xxs,
-  },
-  databaseSearchInputWrap: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.surfaceMuted,
-    borderRadius: radius.sm,
-    paddingHorizontal: spacing.sm,
-    minHeight: size.control,
-  },
-  databaseSearchInput: {
-    flex: 1,
-    minHeight: size.touch,
-    borderRadius: radius.inner,
-    color: colors.ink,
-    fontSize: fontSize.md,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: spacing.sm,
-  },
   searchOffline: {
     marginTop: spacing.sm,
   },
@@ -240,6 +192,12 @@ export default StyleSheet.create({
     color: colors.turmericDark,
   },
   mealSection: {
+    marginBottom: spacing.md,
+  },
+  typedText: {
+    color: colors.inkMuted,
+    fontSize: fontSize.sm,
+    lineHeight: lineHeight.sm,
     marginBottom: spacing.md,
   },
   actionGap: {

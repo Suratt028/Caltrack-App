@@ -103,6 +103,7 @@ describe('POST /api/ai/scan with backups on', () => {
     };
     const reg = await api.request('POST', '/api/auth/register', { body: { email: 'backup@caltrack.test', password: 'secret123' } });
     token = reg.body.user.token;
+    await api.setAge(reg.body.user.id);
   });
   after(async () => {
     globalThis.fetch = realFetch;

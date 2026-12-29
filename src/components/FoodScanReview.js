@@ -8,6 +8,7 @@ import { searchNutritionFoods } from '../services/foodService';
 import { calculateNutrition } from '../services/nutritionService';
 import { formatServingUnit } from '../utils/foodPortions';
 import { servingUnitFor } from '../utils/dishPortions';
+import { amountGrams, amountText } from '../utils/mealText';
 import { getFoodDisplayName } from '../utils/foodDisplayName';
 import PrimaryButton from './PrimaryButton';
 import Banner from './Banner';
@@ -88,7 +89,9 @@ function toCandidate(candidate) {
   };
 }
 
-function initialItem(item, index) {
+const gramsText = (grams) => (grams == null ? '' : String(grams));
+
+function initialItem(item, index, fromText) {
   const aiName = item.name_th || item.nameTh || item.name || '';
   const candidates = (item.candidates || []).map(toCandidate);
   // When the server marks the top database candidate as a confident match
@@ -97,7 +100,6 @@ function initialItem(item, index) {
   const best = !item.foodId && candidates[0]?.confident ? candidates[0] : null;
   const estimate = item.estimated_grams?.likely ?? item.estimatedGrams;
   const aiGrams = validGrams(estimate) ? Number(estimate) : 0;
-  const baseGrams = aiGrams || servingGrams(item.servingUnit);
   const chosen = best || (item.foodId
     ? {
         foodId: String(item.foodId),
@@ -108,13 +110,15 @@ function initialItem(item, index) {
         estimated: [],
       }
     : null);
+  const baseGrams = aiGrams || servingGrams(fromText ? chosen?.servingUnit : item.servingUnit);
   return {
     ...item,
     id: `${Date.now()}_${index}`,
     included: true,
     name: chosen ? chosen.name : aiName,
     aiName,
-    grams: String(baseGrams),
+    // Typed text fills in only an amount it gives for a food we know the weight of.
+    grams: fromText ? gramsText(chosen && amountGrams(item.amount, chosen.servingUnit)) : String(baseGrams),
     baseGrams,
     estimatedGrams: aiGrams,
     estimatedNutrition: item.estimated_nutrition || item.estimatedNutrition || null,
@@ -129,8 +133,14 @@ function initialItem(item, index) {
   };
 }
 
-export default function FoodScanReview({ analysis, onConfirm, onReset }) {
-  const [items, setItems] = useState(() => (analysis.items || []).map(initialItem));
+/**
+ * `saveBlocked` is what the screen around this review still needs before saving, such as
+ * the day; it is shown above the save button. `cancelTitle` renames the cancel button.
+ */
+export default function FoodScanReview({ analysis, onConfirm, onReset, saveBlocked = '', cancelTitle }) {
+  // Opened from a typed or spoken sentence: amounts and dishes it doesn't settle start empty.
+  const fromText = analysis.source === 'text_entry';
+  const [items, setItems] = useState(() => (analysis.items || []).map((item, index) => initialItem(item, index, fromText)));
   const [searchOpen, setSearchOpen] = useState({});
   const [queries, setQueries] = useState({});
   const [searchResults, setSearchResults] = useState({});
@@ -218,9 +228,15 @@ export default function FoodScanReview({ analysis, onConfirm, onReset }) {
 
   const chooseFood = (item, food) => {
     const baseGrams = item.estimatedGrams || servingGrams(food.servingUnit);
+    let grams = Number(item.grams) === item.baseGrams ? String(baseGrams) : item.grams;
+    if (fromText) {
+      // "2 จาน" weighs something else for another dish, unless the user set the weight.
+      const typed = gramsText(item.foodId ? amountGrams(item.amount, item.servingUnit) : null);
+      if (item.grams === typed) grams = gramsText(amountGrams(item.amount, food.servingUnit));
+    }
     updateItem(item.id, {
       baseGrams,
-      grams: Number(item.grams) === item.baseGrams ? String(baseGrams) : item.grams,
+      grams,
       foodId: food.foodId,
       name: food.name,
       nameEn: food.nameEn,
@@ -279,13 +295,17 @@ export default function FoodScanReview({ analysis, onConfirm, onReset }) {
 
   const unchosenItems = includedItems.filter((item) => !item.foodId && !item.estimatedNutrition);
   const invalidGramItems = includedItems.filter((item) => !validGrams(item.grams));
+  // Not a mistake: the sentence just didn't say, and the food comes first.
+  const amountsMissing = fromText && invalidGramItems.length > 0 && invalidGramItems.every((item) => !item.grams);
   const dbCalculationPending = dbItems.length > 0 && computedKey !== currentCalculationKey;
   const missingNutrition = includedItems.some((item) => {
     if (item.foodId && dbCalculationPending) return false;
+    if (fromText && !item.grams) return false; // the amount is asked for instead
     if (!item.foodId && !item.estimatedNutrition) return false;
     return !item.name?.trim() || !validNutrition(getItemNutrition(item));
   });
   const canSave =
+    !saveBlocked &&
     includedItems.length > 0 &&
     unchosenItems.length === 0 &&
     invalidGramItems.length === 0 &&
@@ -346,9 +366,9 @@ export default function FoodScanReview({ analysis, onConfirm, onReset }) {
 
   return (
     <View>
-      <Text style={styles.title}>{fromSearch ? 'ตรวจปริมาณก่อนบันทึก' : 'ใช่เมนูเหล่านี้ไหม?'}</Text>
+      <Text style={styles.title}>{fromSearch ? 'ตรวจปริมาณก่อนบันทึก' : fromText ? 'ตรวจรายการก่อนบันทึก' : 'ใช่เมนูเหล่านี้ไหม?'}</Text>
       <Text style={styles.helper}>
-        {fromSearch
+        {fromSearch || fromText
           ? 'ค่าจากฐานข้อมูล ค่าจริงอาจต่างตามสูตรและปริมาณ'
           : 'AI ประเมินจากภาพ ค่าจริงอาจต่างตามสูตรและปริมาณ'}
       </Text>
@@ -381,8 +401,10 @@ export default function FoodScanReview({ analysis, onConfirm, onReset }) {
               <View style={styles.itemHeaderText}>
                 <Text style={styles.itemTitle} numberOfLines={2}>{title}</Text>
                 <Text style={styles.itemMeta}>
-                  {gramsValid ? `${Math.round(grams)} กรัม` : 'ใส่น้ำหนัก'}
-                  {item.foodId ? '' : item.aiName && item.name === item.aiName ? ' · ค่าประมาณจาก AI' : ''}
+                  {gramsValid ? `${Math.round(grams)} กรัม` : fromText ? 'ยังไม่ได้เลือกปริมาณ' : 'ใส่น้ำหนัก'}
+                  {fromText && item.amount ? ` · คุณบอกว่า ${amountText(item.amount)}` : ''}
+                  {fromText && !item.foodId ? ' · ยังไม่ได้เลือกเมนู' : ''}
+                  {item.foodId || fromText ? '' : item.aiName && item.name === item.aiName ? ' · ค่าประมาณจาก AI' : ''}
                 </Text>
               </View>
               <Ionicons
@@ -504,7 +526,9 @@ export default function FoodScanReview({ analysis, onConfirm, onReset }) {
                 )}
 
                 <Text style={styles.label}>
-                    {item.estimatedGrams ? 'ปริมาณ (เท่าของที่ AI ประเมิน)' : `ปริมาณ (เท่าของ ${item.baseGrams} กรัม)`}
+                    {item.estimatedGrams
+                      ? 'ปริมาณ (เท่าของที่ AI ประเมิน)'
+                      : `ปริมาณ (เท่าของ ${(fromText && formatServingUnit(item.servingUnit)) || `${item.baseGrams} กรัม`})`}
                 </Text>
                 <View style={styles.portionRow}>
                   {PORTION_STEPS.map((step) => {
@@ -523,7 +547,7 @@ export default function FoodScanReview({ analysis, onConfirm, onReset }) {
                       </Pressable>
                     );
                   })}
-                  <View style={[styles.gramsBox, !gramsValid && styles.inputInvalid]}>
+                  <View style={[styles.gramsBox, !gramsValid && !(fromText && !item.grams) && styles.inputInvalid]}>
                     <TextInput
                       value={item.grams}
                       onChangeText={(value) => updateItem(item.id, { grams: value })}
@@ -562,11 +586,11 @@ export default function FoodScanReview({ analysis, onConfirm, onReset }) {
       <Pressable
         onPress={addManualItem}
         accessibilityRole="button"
-        accessibilityLabel={fromSearch ? 'เพิ่มอีกเมนู' : 'เพิ่มรายการที่ AI มองไม่เห็น'}
+        accessibilityLabel={fromSearch || fromText ? 'เพิ่มอีกเมนู' : 'เพิ่มรายการที่ AI มองไม่เห็น'}
         style={({ pressed }) => [styles.addBtn, pressed && styles.pressed]}
       >
         <Ionicons name="add" size={20} color={colors.primaryDark} />
-        <Text style={styles.addBtnText}>{fromSearch ? 'เพิ่มอีกเมนู' : 'เพิ่มสิ่งที่ AI มองไม่เห็น'}</Text>
+        <Text style={styles.addBtnText}>{fromSearch || fromText ? 'เพิ่มอีกเมนู' : 'เพิ่มสิ่งที่ AI มองไม่เห็น'}</Text>
       </Pressable>
 
       {includedItems.length > 0 && (
@@ -614,7 +638,14 @@ export default function FoodScanReview({ analysis, onConfirm, onReset }) {
       )}
       {invalidGramItems.length > 0 && (
         <View style={styles.errorBlock}>
-          <Banner tone="error" message={`น้ำหนักต้องอยู่ระหว่าง 1–${MAX_GRAMS} กรัม`} />
+          {amountsMissing
+            ? <Banner tone="warning" message="เลือกปริมาณของรายการที่ยังว่างอยู่ก่อนบันทึก" />
+            : <Banner tone="error" message={`น้ำหนักต้องอยู่ระหว่าง 1–${MAX_GRAMS} กรัม`} />}
+        </View>
+      )}
+      {!!saveBlocked && (
+        <View style={styles.errorBlock}>
+          <Banner tone="warning" message={saveBlocked} />
         </View>
       )}
       {missingNutrition && (
@@ -641,7 +672,7 @@ export default function FoodScanReview({ analysis, onConfirm, onReset }) {
         accessibilityRole="button"
         style={({ pressed }) => [styles.cancelBtn, pressed && styles.pressed]}
       >
-        <Text style={styles.cancelText}>{fromSearch ? 'ยกเลิก' : 'ยกเลิกและถ่ายใหม่'}</Text>
+        <Text style={styles.cancelText}>{cancelTitle || (fromSearch ? 'ยกเลิก' : 'ยกเลิกและถ่ายใหม่')}</Text>
       </Pressable>
     </View>
   );
