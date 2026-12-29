@@ -7,6 +7,7 @@ import BottomSheet from './BottomSheet';
 import { MEAL_SEGMENTS } from './MealChips';
 import PortionStepper from './PortionStepper';
 import PrimaryButton from './PrimaryButton';
+import RemoveEntryCard from './RemoveEntryCard';
 import SegmentedControl from './SegmentedControl';
 import { colors } from '../theme/colors';
 import { amountPatch, entryAmount, isTypedEntry } from '../utils/entryEdit';
@@ -19,23 +20,27 @@ const formatNumber = (value) => (Math.round((Number(value) || 0) * 10) / 10).toL
 /**
  * Edits a logged entry: its meal and amount, or the name and kcal of a food the
  * user typed in. `onSave(patch)` gets only what changed and may throw.
+ * `editing`: { entry, dateKey, removing } or null. While `removing`, the sheet asks before
+ * deleting instead; one sheet for both, as iOS can't open a second one on top of it.
  */
-export default function EntryEditSheet({ entry, onClose, onSave, onRemove }) {
+export default function EntryEditSheet({ editing, onClose, onSave, onAskRemove, onEdit, onRemove }) {
   // Keeps the last entry on screen while the sheet slides away.
-  const [last, setLast] = useState(entry);
+  const [last, setLast] = useState(editing);
   useEffect(() => {
-    if (entry) setLast(entry);
-  }, [entry]);
-  const shown = entry || last;
+    if (editing) setLast(editing);
+  }, [editing]);
+  const { entry, dateKey, removing } = editing || last || {};
 
   return (
-    <BottomSheet visible={!!entry} onClose={onClose}>
-      {shown ? <EntryForm key={shown.id} entry={shown} onClose={onClose} onSave={onSave} onRemove={onRemove} /> : null}
+    <BottomSheet visible={!!editing} onClose={onClose}>
+      {removing ? <RemoveEntryCard entry={entry} dateKey={dateKey} onKeep={onClose} onEdit={onEdit} onRemove={onRemove} /> : null}
+      {/* Stays mounted behind the question, so what was typed is still there after it. */}
+      {entry ? <EntryForm key={entry.id} entry={entry} hidden={!!removing} onClose={onClose} onSave={onSave} onRemove={onAskRemove} /> : null}
     </BottomSheet>
   );
 }
 
-function EntryForm({ entry, onClose, onSave, onRemove }) {
+function EntryForm({ entry, hidden, onClose, onSave, onRemove }) {
   const control = entryAmount(entry);
   const typed = isTypedEntry(entry);
   const [meal, setMeal] = useState(entry.meal);
@@ -79,7 +84,7 @@ function EntryForm({ entry, onClose, onSave, onRemove }) {
   };
 
   return (
-    <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+    <ScrollView style={hidden && styles.hidden} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
       <Text style={styles.title} accessibilityRole="header">แก้ไขรายการ</Text>
       {typed ? null : <Text style={styles.name} numberOfLines={2}>{entry.name}</Text>}
 

@@ -41,7 +41,7 @@ test('EntryEditSheet saves only the changed meal and accepts grouped kcal', asyn
     cursor = 0;
     controls = [];
     exports.default({
-      entry: { name: 'test', meal: 'lunch', kcal: 12.5 },
+      editing: { entry: { name: 'test', meal: 'lunch', kcal: 12.5 }, dateKey: '2026-12-30' },
       onSave: patch => patches.push(patch),
     });
   }

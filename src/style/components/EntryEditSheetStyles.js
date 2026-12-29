@@ -2,6 +2,7 @@ import { StyleSheet } from 'react-native';
 import { colors, radius, spacing, size, fontSize, lineHeight, typography } from '../../theme/colors';
 
 export default StyleSheet.create({
+  hidden: { display: 'none' },
   content: {
     paddingHorizontal: spacing.lg,
     paddingBottom: spacing.xl,
