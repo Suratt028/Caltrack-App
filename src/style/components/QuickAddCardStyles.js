@@ -110,12 +110,12 @@ export default StyleSheet.create({
   pressed: {
     opacity: 0.75,
   },
-  photoRow: {
+  buttonRow: {
     flexDirection: 'row',
     gap: spacing.sm,
     marginTop: spacing.sm,
   },
-  photoButton: {
+  rowButton: {
     flex: 1,
   },
 });

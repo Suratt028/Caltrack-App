@@ -102,6 +102,7 @@ function scanScreen({ parse, save = async () => {}, user = { id: 'u1' }, profile
       useRef: (current) => (refs[refCursor++] ??= { current }),
     },
     'react-native': { StyleSheet: { create: (value) => value } },
+    '../components/AppText': { Text: 'Text' },
     '../theme/colors': { colors: {}, spacing: {} },
     '../style/screens/ScanScreenStyles': { __esModule: true, default: {} },
     '../components/MealChips': { __esModule: true, default: 'MealChips', MEAL_LABEL: { dinner: 'มื้อเย็น', lunch: 'มื้อเที่ยง' }, defaultMealForNow: () => 'lunch' },
@@ -128,15 +129,18 @@ function scanScreen({ parse, save = async () => {}, user = { id: 'u1' }, profile
   return { render, all, picked, props: (name) => all(name)[0] };
 }
 
-test('under 18: the photo and voice buttons give way to the reason, and typing still works', async () => {
+const cameraButton = (screen) => screen.all('PrimaryButton').find(({ icon }) => icon === 'camera');
+
+test('under 18: the scan buttons and voice give way to the reason, and typing still works', async () => {
   const groups = { groups: [group], unsure: true, aiUnavailable: false };
   for (const [age, allowed] of [[17, false], [18, true], [undefined, false]]) {
     const screen = scanScreen({ parse: async () => groups, profile: { age } });
     const card = screen.props('QuickAddCard');
     assert.equal(card.voiceAccountId, allowed ? 'u1' : null);
-    assert.equal(/18/.test(card.photoProblem), !allowed);
+    assert.equal(/18/.test(card.aiProblem), !allowed);
+    assert.equal(screen.all('Text').some(({ children }) => /18/.test(children.join(''))), !allowed);
     assert.equal(screen.all('PrimaryButton').length, allowed ? 2 : 0); // camera and photo library
-    await card.onPhoto('camera');
+    await cameraButton(screen)?.onPress();
     assert.deepEqual(screen.picked, allowed ? ['camera'] : []);
     if (allowed) continue;
     screen.props('QuickAddCard').onChangeText('ชาเย็น');
@@ -149,9 +153,9 @@ test('under 18: the photo and voice buttons give way to the reason, and typing s
 test('the demo scans only after the tick, and passes it on', async () => {
   const sent = [];
   const screen = scanScreen({ demo: true, trial: async (...args) => { sent.push(args[2]); throw new Error('stop here'); } });
-  const camera = () => screen.all('PrimaryButton').find(({ icon }) => icon === 'camera');
+  const camera = () => cameraButton(screen);
   assert.equal(camera().disabled, true);
-  await screen.props('QuickAddCard').onPhoto('camera');
+  await camera().onPress(); // refused even if the press gets through
   assert.deepEqual(screen.picked, []);
   screen.props('AdultConfirm').onChange(true);
   assert.equal(camera().disabled, false);

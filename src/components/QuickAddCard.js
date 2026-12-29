@@ -34,16 +34,13 @@ function MethodButton({ icon, label, active, ...props }) {
 }
 
 /**
- * "เพิ่มรายการใหม่": type or say what was eaten, add it from a photo, or fill it in by
- * hand. `children` (search results, errors) sit right under the text box.
+ * "เพิ่มรายการใหม่": type or say what was eaten, or fill it in by hand. `children` (search results, errors) sit right under the text box.
  * `voiceAccountId` is the signed-in account that may use speech to text, or null.
- * `aiProblem` says why this account may not use the AI features ('' when it may), and
- * `photoProblem` why it can't scan right now; both replace the buttons they are about.
+ * `aiProblem` says why this account may not use the AI features ('' when it may).
  */
-export default function QuickAddCard({ text, onChangeText, onSubmit, submitting, onPhoto, onManual, voiceAccountId, aiProblem = '', photoProblem = '', children }) {
+export default function QuickAddCard({ text, onChangeText, onSubmit, submitting, onManual, voiceAccountId, aiProblem = '', children }) {
   const inputRef = useRef(null);
   const [infoOpen, setInfoOpen] = useState(false);
-  const [photoOpen, setPhotoOpen] = useState(false);
   const [hint, setHint] = useState('');
   const typedBefore = useRef('');
   const addWords = (words) => {
@@ -66,7 +63,6 @@ export default function QuickAddCard({ text, onChangeText, onSubmit, submitting,
   useEffect(() => () => clearTimeout(focusTimer.current), []);
 
   const speak = async () => {
-    setPhotoOpen(false);
     if (speech.listening) {
       speech.stop();
       return;
@@ -105,10 +101,10 @@ export default function QuickAddCard({ text, onChangeText, onSubmit, submitting,
   };
 
   // Nothing said should land in the box after leaving this card.
-  const leaveTo = (action) => {
+  const fillInByHand = () => {
     cancelSpeech();
     setHint('');
-    action();
+    onManual();
   };
 
   return (
@@ -132,7 +128,7 @@ export default function QuickAddCard({ text, onChangeText, onSubmit, submitting,
           <Text style={styles.infoText}>
             {aiProblem
               ? 'เลือกวิธีที่สะดวก: พิมพ์หรือพูดให้ระบบแยกรายการ หรือกรอกเอง ระบบจะให้ตรวจก่อนบันทึกทุกครั้ง'
-              : 'เลือกวิธีที่สะดวก: พิมพ์หรือพูดให้ AI ช่วยแยกรายการ เพิ่มจากรูปอาหาร หรือกรอกเอง ระบบจะให้ตรวจก่อนบันทึกทุกครั้ง'}
+              : 'เลือกวิธีที่สะดวก: พิมพ์หรือพูดให้ AI ช่วยแยกรายการ หรือกรอกเอง ระบบจะให้ตรวจก่อนบันทึกทุกครั้ง'}
           </Text>
           {!!aiProblem && <Text style={styles.infoText}>{aiProblem}</Text>}
           {!aiProblem && <Text style={styles.infoText}>
@@ -196,10 +192,10 @@ export default function QuickAddCard({ text, onChangeText, onSubmit, submitting,
             เสียงที่พูดจะส่งให้ Google Gemini แปลงเป็นข้อความ Google อาจนำไปพัฒนาบริการและอาจมีคนตรวจ จึงไม่ควรพูดข้อมูลส่วนตัว
             แอปลบไฟล์เสียงทันทีหลังส่ง และให้แก้ข้อความก่อนเสมอ
           </Text>
-          <View style={styles.photoRow}>
-            <PrimaryButton title="ยอมรับและพูด" icon="mic" compact onPress={agreeAndListen} style={styles.photoButton} />
+          <View style={styles.buttonRow}>
+            <PrimaryButton title="ยอมรับและพูด" icon="mic" compact onPress={agreeAndListen} style={styles.rowButton} />
             <PrimaryButton title={Platform.OS === 'web' ? 'ไม่ใช้' : 'ใช้ไมค์แป้นพิมพ์'} variant="outline" compact
-              onPress={Platform.OS === 'web' ? () => setAskConsent(false) : openKeyboard} style={styles.photoButton} />
+              onPress={Platform.OS === 'web' ? () => setAskConsent(false) : openKeyboard} style={styles.rowButton} />
           </View>
         </View>
       )}
@@ -217,24 +213,8 @@ export default function QuickAddCard({ text, onChangeText, onSubmit, submitting,
           disabled={submitting || Boolean(speech.working)}
           onPress={speak}
         />
-        <MethodButton
-          icon="camera-outline"
-          label="เพิ่มจากรูป"
-          active={photoOpen}
-          disabled={submitting}
-          accessibilityState={{ expanded: photoOpen }}
-          onPress={() => setPhotoOpen((open) => !open)}
-        />
-        <MethodButton icon="pencil-outline" label="กรอกเอง" disabled={submitting} onPress={() => leaveTo(onManual)} />
+        <MethodButton icon="pencil-outline" label="กรอกเอง" disabled={submitting} onPress={fillInByHand} />
       </View>
-
-      {photoOpen && Boolean(photoProblem) && <Banner tone="info" message={photoProblem} style={styles.note} />}
-      {photoOpen && !photoProblem && (
-        <View style={styles.photoRow}>
-          <PrimaryButton title="ถ่ายรูป" icon="camera" compact onPress={() => leaveTo(() => onPhoto('camera'))} style={styles.photoButton} />
-          <PrimaryButton title="คลังภาพ" icon="images-outline" variant="outline" compact onPress={() => leaveTo(() => onPhoto('library'))} style={styles.photoButton} />
-        </View>
-      )}
     </Card>
   );
 }

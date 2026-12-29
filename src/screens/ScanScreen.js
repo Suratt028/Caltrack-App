@@ -101,7 +101,7 @@ export default function ScanScreen({ navigation }) {
   // Same rule as the server, which has the last word. The demo's age is made up, so it asks.
   const aiProblem = demo ? '' : aiAgeProblem(profile?.age)?.error || '';
   const [adult, setAdult] = useState(false);
-  const scanProblem = demo && !adult ? 'ยืนยันอายุในกรอบ "สแกนอาหารด้วยกล้อง" ด้านล่างก่อนใช้สแกน' : aiProblem;
+  const scanProblem = demo ? !adult : aiProblem;
   const [imageUri, setImageUri] = useState(null);
   const [lastScan, setLastScan] = useState(null);
   const [analyzing, setAnalyzing] = useState(false);
@@ -362,11 +362,9 @@ export default function ScanScreen({ navigation }) {
               onChangeText={changeText}
               onSubmit={submitText}
               submitting={parsing}
-              onPhoto={pickFrom}
               onManual={openManualForm}
               voiceAccountId={demo || aiProblem ? null : user?.id}
               aiProblem={aiProblem}
-              photoProblem={scanProblem}
             >
               {parseError?.message && <Banner tone="error" message={parseError.message} style={styles.searchOffline} />}
               {parseError?.offline && (
