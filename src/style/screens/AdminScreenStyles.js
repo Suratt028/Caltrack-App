@@ -61,6 +61,11 @@ const styles = StyleSheet.create({
   formInput: { minHeight: size.touch, flexGrow: 1, flexBasis: 220, borderWidth: 1, borderColor: colors.border, borderRadius: radius.sm, padding: spacing.ms, backgroundColor: colors.surfaceMuted },
   // formInput's flexBasis sizes width inside row grids; in a column it would become height.
   formInputStacked: { flexGrow: 0, flexBasis: 'auto' },
+  formInputLocked: { color: colors.inkMuted, backgroundColor: colors.border },
+  formField: { flexGrow: 1, flexBasis: 220 },
+  formLabel: { color: colors.inkMuted, fontSize: fontSize.sm, marginBottom: spacing.xs },
+  formHint: { color: colors.inkMuted, fontSize: fontSize.xs, marginBottom: spacing.md },
+  formCancel: { paddingHorizontal: spacing.md },
   primary: { backgroundColor: colors.primary, borderRadius: radius.button, alignItems: 'center', padding: spacing.md, marginTop: spacing.md },
   primarySmall: { minHeight: size.touch, backgroundColor: colors.primary, borderRadius: radius.button, paddingHorizontal: spacing.md, justifyContent: 'center' },
   primaryText: { color: colors.white, fontWeight: '700' },
@@ -75,6 +80,11 @@ const styles = StyleSheet.create({
   badge_tan: { color: colors.carbStrong, backgroundColor: colors.warnBg },
   footnote: { color: colors.inkFaint, fontSize: fontSize.xs, marginTop: spacing.md },
   emptyText: { color: colors.inkMuted, fontSize: fontSize.sm, paddingVertical: spacing.md },
+  // Room for two touch-size buttons when the table is at its narrowest.
+  actionCell: { minWidth: size.touch * 2 + spacing.sm },
+  rowActions: { flexDirection: 'row', gap: spacing.sm },
+  edit: { color: colors.primary, fontWeight: '700', fontSize: fontSize.xs },
+  success: { color: colors.success, fontWeight: '700', marginBottom: spacing.ms },
   delete: { color: colors.danger, fontWeight: '700', fontSize: fontSize.xs },
   error: { color: colors.danger, marginBottom: spacing.ms },
   login: { flex: 1, backgroundColor: colors.bg, justifyContent: 'center', alignItems: 'center', padding: spacing.lg },

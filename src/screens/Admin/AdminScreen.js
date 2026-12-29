@@ -10,6 +10,7 @@ import { clearAuthTokens, loadAdminToken, saveAdminToken } from '../../services/
 import { useApp } from '../../context/AppContext';
 import { colors } from '../../theme/colors';
 import styles from '../../style/screens/AdminScreenStyles';
+import { EMPTY_FOOD, FOOD_FIELDS, isNumberField, foodToForm, foodFormError, newFoodBody, changedFoodFields } from './foodForm';
 
 // Import Shared Helpers/Components (ถอย 2 ชั้น)
 import { Title, Stat, Card, Badge, WideTable, adminRequest } from '../../components/admin/AdminCommon';
@@ -37,11 +38,6 @@ const NAV = [
   ['settings', 'Settings'],
   ['support', 'Support'],
 ];
-
-const EMPTY_FOOD = { foodId: '', nameTh: '', nameEn: '', kcal: '', protein_g: '', carbAvailable_g: '', fat_g: '' };
-
-// Blank means "not measured", which the food database keeps as missing, not 0.
-const numberOrUndefined = (value) => (String(value).trim() === '' ? undefined : Number(value));
 
 export default function AdminScreen() {
   const { logout: clearAppSession, user } = useApp();
@@ -124,6 +120,10 @@ function AdminConsole({ session, user, logout }) {
   const [query, setQuery] = useState('');
   const [foodFormOpen, setFoodFormOpen] = useState(false);
   const [foodForm, setFoodForm] = useState(EMPTY_FOOD);
+  const [editingFood, setEditingFood] = useState(null); // null: the form adds a food
+  const [savingFood, setSavingFood] = useState(false);
+  const [foodNotice, setFoodNotice] = useState('');
+  const contentScroll = useRef(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -182,40 +182,66 @@ function AdminConsole({ session, user, logout }) {
   }, [query, page, session]);
 
   async function removeFood(foodId) {
+    setFoodNotice('');
     if (!foodId) return setError('รายการนี้ไม่มี Food ID จึงลบผ่านหน้านี้ไม่ได้');
     if (!(await confirmAsync({ title: `ลบอาหาร ${foodId} ออกจากฐานข้อมูลใช่หรือไม่?`, confirmLabel: 'ลบ' }))) return;
     try {
       await send(`/admin/foods/${encodeURIComponent(foodId)}`, { method: 'DELETE' });
+      if (editingFood?.foodId === foodId) closeFoodForm();
       await refresh();
     } catch (requestError) {
       setError(requestError.message);
     }
   }
 
-  async function createFood() {
+  // Closing an edit forgets it; a half-typed new food is kept for the next time.
+  function closeFoodForm() {
     setError('');
-    if (!foodForm.foodId.trim() || !foodForm.nameTh.trim()) return setError('กรอก Food ID และชื่อภาษาไทย');
-    const numbers = Object.fromEntries(
-      ['kcal', 'protein_g', 'carbAvailable_g', 'fat_g'].map((field) => [field, numberOrUndefined(foodForm[field])])
-    );
-    if (Object.values(numbers).some((value) => value !== undefined && !(value >= 0))) {
-      return setError('ค่าสารอาหารต้องเป็นตัวเลขตั้งแต่ 0 ขึ้นไป');
+    setFoodFormOpen(false);
+    if (editingFood) {
+      setEditingFood(null);
+      setFoodForm(EMPTY_FOOD);
     }
+  }
+
+  function editFood(food) {
+    setFoodNotice('');
+    if (!food.foodId) return setError('รายการนี้ไม่มี Food ID จึงแก้ไขผ่านหน้านี้ไม่ได้');
+    setError('');
+    setEditingFood(food);
+    setFoodForm(foodToForm(food));
+    setFoodFormOpen(true);
+    // The form is above the table; the row may be far below it.
+    contentScroll.current?.scrollTo({ y: 0, animated: false });
+  }
+
+  async function saveFood() {
+    setError('');
+    setFoodNotice('');
+    const invalid = foodFormError(foodForm);
+    if (invalid) return setError(invalid);
+    const body = editingFood ? changedFoodFields(editingFood, foodForm) : newFoodBody(foodForm);
+    if (editingFood && !Object.keys(body).length) return setError('ยังไม่ได้เปลี่ยนค่าใด');
+    setSavingFood(true);
     try {
-      await send('/admin/foods', {
-        method: 'POST',
-        body: JSON.stringify({
-          foodId: foodForm.foodId.trim(),
-          nameTh: foodForm.nameTh.trim(),
-          nameEn: foodForm.nameEn.trim(),
-          ...numbers,
-        }),
-      });
+      if (editingFood) {
+        const { food } = await send(`/admin/foods/${encodeURIComponent(editingFood.foodId)}`, { method: 'PATCH', body: JSON.stringify(body) });
+        // Changed in place: the row stays where the admin left it, even if its new name no longer matches the search.
+        setFoods((current) => current.map((row) => (row.foodId === food.foodId ? food : row)));
+        setFoodNotice(`บันทึกการแก้ไข ${food.nameTh} แล้ว`);
+        setEditingFood(null);
+      } else {
+        await send('/admin/foods', { method: 'POST', body: JSON.stringify(body) });
+        setFoodNotice(`เพิ่ม ${body.nameTh} แล้ว`);
+        await refresh();
+      }
       setFoodForm(EMPTY_FOOD);
       setFoodFormOpen(false);
-      await refresh();
     } catch (requestError) {
-      setError(requestError.message);
+      const reason = requestError.status === 404 ? 'ไม่พบอาหารนี้ในฐานข้อมูล อาจถูกลบไปแล้ว' : requestError.message;
+      setError(`บันทึกไม่สำเร็จ: ${reason}`);
+    } finally {
+      setSavingFood(false);
     }
   }
 
@@ -269,8 +295,8 @@ function AdminConsole({ session, user, logout }) {
           </View>
         </View>
 
-        <ScrollView contentContainerStyle={[styles.content, !isDesktop && styles.contentCompact]}>
-          {error ? <Text style={styles.error}>{error}</Text> : null}
+        <ScrollView ref={contentScroll} contentContainerStyle={[styles.content, !isDesktop && styles.contentCompact]}>
+          {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
           {busy ? <ActivityIndicator color={colors.primary} /> : null}
 
           {page === 'dashboard' && <Dashboard summary={summary} onFoods={() => setPage('foods')} />}
@@ -293,8 +319,13 @@ function AdminConsole({ session, user, logout }) {
               foodForm={foodForm}
               setFoodForm={setFoodForm}
               foodFormOpen={foodFormOpen}
-              setFoodFormOpen={setFoodFormOpen}
-              createFood={createFood}
+              openFoodForm={() => { setFoodNotice(''); setFoodFormOpen(true); }}
+              closeFoodForm={closeFoodForm}
+              editFood={editFood}
+              editingFood={editingFood}
+              saveFood={saveFood}
+              saving={savingFood}
+              notice={foodNotice}
             />
           )}
 
@@ -781,7 +812,10 @@ function Users({ initialQuery = '', users, userTotal, send, onRefresh }) {
   );
 }
 
-function Foods({ foods, query, setQuery, removeFood, foodForm, setFoodForm, foodFormOpen, setFoodFormOpen, createFood }) {
+function Foods({
+  foods, query, setQuery, removeFood, foodForm, setFoodForm, foodFormOpen, openFoodForm, closeFoodForm,
+  editFood, editingFood, saveFood, saving, notice,
+}) {
   const updateField = (field, value) => setFoodForm((current) => ({ ...current, [field]: value }));
   return (
     <>
@@ -793,37 +827,54 @@ function Foods({ foods, query, setQuery, removeFood, foodForm, setFoodForm, food
           placeholder="ค้นหาชื่ออาหาร (ภาษาไทย หรือ English)..."
           style={styles.filter}
         />
-        <Pressable style={[styles.primarySmall, { paddingVertical: 10 }]} onPress={() => setFoodFormOpen((open) => !open)}>
+        <Pressable
+          style={[styles.primarySmall, { paddingVertical: 10 }]}
+          onPress={foodFormOpen ? closeFoodForm : openFoodForm}
+          disabled={saving}
+          accessibilityRole="button"
+        >
           <Text style={styles.primaryText}>{foodFormOpen ? 'Close form' : '+ Add food'}</Text>
         </Pressable>
       </View>
 
+      {notice ? <Text accessibilityLiveRegion="polite" style={styles.success}>{notice}</Text> : null}
+
       {foodFormOpen ? (
         <Card style={{ flexBasis: 'auto' }}>
-          <Text style={styles.sectionTitle}>New food record</Text>
+          <Text style={styles.sectionTitle}>{editingFood ? `แก้ไขอาหาร ${editingFood.foodId}` : 'New food record'}</Text>
           <View style={styles.formGrid}>
-            {[
-              ['foodId', 'Food ID'],
-              ['nameTh', 'Thai name'],
-              ['nameEn', 'English name'],
-              ['kcal', 'kcal /100g'],
-              ['protein_g', 'Protein (g)'],
-              ['carbAvailable_g', 'Carbs (g)'],
-              ['fat_g', 'Fat (g)'],
-            ].map(([field, label]) => (
-              <TextInput
-                key={field}
-                value={foodForm[field]}
-                onChangeText={(value) => updateField(field, value)}
-                placeholder={label}
-                keyboardType={field === 'foodId' || field === 'nameTh' || field === 'nameEn' ? 'default' : 'numeric'}
-                style={styles.formInput}
-              />
-            ))}
+            {FOOD_FIELDS.map(([field, label]) => {
+              const locked = saving || (field === 'foodId' && Boolean(editingFood));
+              return (
+                <View key={field} style={styles.formField}>
+                  <Text style={styles.formLabel}>{label}</Text>
+                  <TextInput
+                    // A new key per food puts the focus on the name again when another row is chosen.
+                    key={editingFood?.foodId ?? 'new'}
+                    autoFocus={field === 'nameTh' && Boolean(editingFood)}
+                    value={foodForm[field]}
+                    onChangeText={(value) => updateField(field, value)}
+                    editable={!locked}
+                    accessibilityLabel={label}
+                    accessibilityState={{ disabled: locked }}
+                    keyboardType={isNumberField(field) ? 'numeric' : 'default'}
+                    style={[styles.formInput, styles.formInputStacked, locked && styles.formInputLocked]}
+                  />
+                </View>
+              );
+            })}
           </View>
-          <Pressable style={styles.primarySmall} onPress={createFood}>
-            <Text style={styles.primaryText}>Save food</Text>
-          </Pressable>
+          {editingFood ? <Text style={styles.formHint}>เว้นช่องตัวเลขว่าง = ไม่มีข้อมูล (ไม่ใช่ 0)</Text> : null}
+          <View style={styles.filterRow}>
+            <Pressable style={styles.primarySmall} onPress={saveFood} disabled={saving} accessibilityRole="button">
+              <Text style={styles.primaryText}>{saving ? 'กำลังบันทึก...' : editingFood ? 'บันทึกการแก้ไข' : 'Save food'}</Text>
+            </Pressable>
+            {editingFood ? (
+              <Pressable style={[styles.textButton, styles.formCancel]} onPress={closeFoodForm} disabled={saving} accessibilityRole="button">
+                <Text style={{ color: colors.inkMuted }}>ยกเลิก</Text>
+              </Pressable>
+            ) : null}
+          </View>
         </Card>
       ) : null}
 
@@ -836,7 +887,7 @@ function Foods({ foods, query, setQuery, removeFood, foodForm, setFoodForm, food
           <Text style={styles.tableCell}>Protein (g)</Text>
           <Text style={styles.tableCell}>Carbs (g)</Text>
           <Text style={styles.tableCell}>Fat (g)</Text>
-          <Text style={styles.tableCell}>Action</Text>
+          <Text style={[styles.tableCell, styles.actionCell]}>Action</Text>
         </View>
 
         {foods.length === 0 ? (
@@ -853,9 +904,26 @@ function Foods({ foods, query, setQuery, removeFood, foodForm, setFoodForm, food
               <Text style={styles.tableCell}>{food.protein_g ?? '-'}</Text>
               <Text style={styles.tableCell}>{food.carbAvailable_g ?? food.carbs ?? '-'}</Text>
               <Text style={styles.tableCell}>{food.fat_g ?? food.fat ?? '-'}</Text>
-              <Pressable onPress={() => removeFood(food.foodId)} style={[styles.textButton, { flex: 1 }]} accessibilityRole="button">
-                <Text style={styles.delete}>Delete</Text>
-              </Pressable>
+              <View style={[styles.tableCell, styles.actionCell, styles.rowActions]}>
+                <Pressable
+                  onPress={() => editFood(food)}
+                  disabled={saving}
+                  style={styles.textButton}
+                  accessibilityRole="button"
+                  accessibilityLabel={`แก้ไข ${food.nameTh || food.foodId}`}
+                >
+                  <Text style={styles.edit}>แก้ไข</Text>
+                </Pressable>
+                <Pressable
+                  onPress={() => removeFood(food.foodId)}
+                  disabled={saving}
+                  style={styles.textButton}
+                  accessibilityRole="button"
+                  accessibilityLabel={`ลบ ${food.nameTh || food.foodId}`}
+                >
+                  <Text style={styles.delete}>Delete</Text>
+                </Pressable>
+              </View>
             </View>
           ))
         )}

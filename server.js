@@ -1692,11 +1692,15 @@ app.get('/api/admin/users/:userId/logs', requireAdmin, async (req, res) => {
   }
 });
 
+// What an admin may set on a food. Bookkeeping such as servingUnit, source and
+// duplicateOf comes from the dataset import and has no check here, so it is refused.
+const EDITABLE_FOOD_FIELDS = ['nameTh', 'nameEn', ...NUTRIENT_FIELDS];
+
 // Every nutrient must be a number (or null = unknown): text such as "12 g" would
 // turn portion totals into NaN. Returns an error message, or null when valid.
 function findInvalidFoodField(fields) {
   for (const [key, value] of Object.entries(fields)) {
-    if (key.startsWith('$') || key.includes('.')) return `invalid field name: ${key}`;
+    if (!EDITABLE_FOOD_FIELDS.includes(key)) return `field cannot be edited: ${key}`;
     if (value == null && key !== 'nameTh') continue;
     if (NUTRIENT_FIELDS.includes(key) && !(typeof value === 'number' && Number.isFinite(value) && value >= 0)) {
       return `${key} must be a number of 0 or more`;
