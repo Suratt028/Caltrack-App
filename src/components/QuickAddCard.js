@@ -38,7 +38,7 @@ function MethodButton({ icon, label, active, ...props }) {
  * `voiceAccountId` is the signed-in account that may use speech to text, or null.
  * `aiProblem` says why this account may not use the AI features ('' when it may).
  */
-export default function QuickAddCard({ text, onChangeText, onSubmit, submitting, onManual, voiceAccountId, aiProblem = '', children }) {
+export default function QuickAddCard({ text, onChangeText, onSubmit, submitting, onManual, voiceAccountId, aiProblem = '', autoFocus = false, children }) {
   const inputRef = useRef(null);
   const [infoOpen, setInfoOpen] = useState(false);
   const [hint, setHint] = useState('');
@@ -154,11 +154,26 @@ export default function QuickAddCard({ text, onChangeText, onSubmit, submitting,
           returnKeyType="send"
           maxLength={MAX_TEXT_LENGTH}
           editable={!submitting && !speaking}
-          placeholder="เช่น เมื่อวานเย็น ข้าวมันไก่ 1 จาน กับชาเย็น"
+          autoFocus={autoFocus}
+          placeholder="ค้นหาเมนู หรือพิมพ์ว่ากินอะไร เช่น ข้าวมันไก่ 1 จาน กับชาเย็น"
           placeholderTextColor={colors.inkFaint}
           style={styles.input}
           accessibilityLabel="พิมพ์ชื่อเมนูหรือเล่าว่ากินอะไร"
         />
+        {Boolean(text) && !submitting && !speaking && (
+          <PressableScale
+            onPress={() => {
+              onChangeText('');
+              inputRef.current?.focus();
+            }}
+            hitSlop={4}
+            accessibilityRole="button"
+            accessibilityLabel="ล้างข้อความ"
+            style={styles.clear}
+          >
+            <Ionicons name="close" size={20} color={colors.inkMuted} />
+          </PressableScale>
+        )}
         <PressableScale
           onPress={onSubmit}
           disabled={!canSend}

@@ -53,12 +53,19 @@ export default StyleSheet.create({
     flex: 1,
     minWidth: 0,
     minHeight: 62,
+    borderRadius: radius.sm, // so the web focus ring follows the box
     color: colors.ink,
     fontSize: fontSize.base,
     lineHeight: lineHeight.base,
     paddingHorizontal: spacing.ms,
     paddingVertical: spacing.sm,
     textAlignVertical: 'center',
+  },
+  clear: {
+    width: 36,
+    height: size.touch,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   send: {
     width: size.touch,

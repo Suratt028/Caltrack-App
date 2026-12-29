@@ -243,6 +243,10 @@ function splitToppings(items) {
  * `day` is the phrase as typed ('' if none; see resolveDay) and `meal` a meal key or null.
  */
 function readMealText(input) {
+  return splitToppings(readItems(input));
+}
+
+function readItems(input) {
   const text = westernDigits(input).slice(0, MAX_TEXT_LENGTH).replace(/(\d),(?=\d{3}(?!\d))/g, '$1');
   const items = [];
   let day = '';
@@ -275,12 +279,13 @@ function readMealText(input) {
     }
   }
   take(text.length);
-  return splitToppings(items);
+  return items;
 }
 
 /** True for a plain dish name, which the live search can look up as it is typed. */
 function isSingleFoodName(text) {
-  const items = readMealText(text);
+  // Before toppings are split off: "ข้าวกะเพราไก่ไข่ดาว" is still one name to search for.
+  const items = readItems(text);
   return items.length <= 1 && !items[0]?.amount && !items[0]?.day && !items[0]?.meal;
 }
 

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { View, Pressable, ActivityIndicator, Platform } from 'react-native';
+import { View, ActivityIndicator, Platform } from 'react-native';
 import { Text } from '../components/AppText';
 import PressableScale from '../components/PressableScale';
 import { TextInput } from '../components/AppTextInput';
@@ -10,10 +10,17 @@ import { colors } from '../theme/colors';
 import { fetchFocusFoods, macroEnergyShares } from '../services/foodService';
 import FoodFocusPicker, { focusByKey } from '../components/FoodFocusPicker';
 import { useFoodLogs, useProfile } from '../data/useUserData';
+import { useApp } from '../context/AppContext';
+import { isDemoUser } from '../data/demoData';
+import { isOfflineError } from '../services/atlasService';
+import { parseMealText, parseMealTextDemo } from '../services/mealTextService';
+import { isSingleFoodName } from '../utils/mealText';
 import { aiAgeProblem } from '../utils/aiAge';
 import { searchByDescription } from '../services/foodService';
 import FoodSearchRow from '../components/FoodSearchRow';
 import FoodResultList from '../components/FoodResultList';
+import QuickAddCard from '../components/QuickAddCard';
+import TextEntryReview from '../components/TextEntryReview';
 import RecentFoodRow from '../components/RecentFoodRow';
 import Card from '../components/Card';
 import PrimaryButton from '../components/PrimaryButton';
@@ -71,9 +78,10 @@ function DescriptionSearch({ query, renderFood }) {
 const MAX_KCAL = 10000;
 
 /**
- * Log search screen (mirrors the web LogSearchScreen): pick a meal, search the
- * real food service, jump to the portion screen with "+", or add a food manually.
- * Before searching, foods logged earlier can be logged again in one tap.
+ * Log screen: pick a meal, then type in one box. A dish name searches the food table as
+ * it is typed and "+" opens the portion screen; a sentence ("ข้าวมันไก่ 1 จาน กับชาเย็น",
+ * typed or spoken) is split when sent and checked before saving. Foods can also be filled
+ * in by hand, and foods logged earlier can be logged again in one tap.
  */
 export default function LogScreen({ navigation, route }) {
   const { addFoodLog, removeFoodLog, logsByDay, isLogsLoading, isLogsError, retryLogs } = useFoodLogs();
@@ -112,8 +120,28 @@ export default function LogScreen({ navigation, route }) {
       switchToToday();
     });
   }, [navigation, pastDay, switchToToday]);
-  const searchRef = useRef(null);
   const [query, setQuery] = useState('');
+  const isName = isSingleFoodName(query);
+  const isSentence = Boolean(query.trim()) && !isName;
+  const searched = isName ? query.trim() : ''; // a sentence leaves the list below as it was
+
+  const { user } = useApp();
+  const { profile } = useProfile();
+  const demo = isDemoUser(user);
+  // Same rule as the server, which has the last word. The demo never reaches the AI from here.
+  const aiProblem = demo ? '' : aiAgeProblem(profile?.age)?.error || '';
+  const parsing = useRef(false); // blocks a second send before the next render
+  const [splitting, setSplitting] = useState(false);
+  const [splitError, setSplitError] = useState(null); // { message } | { offline: { timedOut } }
+  const [split, setSplit] = useState(null); // the sentence being checked, see TextEntryReview
+  const typeQuery = (text) => {
+    setQuery(text);
+    setSplitError(null);
+  };
+  // Home's "+" asks for another meal or day: put the review away but keep its sentence.
+  useEffect(() => {
+    setSplit(null);
+  }, [pastDay, route?.params?.requestedAt]);
 
   // This screen stays open under the portion screen. Once something is saved
   // there, start fresh instead of keeping the finished search.
@@ -137,16 +165,11 @@ export default function LogScreen({ navigation, route }) {
     error: searchError,
     offline: searchOffline,
     retry: retrySearch,
-  } = useFoodSearch(query, SEARCH_LIMIT);
+  } = useFoodSearch(searched, SEARCH_LIMIT);
   const [manualOpen, setManualOpen] = useState(false);
   const [manualName, setManualName] = useState('');
   const [manualKcal, setManualKcal] = useState('');
   const [saving, setSaving] = useState(false);
-  // "กรอกเอง" on the Scan tab opens this tab with the form ready.
-  const openManual = Boolean(route?.params?.manual);
-  useEffect(() => {
-    if (openManual) setManualOpen(true);
-  }, [openManual, route?.params?.requestedAt]);
   const [saveError, setSaveError] = useState('');
   const [savedNotice, setSavedNotice] = useState('');
   const [repeatingName, setRepeatingName] = useState('');
@@ -230,6 +253,41 @@ export default function LogScreen({ navigation, route }) {
 
   const savedTo = `${MEAL_LABEL[meal]}${pastDay ? ` (${pastDayText})` : ''}`;
 
+  const submitText = async () => {
+    const text = query.trim();
+    if (!text || parsing.current) return;
+    parsing.current = true;
+    setSplitting(true);
+    setSplitError(null);
+    setSavedNotice('');
+    setRepeated(null);
+    try {
+      setSplit({ text, index: 0, ...(await (demo ? parseMealTextDemo(text) : parseMealText(text))) });
+    } catch (error) {
+      setSplitError(isOfflineError(error)
+        ? { offline: { timedOut: Boolean(error.timedOut) } }
+        : { message: error?.message || 'แยกรายการไม่สำเร็จ กรุณาลองใหม่' });
+    } finally {
+      parsing.current = false;
+      setSplitting(false);
+    }
+  };
+
+  const groupSaved = (where) => {
+    // Out of the box at once: sending it again would save the same food twice.
+    setQuery('');
+    const more = split.index + 1 < split.groups.length;
+    setSplit(more ? { ...split, index: split.index + 1 } : null);
+    setSavedNotice(`บันทึกใน${where}แล้ว${more ? ' ตรวจรายการที่เหลือต่อได้เลย' : ''}`);
+  };
+
+  const openManual = () => {
+    setSavedNotice('');
+    setRepeated(null);
+    setSaveError('');
+    setManualOpen(true);
+  };
+
   const repeatFood = async (entry) => {
     if (repeating.current) return;
     repeating.current = true;
@@ -260,7 +318,7 @@ export default function LogScreen({ navigation, route }) {
 
   // A different amount this time: the portion screen when the food is in the
   // database, otherwise search for the name.
-  const adjustRecent = (entry) => (entry.foodId ? openPortion(entry.foodId) : setQuery(entry.name));
+  const adjustRecent = (entry) => (entry.foodId ? openPortion(entry.foodId) : typeQuery(entry.name));
 
   const saveManual = () => runManualSave(manualPending, async () => {
     const name = manualName.trim();
@@ -300,35 +358,18 @@ export default function LogScreen({ navigation, route }) {
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      <ScreenScroll title="บันทึกอาหาร"
+      {/* A new key opens each review, and the list after it, at the top of the page. */}
+      <ScreenScroll key={split ? `review_${split.index}` : 'list'} title="บันทึกอาหาร"
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
         <ScreenHeader
           title="บันทึกอาหาร"
-          subtitle={pastDay ? savedTo : `วันนี้ · ${MEAL_LABEL[meal]}`}
-          right={
-            <PressableScale
-              onPress={() => {
-                if (manualPending.current) return;
-                setSavedNotice('');
-                setRepeated(null);
-                setSaveError('');
-                setManualOpen(!manualOpen);
-              }}
-              disabled={saving}
-              accessibilityRole="button"
-              accessibilityState={{ expanded: manualOpen, disabled: saving }}
-              style={({ pressed }) => [styles.modeButton, pressed && styles.chipPressed]}
-            >
-              <Ionicons name={manualOpen ? 'search' : 'pencil'} size={16} color={colors.primary} />
-              <Text style={styles.modeText}>{manualOpen ? 'ค้นหา' : 'กรอกเอง'}</Text>
-            </PressableScale>
-          }
+          subtitle={split ? 'ตรวจวัน มื้อ และรายการก่อนบันทึก' : pastDay ? savedTo : `วันนี้ · ${MEAL_LABEL[meal]}`}
         />
 
-        {pastDay ? (
+        {pastDay && !split ? (
           <Banner
             tone="warning"
             icon="calendar-outline"
@@ -340,16 +381,31 @@ export default function LogScreen({ navigation, route }) {
         ) : null}
 
         {/* Meal */}
-        <View style={styles.mealWrap}>
-          <SegmentedControl options={MEAL_SEGMENTS} value={meal} onChange={(next) => {
-            if (!manualPending.current) setMeal(next);
-          }} label="มื้ออาหาร" />
-        </View>
+        {!split && (
+          <View style={styles.mealWrap}>
+            <SegmentedControl options={MEAL_SEGMENTS} value={meal} onChange={(next) => {
+              if (!manualPending.current) setMeal(next);
+            }} label="มื้ออาหาร" />
+          </View>
+        )}
 
         {!!savedNotice && (
           <Banner tone="success" message={savedNotice} onDismiss={() => setSavedNotice('')} style={styles.repeatNotice} />
         )}
-        {manualOpen ? (
+        {split ? (
+          <TextEntryReview
+            key={split.index}
+            split={split}
+            pageMeal={meal}
+            pageDay={pastDay}
+            addFoodLog={addFoodLog}
+            onSaved={groupSaved}
+            onCancel={() => {
+              setSplit(null);
+              setSavedNotice('');
+            }}
+          />
+        ) : manualOpen ? (
           <Card>
             <Text style={styles.resultsTitle}>เพิ่มอาหารเอง</Text>
             <Text style={styles.formHint}>บันทึกเฉพาะพลังงาน ไม่รวมโปรตีน คาร์บ และไขมัน</Text>
@@ -420,35 +476,27 @@ export default function LogScreen({ navigation, route }) {
           </Card>
         ) : (
           <>
-            {/* Search field */}
-            <View style={styles.searchWrap}>
-              <Ionicons name="search" size={20} color={colors.inkMuted} style={styles.searchIcon} />
-              <TextInput
-                ref={searchRef}
-                style={styles.searchInput}
-                value={query}
-                onChangeText={setQuery}
-                placeholder="ค้นหาอาหาร เช่น ข้าวกะเพราไก่"
-                placeholderTextColor={colors.inkFaint}
-                returnKeyType="search"
-                autoFocus={Platform.OS === 'web'}
-                accessibilityLabel="ค้นหาอาหาร"
-              />
-              {query.length > 0 && (
-                <Pressable
-                  onPress={() => {
-                    setQuery('');
-                    searchRef.current?.focus();
-                  }}
-                  hitSlop={8}
-                  accessibilityRole="button"
-                  accessibilityLabel="ล้างคำค้น"
-                  style={({ pressed }) => [styles.clearBtn, pressed && styles.clearBtnPressed]}
-                >
-                  <Ionicons name="close" size={20} color={colors.inkMuted} />
-                </Pressable>
+            <QuickAddCard
+              text={query}
+              onChangeText={typeQuery}
+              onSubmit={submitText}
+              submitting={splitting}
+              onManual={openManual}
+              voiceAccountId={demo || aiProblem ? null : user?.id}
+              aiProblem={aiProblem}
+              autoFocus={Platform.OS === 'web'}
+            >
+              {splitting && <Text style={styles.sentenceHint}>กำลังแยกรายการและค้นในฐานข้อมูล…</Text>}
+              {isSentence && !splitting && !splitError && (
+                <Text style={styles.sentenceHint}>กดปุ่มส่งเพื่อแยกเป็นรายการ แล้วตรวจก่อนบันทึก</Text>
               )}
-            </View>
+              {!!splitError?.message && <Banner tone="error" message={splitError.message} style={styles.splitError} />}
+              {!!splitError?.offline && (
+                <View style={styles.splitError}>
+                  <OfflineState timedOut={splitError.offline.timedOut} onRetry={submitText} />
+                </View>
+              )}
+            </QuickAddCard>
 
             {/* Nutrient suggestions */}
             <View style={styles.focusWrap}>
@@ -458,17 +506,17 @@ export default function LogScreen({ navigation, route }) {
             {/* Results */}
             <View style={styles.resultsHeader}>
               <Text style={styles.resultsTitle}>
-                {query.trim() ? 'อาหารที่พบ' : focusInfo ? focusInfo.listTitle : recents.length ? 'ทานล่าสุด' : 'เมนูยอดนิยม'}
+                {searched ? 'อาหารที่พบ' : focusInfo ? focusInfo.listTitle : recents.length ? 'ทานล่าสุด' : 'เมนูยอดนิยม'}
               </Text>
-              {!!query.trim() && !searching && !searchError && (
+              {!!searched && !searching && !searchError && (
                 <Text style={styles.resultsCount}>{results.filter((food) => !food.similar).length} รายการ</Text>
               )}
-              {!query.trim() && focusInfo && !focusLoading && !focusError && (
+              {!searched && focusInfo && !focusLoading && !focusError && (
                 <Text style={styles.resultsCount}>{focusFoods.length} รายการ</Text>
               )}
             </View>
 
-            {!query.trim() && focusInfo ? (
+            {!searched && focusInfo ? (
               focusLoading ? (
                 <View style={styles.loadingRow}>
                   <ActivityIndicator size="small" color={focusInfo.color} />
@@ -496,7 +544,7 @@ export default function LogScreen({ navigation, route }) {
                   {focusFoods.map(renderFoodRow)}
                 </View>
               )
-            ) : !query.trim() ? (
+            ) : !searched ? (
               <View>
                 {isLogsError ? (
                   <Banner tone="error" message="โหลดประวัติอาหารไม่สำเร็จ" actionTitle="ลองอีกครั้ง" onAction={retryLogs} />
@@ -529,7 +577,7 @@ export default function LogScreen({ navigation, route }) {
                     {POPULAR_FOODS.map((name) => (
                       <PressableScale
                         key={name}
-                        onPress={() => setQuery(name)}
+                        onPress={() => typeQuery(name)}
                         accessibilityRole="button"
                         accessibilityLabel={`ค้นหา ${name}`}
                         style={({ pressed }) => [styles.chip, pressed && styles.chipPressed]}
@@ -563,11 +611,11 @@ export default function LogScreen({ navigation, route }) {
               <Card style={styles.emptyCard}>
                 <EmptyState
                   icon="restaurant-outline"
-                  title={`ไม่พบเมนูที่ตรงกับ “${query}”`}
+                  title={`ไม่พบเมนูที่ตรงกับ “${searched}”`}
                   message="ลองใช้ชื่อสั้นลง หรือกรอกพลังงานเอง"
                   actionTitle="กรอกเอง"
                   onAction={() => {
-                    if (!manualName && !manualKcal) setManualName(query.trim());
+                    if (!manualName && !manualKcal) setManualName(searched);
                     setManualOpen(true);
                   }}
                 />
@@ -576,8 +624,8 @@ export default function LogScreen({ navigation, route }) {
               <View><FoodResultList foods={results} renderFood={renderFoodRow} headingStyle={styles.similarHeading} /></View>
             )}
 
-            {!!query.trim() && !searching && !searchError && !searchOffline && results.every(food => food.similar) && (
-              <DescriptionSearch key={query.trim()} query={query.trim()} renderFood={renderFoodRow} />
+            {!!searched && !searching && !searchError && !searchOffline && results.every(food => food.similar) && (
+              <DescriptionSearch key={searched} query={searched} renderFood={renderFoodRow} />
             )}
             {/* Gentle info notice */}
             <View style={styles.noticeCard}>

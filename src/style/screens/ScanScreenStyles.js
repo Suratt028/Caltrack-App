@@ -11,47 +11,6 @@ export default StyleSheet.create({
     paddingTop: spacing.ml,
     paddingBottom: spacing.xxl,
   },
-  searchOffline: {
-    marginTop: spacing.sm,
-  },
-  noSearchResults: {
-    color: colors.inkMuted,
-    fontSize: fontSize.xs,
-    paddingTop: spacing.sm,
-    lineHeight: lineHeight.xs,
-  },
-  searchResults: {
-    marginTop: spacing.sm,
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
-  },
-  searchResultItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: spacing.sm,
-    minHeight: size.controlLg,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-  },
-  searchResultIcon: {
-    width: 30,
-    height: 30,
-    borderRadius: radius.pill,
-    backgroundColor: colors.primarySoft,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: spacing.sm,
-  },
-  searchResultName: {
-    color: colors.ink,
-    fontSize: fontSize.sm,
-    fontWeight: '700',
-  },
-  searchResultMeta: {
-    color: colors.inkMuted,
-    fontSize: fontSize.micro,
-    marginTop: spacing.xxs,
-  },
   scanHero: {
     backgroundColor: colors.surface,
     borderRadius: radius.lg,
@@ -192,12 +151,6 @@ export default StyleSheet.create({
     color: colors.turmericDark,
   },
   mealSection: {
-    marginBottom: spacing.md,
-  },
-  typedText: {
-    color: colors.inkMuted,
-    fontSize: fontSize.sm,
-    lineHeight: lineHeight.sm,
     marginBottom: spacing.md,
   },
   actionGap: {

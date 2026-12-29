@@ -1,4 +1,4 @@
-// The app's side of "เพิ่มรายการใหม่": the service, the demo account, and the Scan screen's one-at-a-time sending.
+// The app's side of "เพิ่มรายการใหม่": the service, the demo account, and the Log page that sends, checks and saves.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { transformFileSync } = require('@babel/core');
@@ -73,112 +73,195 @@ test('the demo account splits on the device: no request to the AI endpoint', asy
   await assert.rejects(service(null).parseMealTextDemo('วันนี้อากาศดี'), /ไม่พบชื่ออาหาร/);
 });
 
-/** Renders the Scan screen without a DOM; `props(name)` are the props a component got. */
-function scanScreen({ parse, save = async () => {}, user = { id: 'u1' }, profile = { age: 30 }, demo = false, trial }) {
+/** Renders the Scan screen without a DOM; `all(name)` are the props each such component got. */
+function scanScreen({ profile = { age: 30 }, demo = false, trial } = {}) {
   const picked = [];
+  const visited = [];
   const picker = {
     requestCameraPermissionsAsync: async () => { picked.push('camera'); return { granted: true }; },
     launchCameraAsync: async () => (demo ? { assets: [{ uri: 'photo' }] } : { canceled: true }),
   };
-  const state = [];
-  const refs = [];
-  let cursor;
-  let refCursor;
-  let elements;
-  const named = (name) => new Proxy({ default: name }, { get: (target, key) => (key === '__esModule' ? true : target[key]) });
-  const components = Object.fromEntries([
-    'PrimaryButton', 'FoodResultList', 'Card', 'FoodScanReview', 'Banner', 'OfflineState', 'ScreenHeader', 'ScreenScroll', 'EntryDayPicker', 'QuickAddCard', 'AdultConfirm',
-  ].map((name) => [`../components/${name}`, named(name)]));
-  const { default: Screen } = load('screens/ScanScreen', {
-    ...components,
-    react: {
-      __esModule: true,
-      default: { createElement: (type, props, ...children) => { elements.push([type, { ...props, children }]); return null; } },
-      useState: (initial) => {
-        const index = cursor++;
-        if (!(index in state)) state[index] = typeof initial === 'function' ? initial() : initial;
-        return [state[index], (value) => { state[index] = typeof value === 'function' ? value(state[index]) : value; }];
-      },
-      useRef: (current) => (refs[refCursor++] ??= { current }),
-    },
-    'react-native': { StyleSheet: { create: (value) => value } },
-    '../components/AppText': { Text: 'Text' },
-    '../theme/colors': { colors: {}, spacing: {} },
-    '../style/screens/ScanScreenStyles': { __esModule: true, default: {} },
-    '../components/MealChips': { __esModule: true, default: 'MealChips', MEAL_LABEL: { dinner: 'มื้อเย็น', lunch: 'มื้อเที่ยง' }, defaultMealForNow: () => 'lunch' },
-    '../context/AppContext': { useApp: () => ({ user }) },
-    '../data/useUserData': { useFoodLogActions: () => ({ addFoodLog: save }), useProfile: () => ({ profile }) },
+  const view = page('screens/ScanScreen', {
+    '../context/AppContext': { useApp: () => ({ user: { id: 'u1' } }) },
+    '../data/useUserData': { useFoodLogActions: () => ({}), useProfile: () => ({ profile }) },
     '../data/demoData': { isDemoUser: () => demo },
     '../services/atlasService': { isOfflineError: () => false },
-    '../services/mealTextService': { parseMealText: parse },
     '../services/aiVisionService': { prepareScanImage: async () => ({ base64: 'AA', mimeType: 'image/jpeg' }), analyzeFoodImageTrial: trial },
     'expo-image-picker': picker,
-    '../utils/useFoodSearch': { __esModule: true, default: () => ({ results: [] }) },
+  }, () => ({ navigation: { navigate: (name) => visited.push(name) } }));
+  return { ...view, picked, visited };
+}
+
+/** The Log screen, with the review it opens for a sentence. `go(params)` arrives from another tab. */
+function logScreen({ parse, save = async () => {}, profile = { age: 30 }, params = {} }) {
+  let current = { requestedAt: 0, ...params };
+  const searches = [];
+  const view = page('screens/LogScreen', {
+    '../context/AppContext': { useApp: () => ({ user: { id: 'u1' } }) },
+    '../data/useUserData': { useFoodLogs: () => ({ logsByDay: LOGS, addFoodLog: save }), useProfile: () => ({ profile }) },
+    '../data/demoData': { isDemoUser: () => false },
+    '../services/atlasService': { isOfflineError: () => false },
+    '../services/mealTextService': { parseMealText: parse },
+    '../utils/useFoodSearch': { __esModule: true, default: (query) => { searches.push(query); return { results: [] }; } },
+    '../utils/quickPicks': { POPULAR_FOODS: [], recentFoods: () => [] },
+    '../utils/logScreenActions': {},
+    '../components/FoodFocusPicker': { __esModule: true, default: 'FoodFocusPicker', focusByKey: () => null },
+    '../components/TextEntryReview': load('components/TextEntryReview', componentStubs()),
+  }, () => ({ navigation: { navigate() {}, addListener: () => () => {} }, route: { params: current } }));
+  return {
+    ...view,
+    searches,
+    go: (next) => { current = next; view.all('View'); },
+    type: (text) => view.props('QuickAddCard').onChangeText(text),
+    send: () => view.props('QuickAddCard').onSubmit(),
+    confirm: () => view.props('FoodScanReview').onConfirm({ items: [{ name: 'ชาเย็น' }], totals: { kcal: 80 } }),
+  };
+}
+const LOGS = {};
+
+// What the screens and TextEntryReview share. A component without its own entry is only its name.
+let hooks; // set by page() while it renders
+function componentStubs() {
+  const named = (name) => ({ __esModule: true, default: name });
+  return {
+    react: {
+      __esModule: true,
+      default: { createElement: (type = 'Unnamed', props, ...children) => ({ type, props: { ...props, children } }), Fragment: 'Fragment' },
+      useState: (...args) => hooks.useState(...args),
+      useRef: (current) => hooks.useState(() => ({ current }))[0],
+      useEffect: (...args) => hooks.useEffect(...args),
+      useCallback: (fn) => fn,
+    },
+    'react-native': { StyleSheet: { create: (value) => value }, View: 'View', Platform: { OS: 'android' }, ActivityIndicator: 'ActivityIndicator' },
+    '@react-navigation/native': { useFocusEffect() {} },
+    '../theme/colors': { colors: {}, spacing: {} },
+    '../components/AppText': { Text: 'Text' },
+    './AppText': { Text: 'Text' },
+    ...Object.fromEntries(['ScanScreen', 'LogScreen'].map((name) => [`../style/screens/${name}Styles`, { __esModule: true, default: {} }])),
+    '../style/components/TextEntryReviewStyles': { __esModule: true, default: {} },
+    ...Object.fromEntries([
+      'PrimaryButton', 'FoodResultList', 'Card', 'FoodScanReview', 'Banner', 'OfflineState', 'ScreenHeader', 'ScreenScroll', 'EntryDayPicker',
+      'QuickAddCard', 'AdultConfirm', 'EmptyState', 'SegmentedControl', 'PressableScale', 'FoodSearchRow', 'RecentFoodRow',
+    ].flatMap((name) => [[`../components/${name}`, named(name)], [`./${name}`, named(name)]])),
+    ...Object.fromEntries(['../components/MealChips', './MealChips'].map((id) => [id, {
+      __esModule: true, default: 'MealChips', MEAL_SEGMENTS: [], MEAL_LABEL: { dinner: 'มื้อเย็น', lunch: 'มื้อเที่ยง', breakfast: 'มื้อเช้า' }, defaultMealForNow: () => 'lunch',
+    }])),
     '../utils/haptics': { hapticSuccess() {} },
     '../utils/calculations': calculations,
-    '../utils/logDate': { dayLabel: (key) => key },
-  });
+    '../utils/logDate': { dayLabel: (key) => key, pastDayParam: (key) => key || null },
+  };
+}
+
+function page(file, stubs, getProps) {
+  const { default: Screen } = load(file, { ...componentStubs(), ...stubs });
+  const instances = new Map(); // one component's state lives until it leaves the page
+  let elements;
+  const walk = (node, path) => {
+    if (Array.isArray(node)) return node.forEach((child, index) => walk(child, `${path}.${index}`));
+    if (!node?.type) return undefined;
+    if (typeof node.type !== 'function') {
+      elements.push([node.type, node.props]);
+      return walk(node.props.children, `${path}/${String(node.type)}`);
+    }
+    const id = `${path}:${node.props.key ?? ''}`;
+    const cells = instances.get(id) || [];
+    instances.set(id, cells);
+    seen.add(id);
+    let cursor = 0;
+    hooks = {
+      useState: (initial) => {
+        const index = cursor++;
+        if (!(index in cells)) cells[index] = typeof initial === 'function' ? initial() : initial;
+        return [cells[index], (value) => { cells[index] = typeof value === 'function' ? value(cells[index]) : value; }];
+      },
+      useEffect: (run, deps) => {
+        const index = cursor++;
+        if (cells[index] && deps.every((dep, i) => dep === cells[index][i])) return;
+        cells[index] = deps;
+        run();
+      },
+    };
+    return walk(node.type(node.props), id);
+  };
+  let seen;
+  // Twice: what an effect sets shows on the next render.
   const render = () => {
-    cursor = 0;
-    refCursor = 0;
-    elements = [];
-    Screen({ navigation: { navigate() {} } });
+    for (let pass = 0; pass < 2; pass += 1) {
+      elements = [];
+      seen = new Set();
+      walk({ type: Screen, props: getProps() }, 'page');
+      for (const id of instances.keys()) if (!seen.has(id)) instances.delete(id);
+    }
   };
   render();
   const all = (name) => { render(); return elements.filter(([type]) => type === name).map(([, props]) => props); };
-  return { render, all, picked, props: (name) => all(name)[0] };
+  return { all, props: (name) => all(name)[0] };
 }
 
 const cameraButton = (screen) => screen.all('PrimaryButton').find(({ icon }) => icon === 'camera');
 
-test('under 18: the scan buttons and voice give way to the reason, and typing still works', async () => {
-  const groups = { groups: [group], unsure: true, aiUnavailable: false };
+test('under 18: the scan page gives the reason and a way to the Log page, where typing still works', async () => {
   for (const [age, allowed] of [[17, false], [18, true], [undefined, false]]) {
-    const screen = scanScreen({ parse: async () => groups, profile: { age } });
-    const card = screen.props('QuickAddCard');
+    const scan = scanScreen({ profile: { age } });
+    assert.equal(scan.all('Text').some(({ children }) => /18/.test(children.join(''))), !allowed);
+    await cameraButton(scan)?.onPress();
+    assert.deepEqual(scan.picked, allowed ? ['camera'] : []);
+    if (!allowed) scan.props('PrimaryButton').onPress();
+    assert.deepEqual(scan.visited, allowed ? [] : ['Log']);
+
+    const log = logScreen({ profile: { age }, parse: async () => ({ groups: [group], unsure: true, aiUnavailable: false }) });
+    const card = log.props('QuickAddCard');
     assert.equal(card.voiceAccountId, allowed ? 'u1' : null);
     assert.equal(/18/.test(card.aiProblem), !allowed);
-    assert.equal(screen.all('Text').some(({ children }) => /18/.test(children.join(''))), !allowed);
-    assert.equal(screen.all('PrimaryButton').length, allowed ? 2 : 0); // camera and photo library
-    await cameraButton(screen)?.onPress();
-    assert.deepEqual(screen.picked, allowed ? ['camera'] : []);
-    if (allowed) continue;
-    screen.props('QuickAddCard').onChangeText('ชาเย็น');
-    await screen.props('QuickAddCard').onSubmit();
-    assert.ok(screen.props('FoodScanReview'));
-    assert.ok(!screen.all('Banner').some(({ message }) => message.includes('AI')), 'the AI is not said to be broken');
+    log.type('ชาเย็น 1 แก้ว');
+    await log.send();
+    assert.ok(log.props('FoodScanReview'));
+    assert.ok(!log.all('Banner').some(({ message }) => message?.includes('AI')), 'the AI is not said to be broken');
   }
 });
 
 test('the demo scans only after the tick, and passes it on', async () => {
   const sent = [];
   const screen = scanScreen({ demo: true, trial: async (...args) => { sent.push(args[2]); throw new Error('stop here'); } });
-  const camera = () => cameraButton(screen);
-  assert.equal(camera().disabled, true);
-  await camera().onPress(); // refused even if the press gets through
+  assert.equal(cameraButton(screen).disabled, true);
+  await cameraButton(screen).onPress(); // refused even if the press gets through
   assert.deepEqual(screen.picked, []);
   screen.props('AdultConfirm').onChange(true);
-  assert.equal(camera().disabled, false);
+  assert.equal(cameraButton(screen).disabled, false);
   const quiet = console.error;
   console.error = () => {};
-  await camera().onPress();
+  await cameraButton(screen).onPress();
   await new Promise((resolve) => setTimeout(resolve, 5));
   console.error = quiet;
   assert.deepEqual(sent, [{ adultConfirmed: true }]);
 });
 
+test('one box: a dish name is searched as it is typed, a sentence only when sent', () => {
+  const screen = logScreen({ parse: () => assert.fail('not sent') });
+  const searched = () => { screen.all('View'); return screen.searches.at(-1); };
+  for (const name of ['ข้าวมันไก่', 'ข้าวกะเพราไก่ไข่ดาว', 'fried rice']) {
+    screen.type(name);
+    assert.equal(searched(), name);
+  }
+  for (const sentence of ['ข้าวมันไก่ 1 จาน', 'เมื่อวาน ชาเย็น', 'ข้าวมันไก่กับชาเย็น']) {
+    screen.type(sentence);
+    assert.equal(searched(), '');
+    assert.ok(screen.all('Text').some(({ children }) => children.join('').includes('กดปุ่มส่ง')));
+  }
+});
+
 test('sending twice before the answer asks once', async () => {
   let calls = 0;
   let finish;
-  const screen = scanScreen({ parse: () => { calls += 1; return new Promise((resolve) => { finish = resolve; }); } });
-  screen.props('QuickAddCard').onChangeText('ชาเย็น');
+  const screen = logScreen({ parse: () => { calls += 1; return new Promise((resolve) => { finish = resolve; }); } });
+  screen.type('ชาเย็น');
   const card = screen.props('QuickAddCard');
   const sending = card.onSubmit();
   card.onSubmit();
   assert.equal(screen.props('QuickAddCard').submitting, true);
-  screen.props('QuickAddCard').onSubmit();
+  screen.send();
   assert.equal(calls, 1);
-  finish({ groups: [group], aiUnavailable: false });
+  finish({ groups: [group], unsure: false, aiUnavailable: false });
   await sending;
   assert.equal(screen.props('FoodScanReview').analysis.source, 'text_entry');
 });
@@ -187,37 +270,68 @@ test('each meal is saved to its own day and meal; what the text left out blocks 
   const saved = [];
   const unsure = { ...group, dateKey: null, dayStatus: 'unclear', meal: null };
   const now = { ...group, dateKey: '2027-01-01', dayStatus: 'unsaid', meal: null };
-  const screen = scanScreen({
-    parse: async () => ({ groups: [group, unsure, now], aiUnavailable: false }),
-    save: async (entry, day) => { saved.push([entry.meal, day]); },
+  const screen = logScreen({
+    parse: async () => ({ groups: [group, unsure, now], unsure: false, aiUnavailable: false }),
+    save: async (entry, day) => { saved.push([entry.name, entry.kcal, entry.meal, day]); },
   });
-  screen.props('QuickAddCard').onChangeText('…');
-  await screen.props('QuickAddCard').onSubmit();
-  const confirm = () => screen.props('FoodScanReview').onConfirm({ items: [{ name: 'ชาเย็น' }], totals: {} });
+  screen.type('ชาเย็น 1 แก้ว');
+  await screen.send();
 
   assert.equal(screen.props('FoodScanReview').saveBlocked, '');
-  await confirm();
+  await screen.confirm();
 
   assert.match(screen.props('FoodScanReview').saveBlocked, /วันที่/);
   screen.props('EntryDayPicker').onChange('2026-12-30');
   assert.match(screen.props('FoodScanReview').saveBlocked, /มื้อ/);
   screen.props('MealChips').onChange('dinner');
   assert.equal(screen.props('FoodScanReview').saveBlocked, '');
-  await confirm();
+  await screen.confirm();
 
-  // Nothing said: today, with the meal the clock suggests, both shown on screen.
+  // Nothing said: today and the page's own meal, both shown on screen.
   assert.equal(screen.props('EntryDayPicker').value, '2027-01-01');
-  await confirm();
-  assert.deepEqual(saved, [['dinner', '2026-12-31'], ['dinner', '2026-12-30'], ['lunch', undefined]]);
+  await screen.confirm();
+  assert.deepEqual(saved, [
+    ['ชาเย็น', 80, 'dinner', '2026-12-31'], ['ชาเย็น', 80, 'dinner', '2026-12-30'], ['ชาเย็น', 80, 'lunch', undefined],
+  ]);
   assert.equal(screen.props('FoodScanReview'), undefined);
+  assert.equal(screen.props('QuickAddCard').text, '');
+  assert.ok(screen.all('Banner').some(({ tone, message }) => tone === 'success' && message.includes('มื้อเที่ยง')));
 });
 
-test('going back from the review keeps the sentence for editing', async () => {
-  const screen = scanScreen({ parse: async () => ({ groups: [group], aiUnavailable: false }) });
-  screen.props('QuickAddCard').onChangeText('เมื่อวานเย็น ชาเย็น');
-  await screen.props('QuickAddCard').onSubmit();
+test("a page opened for an earlier day gives its day and meal to a sentence that names none", async () => {
+  const saved = [];
+  const unsaid = { ...group, dateKey: '2027-01-01', dayStatus: 'unsaid', meal: null };
+  const otherDay = { ...group, dateKey: '2026-12-31', dayStatus: 'said', meal: null };
+  const screen = logScreen({
+    params: { dateKey: '2026-12-25', meal: 'breakfast' },
+    parse: async () => ({ groups: [unsaid, otherDay], unsure: false, aiUnavailable: false }),
+    save: async (entry, day) => { saved.push([entry.meal, day]); },
+  });
+  screen.type('ชาเย็น 1 แก้ว');
+  await screen.send();
+  await screen.confirm();
+  assert.deepEqual(saved, [['breakfast', '2026-12-25']]);
+  // "เมื่อวาน" is another day than the page's, so the page's meal says nothing about it.
+  assert.equal(screen.props('EntryDayPicker').value, '2026-12-31');
+  assert.match(screen.props('FoodScanReview').saveBlocked, /มื้อ/);
+});
+
+test('leaving the review keeps the sentence, unless part of it is saved', async () => {
+  const screen = logScreen({ parse: async () => ({ groups: [group, group], unsure: false, aiUnavailable: false }) });
+  screen.type('เมื่อวานเย็น ชาเย็น');
+  await screen.send();
   screen.props('FoodScanReview').onReset();
   assert.equal(screen.props('QuickAddCard').text, 'เมื่อวานเย็น ชาเย็น');
+
+  // The same when Home's "+" opens the page for another meal.
+  await screen.send();
+  screen.go({ meal: 'dinner', requestedAt: 5 });
+  assert.equal(screen.props('QuickAddCard').text, 'เมื่อวานเย็น ชาเย็น');
+
+  await screen.send();
+  await screen.confirm();
+  screen.props('FoodScanReview').onReset();
+  assert.equal(screen.props('QuickAddCard').text, '');
 });
 
 // ---- Speaking on phones (useVoiceRecorder, speechService) ----------------------

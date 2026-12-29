@@ -6,13 +6,11 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
 import { colors, spacing } from '../theme/colors';
 import PrimaryButton from '../components/PrimaryButton';
-import FoodResultList from '../components/FoodResultList';
 import Card from '../components/Card';
 import AdultConfirm from '../components/AdultConfirm';
 import FoodScanReview from '../components/FoodScanReview';
 import MealChips, { MEAL_LABEL, defaultMealForNow } from '../components/MealChips';
 import EntryDayPicker from '../components/EntryDayPicker';
-import QuickAddCard from '../components/QuickAddCard';
 import Banner from '../components/Banner';
 import OfflineState from '../components/OfflineState';
 import ScreenHeader from '../components/ScreenHeader';
@@ -22,27 +20,17 @@ import { useFoodLogActions, useProfile } from '../data/useUserData';
 import { isOfflineError } from '../services/atlasService';
 import { isDemoUser } from '../data/demoData';
 import { analyzeFoodImage, analyzeFoodImageTrial, prepareScanImage } from '../services/aiVisionService';
-import { parseMealText, parseMealTextDemo } from '../services/mealTextService';
-import useFoodSearch from '../utils/useFoodSearch';
-import { isSingleFoodName } from '../utils/mealText';
 import { aiAgeProblem } from '../utils/aiAge';
 import { dayLabel } from '../utils/logDate';
 import { todayKey } from '../utils/calculations';
-import { formatServingUnit } from '../utils/foodPortions';
 import { hapticSuccess } from '../utils/haptics';
 import styles from '../style/screens/ScanScreenStyles';
 
-import { validScan, reviewName, servingGrams } from '../utils/scanReview';
+import { validScan, reviewName } from '../utils/scanReview';
 
-const SEARCH_LIMIT = 8;
-// The day this entry is saved to: a date key, null when the user has to choose, or this,
-// which means "today" at the moment of saving.
+// The day this entry is saved to: a date key, or this, which means "today" at the moment
+// of saving.
 const TODAY = '';
-
-const DAY_PROBLEMS = {
-  future: 'ยังบันทึกอาหารล่วงหน้าไม่ได้ เลือกวันนี้หรือวันที่ผ่านมา',
-  unclear: 'ไม่แน่ใจว่าหมายถึงวันไหน เลือกวันที่บันทึก',
-};
 
 function photoRatio(asset) {
   const ratio = Number(asset?.width) / Number(asset?.height);
@@ -110,18 +98,7 @@ export default function ScanScreen({ navigation }) {
   const [notice, setNotice] = useState('');
   const [meal, setMeal] = useState(defaultMealForNow);
   const [saved, setSaved] = useState(false);
-  const [foodQuery, setFoodQuery] = useState('');
-  const searchingName = Boolean(foodQuery.trim()) && isSingleFoodName(foodQuery);
-  const {
-    results: foodResults,
-    searching: searchingFoods,
-    error: foodSearchError,
-    offline: foodSearchOffline,
-    retry: retryFoodSearch,
-  } = useFoodSearch(searchingName ? foodQuery : '', SEARCH_LIMIT);
   const [day, setDay] = useState(TODAY);
-  const [parsing, setParsing] = useState(false);
-  const [parseError, setParseError] = useState(null); // { message } | { offline: { timedOut } }
   const [analysisOffline, setAnalysisOffline] = useState(null);
   const [storeImageConsent, setStoreImageConsent] = useState(false);
 
@@ -195,84 +172,6 @@ export default function ScanScreen({ navigation }) {
     }
   };
 
-  // One day and meal at a time: a log entry holds one of each.
-  const showGroup = (text, { groups, unsure, aiUnavailable }, index) => {
-    const group = groups[index];
-    const unsaid = group.dayStatus === 'unsaid';
-    setDay(unsaid ? TODAY : group.dateKey);
-    // The clock can suggest a meal for today, but not for a day that has passed.
-    setMeal(group.meal || (group.dateKey === todayKey() ? defaultMealForNow() : null));
-    setResult({
-      source: 'text_entry',
-      reviewKey: `text_${Date.now()}_${index}`,
-      items: group.items,
-      scanId: null,
-      text,
-      groups,
-      index,
-      unsure,
-      aiUnavailable,
-      dayProblem: DAY_PROBLEMS[group.dayStatus],
-    });
-  };
-
-  const submitText = async () => {
-    const text = foodQuery.trim();
-    if (!text || busy.current) return;
-    busy.current = true;
-    setParsing(true);
-    setParseError(null);
-    setNotice('');
-    setSaved(false);
-    try {
-      const split = demo ? await parseMealTextDemo(text) : await parseMealText(text);
-      showGroup(text, split, 0);
-    } catch (error) {
-      setParseError(isOfflineError(error)
-        ? { offline: { timedOut: Boolean(error.timedOut) } }
-        : { message: error.message || 'แยกรายการไม่สำเร็จ กรุณาลองใหม่' });
-    } finally {
-      busy.current = false;
-      setParsing(false);
-    }
-  };
-
-  const changeText = (text) => {
-    setFoodQuery(text);
-    setParseError(null);
-  };
-
-  const openManualForm = () => navigation.navigate('Log', { manual: true, meal: defaultMealForNow(), requestedAt: Date.now() });
-
-  const selectFoodFromDatabase = (food) => {
-    if (busy.current) return;
-    setDay(TODAY);
-    setImageUri(null);
-    setLastScan(null);
-    setFoodQuery('');
-    setSaved(false);
-    setAnalysisError('');
-    setAnalysisOffline(null);
-    setNotice('');
-    setStoreImageConsent(false);
-    setResult({
-      reviewKey: `manual_${Date.now()}`,
-      items: [{
-        name_th: food.name,
-        name_en: food.nameEn,
-        foodId: food.foodId,
-        per100g: food.per100g,
-        servingUnit: food.servingUnit || null,
-        estimated_grams: null,
-        estimated_nutrition: null,
-        confidence: 1,
-      }],
-      reference_object: '',
-      source: 'database_search',
-      scanId: null,
-    });
-  };
-
   const confirmAdd = async ({ items, totals }) => {
     await addFoodLog({
       name: reviewName(items),
@@ -298,20 +197,12 @@ export default function ScanScreen({ navigation }) {
       scanId: result?.scanId || null,
     }, day || undefined, String(result.reviewKey));
     hapticSuccess();
-    const { groups = [], index = 0 } = result;
-    if (index + 1 < groups.length) {
-      setNotice(`บันทึก${savedTo}แล้ว ตรวจรายการที่เหลือต่อได้เลย`);
-      showGroup(result.text, result, index + 1);
-      return;
-    }
     setNotice('');
     setSaved(true);
   };
 
   const reset = () => {
     if (busy.current) return;
-    setFoodQuery('');
-    setParseError(null);
     setDay(TODAY);
     setMeal(defaultMealForNow());
     setImageUri(null);
@@ -324,31 +215,16 @@ export default function ScanScreen({ navigation }) {
     setStoreImageConsent(false);
   };
 
-  const isRealAi = result?.source === 'gemini_vision';
-  const fromText = result?.source === 'text_entry';
-  // Back to the sentence to correct it, unless part of it is saved already.
-  const canEditText = fromText && result.index === 0 && !saved;
-  const leaveReview = () => {
-    if (!canEditText) {
-      reset();
-      return;
-    }
-    reset();
-    setFoodQuery(result.text);
-  };
-
   const today = todayKey();
-  const shownDay = day === TODAY ? today : day;
-  const savedTo = `${MEAL_LABEL[meal] || ''} (${dayLabel(shownDay, today)})`;
-  const saveBlocked = !shownDay ? 'เลือกวันที่บันทึกก่อน' : !meal ? 'เลือกมื้ออาหารก่อนบันทึก' : '';
+  const shownDay = day || today;
+  const savedTo = `${MEAL_LABEL[meal]} (${dayLabel(shownDay, today)})`;
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      {/* A new key starts each meal of a sentence at the top of the page. */}
-      <ScreenScroll key={fromText ? `text_${result.index}` : 'scan'} title="สแกนอาหารด้วย AI" contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <ScreenScroll title="สแกนอาหารด้วย AI" contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <ScreenHeader
           title="สแกนอาหารด้วย AI"
-          subtitle={aiProblem ? 'พิมพ์หรือค้นหาเมนู แล้วบันทึกมื้ออาหารได้เลย' : 'ถ่ายรูปมื้ออาหาร แล้วให้ระบบช่วยประเมินแคลอรี่เบื้องต้นให้'}
+          subtitle={aiProblem ? 'พิมพ์หรือค้นหาเมนูได้ที่หน้าบันทึก' : 'ถ่ายรูปมื้ออาหาร แล้วให้ระบบช่วยประเมินแคลอรี่เบื้องต้นให้'}
         />
 
         {!!notice && <Banner tone="warning" message={notice} onDismiss={() => setNotice('')} style={{ marginBottom: spacing.md }} />}
@@ -356,82 +232,17 @@ export default function ScanScreen({ navigation }) {
         {/* Hidden during a review, which would otherwise open below the fold. */}
         {!imageUri && !result && (
           <View>
-            {/* One box for both: a dish name lists matches as it is typed, a sentence is split when sent. */}
-            <QuickAddCard
-              text={foodQuery}
-              onChangeText={changeText}
-              onSubmit={submitText}
-              submitting={parsing}
-              onManual={openManualForm}
-              voiceAccountId={demo || aiProblem ? null : user?.id}
-              aiProblem={aiProblem}
-            >
-              {parseError?.message && <Banner tone="error" message={parseError.message} style={styles.searchOffline} />}
-              {parseError?.offline && (
-                <View style={styles.searchOffline}>
-                  <OfflineState timedOut={parseError.offline.timedOut} onRetry={submitText} />
-                </View>
-              )}
-              {parsing && <Text style={styles.noSearchResults}>กำลังแยกรายการและค้นในฐานข้อมูล…</Text>}
-              {searchingFoods && <ActivityIndicator size="small" color={colors.primary} style={styles.searchOffline} />}
-              {!parseError && !searchingFoods && foodSearchOffline && (
-                <View style={styles.searchOffline}>
-                  <OfflineState
-                    timedOut={foodSearchOffline.timedOut}
-                    onRetry={retryFoodSearch}
-                  />
-                </View>
-              )}
-              {!parseError && !searchingFoods && !foodSearchOffline && Boolean(foodSearchError) && (
-                <Text style={styles.noSearchResults}>{foodSearchError}</Text>
-              )}
-              {searchingName && !parsing && !parseError && !searchingFoods && !foodSearchOffline && !foodSearchError && foodResults.length === 0 && (
-                <Text style={styles.noSearchResults}>ไม่พบเมนูชื่อนี้ กดปุ่มส่งเพื่อให้ช่วยหาจากข้อความ</Text>
-              )}
-              {!parsing && !searchingFoods && foodResults.length > 0 && (
-                <View style={styles.searchResults}>
-                  <FoodResultList
-                    foods={foodResults}
-                    renderFood={(food) => (
-                      <Pressable
-                        key={food.id}
-                        onPress={() => selectFoodFromDatabase(food)}
-                        accessibilityRole="button"
-                        accessibilityLabel={`เลือก ${food.name}`}
-                        style={({ pressed }) => [styles.searchResultItem, pressed && { opacity: 0.7 }]}
-                      >
-                        <View style={styles.searchResultIcon}>
-                          <Ionicons name="restaurant-outline" size={17} color={colors.primary} />
-                        </View>
-                        <View style={{ flex: 1 }}>
-                          <Text style={styles.searchResultName} numberOfLines={1}>{food.name}</Text>
-                          <Text style={styles.searchResultMeta}>
-                            {food.estimated?.includes('kcal') || food.servingUnit ? '≈' : ''}
-                            {food.per100g?.kcal == null
-                              ? '—'
-                              : Math.round(
-                                  Number(food.per100g.kcal) *
-                                    servingGrams(food.servingUnit) /
-                                    100
-                                )}{' '}
-                            kcal {food.servingUnit
-                              ? `/ ${formatServingUnit(food.servingUnit)}`
-                              : '/ 100 กรัม'}
-                          </Text>
-                        </View>
-                        <Ionicons name="chevron-forward" size={18} color={colors.inkFaint} />
-                      </Pressable>
-                    )}
-                  />
-                </View>
-              )}
-            </QuickAddCard>
-
             {aiProblem ? (
               <View style={styles.scanHero}>
                 <View style={styles.scanHeroIcon}><Ionicons name="camera-outline" size={34} color={colors.primary} /></View>
                 <Text style={styles.scanHeroTitle}>ยังใช้สแกนด้วย AI ไม่ได้</Text>
                 <Text style={styles.scanHeroText}>{aiProblem}</Text>
+                <PrimaryButton
+                  title="ไปหน้าบันทึก"
+                  icon="create-outline"
+                  onPress={() => navigation.navigate('Log')}
+                  style={{ width: '100%', marginTop: spacing.md }}
+                />
               </View>
             ) : (
             <>
@@ -559,31 +370,17 @@ export default function ScanScreen({ navigation }) {
                 <Text style={styles.successTitle}>บันทึกมื้อนี้แล้ว</Text>
                 <Text style={styles.successText}>{`บันทึกใน${savedTo} ดูรายการและยอดสารอาหารได้ที่หน้าหลัก`}</Text>
                 <View style={styles.successActions}>
-                  <PrimaryButton title={fromText ? 'เพิ่มรายการอีก' : 'สแกนมื้อถัดไป'} onPress={reset} style={[styles.actionGap, { flex: 1 }]} />
+                  <PrimaryButton title="สแกนมื้อถัดไป" onPress={reset} style={[styles.actionGap, { flex: 1 }]} />
                   <PrimaryButton title="กลับหน้าหลัก" variant="outline" onPress={() => navigation.navigate('Home')} style={{ flex: 1 }} />
                 </View>
               </View>
             ) : (
               <>
-                <View style={[styles.demoTag, isRealAi && { backgroundColor: colors.primarySoft }]}>
-                  <Text style={[styles.demoTagText, isRealAi && { color: colors.primaryDark }]}>
-                    {isRealAi ? 'วิเคราะห์โดย Vision AI' : fromText ? 'แยกจากข้อความ' : 'เลือกจากฐานข้อมูล'}
+                <View style={[styles.demoTag, { backgroundColor: colors.primarySoft }]}>
+                  <Text style={[styles.demoTagText, { color: colors.primaryDark }]}>
+                    วิเคราะห์โดย Vision AI
                   </Text>
                 </View>
-                {fromText && (
-                  <Text style={styles.typedText}>
-                    {`“${result.text}”${result.groups.length > 1 ? ` · มื้อที่ ${result.index + 1} จาก ${result.groups.length}` : ''}`}
-                  </Text>
-                )}
-                {fromText && result.aiUnavailable && (
-                  <Banner tone="warning" message="ตอนนี้ AI ช่วยแยกไม่ได้ ระบบแยกแบบง่ายให้แทน ตรวจว่ารายการครบไหม" style={styles.mealSection} />
-                )}
-                {fromText && result.unsure && !result.aiUnavailable && (
-                  <Banner tone="info" message="ระบบแยกรายการตามที่พิมพ์ ตรวจว่ารายการครบไหม" style={styles.mealSection} />
-                )}
-                {fromText && day === null && Boolean(result.dayProblem) && (
-                  <Banner tone="warning" icon="calendar-outline" message={result.dayProblem} style={styles.mealSection} />
-                )}
                 <View style={styles.mealSection}>
                   <EntryDayPicker value={shownDay} onChange={setDay} />
                 </View>
@@ -594,9 +391,7 @@ export default function ScanScreen({ navigation }) {
                   key={result.reviewKey}
                   analysis={result}
                   onConfirm={confirmAdd}
-                  onReset={leaveReview}
-                  saveBlocked={saveBlocked}
-                  cancelTitle={fromText ? (canEditText ? 'กลับไปแก้ข้อความ' : 'ไม่บันทึกมื้อที่เหลือ') : undefined}
+                  onReset={reset}
                 />
               </>
             )}

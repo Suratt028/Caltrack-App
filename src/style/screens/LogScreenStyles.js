@@ -21,49 +21,15 @@ export default StyleSheet.create({
     marginBottom: spacing.md,
   },
 
-  // Search field
-  searchWrap: {
-    position: 'relative',
-    flexDirection: 'row',
-    alignItems: 'center',
-    minHeight: size.controlLg,
-    backgroundColor: colors.card,
-    borderRadius: radius.input,
-    marginBottom: spacing.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    ...shadows.soft,
+  // Under the text box
+  sentenceHint: {
+    marginTop: spacing.sm,
+    fontSize: fontSize.sm,
+    lineHeight: lineHeight.sm,
+    color: colors.inkMuted,
   },
-  searchIcon: {
-    position: 'absolute',
-    left: 14,
-    top: 14,
-    zIndex: 2,
-  },
-  searchInput: {
-    flex: 1,
-    borderRadius: radius.input, // so the web focus ring follows the box
-    minHeight: size.control,
-    paddingVertical: spacing.ms,
-    paddingLeft: size.touch,
-    paddingRight: spacing.xxl,
-    fontSize: fontSize.base,
-    color: colors.ink,
-    textAlignVertical: 'center',
-  },
-  clearBtn: {
-    position: 'absolute',
-    right: 2,
-    top: 2,
-    width: size.touch,
-    height: size.touch,
-    borderRadius: radius.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
-    zIndex: 2,
-  },
-  clearBtnPressed: {
-    backgroundColor: colors.mint,
+  splitError: {
+    marginTop: spacing.sm,
   },
 
   focusWrap: {
@@ -156,16 +122,6 @@ export default StyleSheet.create({
   },
 
   // Add manually
-  modeButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs,
-    backgroundColor: colors.mint,
-    paddingHorizontal: spacing.ms,
-    borderRadius: radius.pill,
-    minHeight: size.touch,
-  },
-  modeText: { ...typography.label, color: colors.primary },
   formHint: {
     color: colors.inkMuted,
     fontSize: fontSize.sm,
