@@ -9,12 +9,12 @@
 | ไฟล์ใน `diagram/v2/` | ใช้แทนภาพใน V12.8 |
 | --- | --- |
 | `4_fishbone` | 3.1 |
+| `5_user_journey` | 3.2 |
 | `2_architecture` | 3.3 |
 | `7_use_case` (2 หน้า) | 3.4 |
 | `3_class_diagram` | 3.5 |
 | `1_activity_swimlane` (2 หน้า) | 3.6 |
 | `6_sequence_diagram` (8 หน้า) | 3.7 |
-| `5_user_journey` | ไม่มีในเล่ม ใช้เพิ่มได้ |
 
 แผนภาพอื่นที่ใช้ได้:
 
