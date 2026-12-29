@@ -1,0 +1,39 @@
+<!doctype html>
+<!-- Expo's own page template plus the home-screen tags. Expo fills in the %…% names, scripts and styles. -->
+<html lang="%LANG_ISO_CODE%">
+  <head>
+    <meta charset="utf-8" />
+    <!-- viewport-fit=cover: without it iPhones report no safe area, and the home indicator covers the tab bar. -->
+    <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no, viewport-fit=cover" />
+    <title>%WEB_TITLE%</title>
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <meta name="apple-mobile-web-app-title" content="CalTrack" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <!-- Not black-translucent: that leaves an empty band under the page on iOS 26 and 27 (WebKit bug 313800). -->
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <!-- src/utils/colorScheme.js changes this with the app's own light/dark switch. -->
+    <meta name="theme-color" content="#F7F5F0" />
+    <style id="expo-reset">
+      /* The page itself never scrolls; the app's own ScrollViews do. */
+      html,
+      body {
+        height: 100%;
+      }
+      body {
+        overflow: hidden;
+      }
+      #root {
+        display: flex;
+        height: 100%;
+        flex: 1;
+      }
+    </style>
+  </head>
+
+  <body>
+    <noscript>You need to enable JavaScript to run this app.</noscript>
+    <div id="root"></div>
+  </body>
+</html>

@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Animated, KeyboardAvoidingView, Modal, PanResponder, Pressable, View, useWindowDimensions } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { animateTo, springs } from '../theme/motion';
 import styles from '../style/components/BottomSheetStyles';
 
@@ -9,6 +10,7 @@ const DISMISS_VELOCITY = 0.8;
 /** iOS-style sheet: springs up, dims the page, and closes by dragging the handle or tapping outside. */
 export default function BottomSheet({ visible, onClose, children }) {
   const { height } = useWindowDimensions();
+  const { bottom } = useSafeAreaInsets(); // the sheet's last button stays above the home indicator
   const [mounted, setMounted] = useState(visible);
   const offset = useRef(new Animated.Value(height)).current;
   const latest = useRef({ onClose });
@@ -53,7 +55,7 @@ export default function BottomSheet({ visible, onClose, children }) {
       </Animated.View>
       {/* Keeps fields in the sheet above the phone keyboard. */}
       <KeyboardAvoidingView behavior="padding" style={styles.sheetWrap} pointerEvents="box-none">
-        <Animated.View style={[styles.sheet, { transform: [{ translateY: offset }] }]} accessibilityViewIsModal>
+        <Animated.View style={[styles.sheet, { paddingBottom: bottom, transform: [{ translateY: offset }] }]} accessibilityViewIsModal>
           <View style={styles.grabber} {...pan.panHandlers}>
             <View style={styles.handle} />
           </View>

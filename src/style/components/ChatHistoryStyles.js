@@ -1,11 +1,15 @@
-import { StyleSheet } from 'react-native';
+import { Platform, StyleSheet } from 'react-native';
 import { colors, fontSize, lineHeight, radius, size, spacing } from '../../theme/colors';
 
 const row = { flexDirection: 'row', alignItems: 'center' };
 
 export default StyleSheet.create({
   column: { width: 280, borderRightWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
-  overlay: { flex: 1, flexDirection: 'row', backgroundColor: colors.overlay },
+  overlay: {
+    flex: 1, flexDirection: 'row', backgroundColor: colors.overlay,
+    // Opens outside #root, which keeps the rest of the page clear of a sideways iPhone's notch.
+    ...(Platform.OS === 'web' && { paddingLeft: 'env(safe-area-inset-left)' }),
+  },
   drawer: { width: '84%', maxWidth: 340, backgroundColor: colors.surface },
   backdrop: { flex: 1 },
   panel: { flex: 1, padding: spacing.ms, gap: spacing.sm },

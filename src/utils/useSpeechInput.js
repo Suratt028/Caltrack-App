@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Platform } from 'react-native';
+import { isAppleHomeScreenApp } from './installedApp';
 
-// Browsers only. Expo Go has no speech recognition, so phones use the keyboard's own microphone.
-const Recognition = Platform.OS === 'web' && typeof window !== 'undefined'
+// Browsers only. An iPhone home-screen app has the constructor too, but WebKit doesn't support it there
+// (bug 225298) and it can listen for ever without a result or an error (bug 321436): use the recorder.
+const Recognition = Platform.OS === 'web' && typeof window !== 'undefined' && !isAppleHomeScreenApp
   ? window.SpeechRecognition || window.webkitSpeechRecognition
   : null;
 
