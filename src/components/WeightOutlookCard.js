@@ -11,7 +11,7 @@ const kg = (v) => Math.abs(v).toLocaleString('th-TH', { minimumFractionDigits: 1
 const signed = (v) => (Math.abs(v) < 0.05 ? '±0.0' : `${v > 0 ? '+' : '−'}${kg(v)}`);
 const fmtKcal = (v) => Math.round(v).toLocaleString('th-TH');
 
-function Scenario({ tone, icon, title, caption, result, startWeight }) {
+function Scenario({ tone, icon, title, caption, result, startWeight, stacked }) {
   // Weight gain is shown in neutral gold, never red: this is information, not a verdict.
   const losing = result.change < -0.05;
   const gaining = result.change > 0.05;
@@ -21,10 +21,10 @@ function Scenario({ tone, icon, title, caption, result, startWeight }) {
       ? { bg: colors.turmericSoft, fg: colors.turmericDark }
       : { bg: colors.surfaceMuted, fg: colors.inkMuted };
   return (
-    <View style={[styles.scenario, tone === 'primary' && styles.scenarioPrimary]}>
+    <View style={[styles.scenario, !stacked && styles.scenarioBeside, tone === 'primary' && styles.scenarioPrimary]}>
       <View style={styles.scenarioHead}>
         <Ionicons name={icon} size={18} color={tone === 'primary' ? colors.primary : colors.inkMuted} />
-        <Text style={styles.scenarioTitle} numberOfLines={2}>{title}</Text>
+        <Text style={styles.scenarioTitle}>{title}</Text>
       </View>
       <Text style={styles.scenarioWeight}>
         {`≈ ${kg(result.weight)}`}
@@ -78,6 +78,7 @@ export default function WeightOutlookCard({ logsByDay, tdee, goalKcal, weightKg,
           caption={`เป้า ${fmtKcal(goalKcal)} kcal/วัน`}
           result={out.everyDay}
           startWeight={weightKg}
+          stacked={stacked}
         />
         {out.asBefore ? (
           <Scenario
@@ -87,9 +88,10 @@ export default function WeightOutlookCard({ logsByDay, tdee, goalKcal, weightKg,
             caption={`วันที่บันทึกเฉลี่ย ${fmtKcal(out.avgLoggedKcal)} kcal`}
             result={out.asBefore}
             startWeight={weightKg}
+            stacked={stacked}
           />
         ) : (
-          <View style={[styles.scenario, styles.scenarioEmpty]}>
+          <View style={[styles.scenario, !stacked && styles.scenarioBeside, styles.scenarioEmpty]}>
             <Ionicons name="time-outline" size={18} color={colors.inkMuted} />
             <Text style={styles.scenarioCaption}>บันทึกอย่างน้อย 3 วันเพื่อเทียบกับแบบที่ผ่านมา</Text>
           </View>

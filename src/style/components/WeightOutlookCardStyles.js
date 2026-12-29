@@ -15,6 +15,8 @@ export default StyleSheet.create({
   },
   stripHead: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
+    columnGap: spacing.sm,
     justifyContent: 'space-between',
     alignItems: 'baseline',
     marginBottom: spacing.sm,
@@ -48,19 +50,23 @@ export default StyleSheet.create({
     borderStyle: 'dashed',
   },
   scenarios: {
-    gap: spacing.sm,
+    gap: spacing.ms,
   },
   scenariosRow: {
     flexDirection: 'row',
   },
   scenario: {
-    flex: 1,
-    minWidth: 0,
     padding: spacing.md,
     borderRadius: radius.md,
     borderWidth: 1,
     borderColor: colors.border,
     backgroundColor: colors.surface,
+  },
+  // Equal widths side by side only. In a stacked column, Safari gives boxes with flex: 1 the
+  // same height, and the taller text spills over its edge.
+  scenarioBeside: {
+    flex: 1,
+    minWidth: 0,
   },
   scenarioPrimary: {
     borderColor: colors.primary,
@@ -109,6 +115,7 @@ export default StyleSheet.create({
   },
   scenarioRange: {
     fontSize: fontSize.sm,
+    lineHeight: lineHeight.sm,
     color: colors.inkMuted,
     marginTop: spacing.sm,
     fontVariant: ['tabular-nums'],
@@ -117,7 +124,7 @@ export default StyleSheet.create({
     fontSize: fontSize.sm,
     lineHeight: lineHeight.sm,
     color: colors.inkMuted,
-    marginTop: spacing.xxs,
+    marginTop: spacing.xs,
   },
   note: {
     fontSize: fontSize.sm,
