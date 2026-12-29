@@ -4,6 +4,7 @@
 const crypto = require('crypto');
 const { once } = require('events');
 const { MongoMemoryReplSet } = require('mongodb-memory-server');
+const { cleanMongoMem } = require('../../scripts/clean-mongo-mem');
 
 const TEST_ENV = {
   AUTH_SECRET: 'test-auth-secret-0123456789abcdef0123456789abcdef',
@@ -29,6 +30,7 @@ async function startReplicaSet() {
 }
 
 async function startApiServer({ env = {} } = {}) {
+  await cleanMongoMem();
   const mongod = await startReplicaSet();
   // Set before server.js loads: dotenv never overrides existing variables, so
   // values from a local .env (including the real MONGODB_URI) are ignored.

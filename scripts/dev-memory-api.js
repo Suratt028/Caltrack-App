@@ -2,8 +2,10 @@
 // for trying auth flows (e.g. forgot password) without touching the real database.
 // Reset codes are printed to this console because SMTP_HOST is cleared.
 const { MongoMemoryReplSet } = require('mongodb-memory-server');
+const { cleanMongoMem } = require('./clean-mongo-mem');
 
 (async () => {
+  await cleanMongoMem();
   // A replica set, like Atlas: server.js uses transactions, which a standalone MongoDB refuses.
   const mongod = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
   Object.assign(process.env, {
