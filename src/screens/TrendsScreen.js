@@ -25,6 +25,9 @@ import TrendBarChart from '../components/TrendBarChart';
 import TrendDataTable from '../components/TrendDataTable';
 import styles from '../style/screens/TrendsScreenStyles';
 
+// Averages and comparisons mislead with fewer days; the daily bars show from the first one.
+const MIN_DAYS_FOR_AVERAGE = 3;
+
 const RANGE_OPTIONS = [
   { value: '7', label: '7 วัน' },
   { value: '14', label: '14 วัน' },
@@ -131,7 +134,7 @@ export default function TrendsScreen({ navigation }) {
   const dayData = useMemo(() => rangeDays.filter((day) => day.logged), [rangeDays]);
 
   const loggedDays = dayData;
-  const enough = loggedDays.length >= 3;
+  const showAverages = loggedDays.length >= MIN_DAYS_FOR_AVERAGE;
   const avgKcal = averageKcal(loggedDays) || 0;
   const completeDays = useMemo(() => finishedDays(rangeDays), [rangeDays]);
   const prevAvgKcal = averageKcal(completeDays) || 0;
@@ -378,7 +381,7 @@ export default function TrendsScreen({ navigation }) {
             goalValue={goal || undefined}
             dateRange={days}
           />
-          {enough && !isDesktop && (
+          {showAverages && !isDesktop && (
             <View style={styles.averageStrip} accessible accessibilityHint={headlineNote}>
               <Ionicons name="stats-chart" size={20} color={colors.primary} />
               <Text style={styles.averageTitle}>พลังงานเฉลี่ยต่อวัน</Text>
@@ -387,22 +390,18 @@ export default function TrendsScreen({ navigation }) {
           )}
         </Card>
 
-        {!enough ? (
+        {!loggedDays.length ? (
           <>
             <Card style={styles.tipCard}>
               <EmptyState
                 icon="leaf-outline"
                 title="ยังมีข้อมูลไม่พอสำหรับดูแนวโน้ม"
-                message="เริ่มบันทึกจากมื้อที่สะดวกได้เลย เมื่อมีข้อมูลอย่างน้อย 3 วัน เราจะช่วยแสดงภาพรวมให้คุณเห็น"
+                message={`เริ่มบันทึกจากมื้อที่สะดวกได้เลย กราฟรายวันแสดงตั้งแต่วันแรก ส่วนค่าเฉลี่ยแสดงเมื่อบันทึกครบ ${MIN_DAYS_FOR_AVERAGE} วัน`}
               />
             </Card>
 
             <Card style={styles.tipCard}>
-              <Text style={styles.cardTitle}>
-                {loggedDays.length
-                  ? `บันทึกแล้ว ${loggedDays.length} วัน อีก ${3 - loggedDays.length} วันจะเห็นแนวโน้ม`
-                  : 'ช่วงนี้ยังไม่มีวันที่บันทึก'}
-              </Text>
+              <Text style={styles.cardTitle}>ช่วงนี้ยังไม่มีวันที่บันทึก</Text>
               <Text style={styles.cardBody}>
                 ไม่แสดงกราฟหรือค่าเฉลี่ยแทนข้อมูลที่หายไป คุณเริ่มใหม่ได้ทุกเมื่อ ไม่ต้องย้อนบันทึกให้ครบ
               </Text>
@@ -417,8 +416,14 @@ export default function TrendsScreen({ navigation }) {
           </>
         ) : (
           <>
+            {!showAverages && (
+              <Text style={styles.dayStats}>
+                {`บันทึก ${loggedDays.length} วัน · ค่าเฉลี่ยและจำนวนวันที่อยู่ในเป้าจะแสดงเมื่อบันทึกครบ ${MIN_DAYS_FOR_AVERAGE} วัน`}
+              </Text>
+            )}
+
             {/* Stat cards (desktop, Figma "Desktop web trends") */}
-            {isDesktop && (
+            {showAverages && isDesktop && (
             <View style={styles.statRow}>
               <TrendStatCard
                 title="พลังงานเฉลี่ยต่อวัน"
@@ -463,7 +468,7 @@ export default function TrendsScreen({ navigation }) {
               </Text>
             </Card>
 
-            {!isDesktop && (
+            {showAverages && !isDesktop && (
               <Text style={styles.dayStats}>
                 {[`บันทึก ${loggedDays.length} วัน`, goal && `อยู่ในเป้า ${withinGoalText}`, headlineNote].filter(Boolean).join(' · ')}
               </Text>
@@ -494,15 +499,17 @@ export default function TrendsScreen({ navigation }) {
             </View>
 
             {/* Reminder */}
-            <Card style={styles.mintCard}>
-              <View style={styles.reminderHead}>
-                <Ionicons name="leaf-outline" size={20} color={colors.primary} />
-                <Text style={styles.reminderTitle}>แต่ละวันไม่จำเป็นต้องเหมือนกัน</Text>
-              </View>
-              <Text style={styles.reminderBody}>
-                {`วันที่บันทึกก่อนหน้าเฉลี่ย ${formatNumber(prevAvgKcal)} kcal โดยนับเฉพาะวันที่มีข้อมูล วันที่ไม่มีรายการจะไม่ถูกนับ`}
-              </Text>
-            </Card>
+            {showAverages && (
+              <Card style={styles.mintCard}>
+                <View style={styles.reminderHead}>
+                  <Ionicons name="leaf-outline" size={20} color={colors.primary} />
+                  <Text style={styles.reminderTitle}>แต่ละวันไม่จำเป็นต้องเหมือนกัน</Text>
+                </View>
+                <Text style={styles.reminderBody}>
+                  {`วันที่บันทึกก่อนหน้าเฉลี่ย ${formatNumber(prevAvgKcal)} kcal โดยนับเฉพาะวันที่มีข้อมูล วันที่ไม่มีรายการจะไม่ถูกนับ`}
+                </Text>
+              </Card>
+            )}
 
             {/* Daily numbers table (desktop, Figma "ตัวเลขรายวัน") */}
             {isDesktop && (
