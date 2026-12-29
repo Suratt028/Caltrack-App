@@ -24,7 +24,6 @@ import InstallHint from '../components/InstallHint';
 import { isDemoUser } from '../data/demoData';
 import AnnouncementsBanner from '../components/AnnouncementsBanner';
 import { calculateAgeBasedMacroGoals, calculateBMI, getBMICategory, todayKey } from '../utils/calculations';
-import { confirmAction } from '../utils/confirm';
 import { compareEntryTimes, entryClock, entryServing } from '../utils/logEntry';
 import { previousDayKey } from '../utils/logDate';
 import { thaiDate, thaiDateLong } from '../utils/thaiDate';
@@ -106,7 +105,7 @@ export default function HomeScreen({ navigation }) {
   }, [navigation]);
   const bodyCheck = useBodyCheck(today);
   const noticeTimer = useRef(null);
-  const [editing, setEditing] = useState(null); // { entry, dateKey }
+  const [editing, setEditing] = useState(null); // { entry, dateKey, removing }
   const [copyingMeal, setCopyingMeal] = useState(null);
   const copying = useRef(false); // blocks a second tap before the next render
   const [copies, setCopies] = useState({});
@@ -157,27 +156,26 @@ export default function HomeScreen({ navigation }) {
     }
   };
 
-  const askRemove = (entry, onConfirmed, dateKey = selectedKey) => {
-    if (copying.current) return;
-    confirmAction({
-      title: `ลบรายการนี้ออกจากบันทึก${dateKey === todayKey() ? 'วันนี้' : ''}?`,
-      message: `${entry.name} · ${Math.round(Number(entry.kcal) || 0)} kcal`,
-      confirmLabel: 'ลบรายการ',
-      onConfirm: async () => {
-        if (copying.current) return;
-        copying.current = true;
-        onConfirmed?.();
-        try {
-          await removeFoodLog(entry.id, dateKey);
-          dropCopyUndo(entry.id, dateKey);
-          showNotice(`ลบ "${entry.name}" แล้ว`);
-        } catch (error) {
-          showNotice(error?.message || 'ลบรายการไม่สำเร็จ กรุณาลองใหม่อีกครั้ง', 'error');
-        } finally {
-          copying.current = false;
-        }
-      },
-    });
+  // Every way to delete an entry ends in the same question (RemoveEntryCard).
+  const askRemove = (entry, dateKey = selectedKey) => {
+    if (!copying.current) setEditing({ entry, dateKey, removing: true });
+  };
+
+  const removeAsked = async () => {
+    // The card can still be tapped while it slides away.
+    if (copying.current || !editing) return;
+    const { entry, dateKey } = editing;
+    copying.current = true;
+    setEditing(null);
+    try {
+      await removeFoodLog(entry.id, dateKey);
+      dropCopyUndo(entry.id, dateKey);
+      showNotice(`ลบ "${entry.name}" แล้ว`);
+    } catch (error) {
+      showNotice(error?.message || 'ลบรายการไม่สำเร็จ กรุณาลองใหม่อีกครั้ง', 'error');
+    } finally {
+      copying.current = false;
+    }
   };
 
   const saveEdit = async (patch) => {
@@ -587,7 +585,14 @@ export default function HomeScreen({ navigation }) {
     : `${dayTitle} · ${kcalLeft >= 0 ? 'เหลือ' : 'เกินเป้า'} ${formatNumber(Math.abs(kcalLeft))} kcal`;
 
   const editSheet = (
-    <EntryEditSheet entry={editing?.entry ?? null} onClose={() => setEditing(null)} onSave={saveEdit} onRemove={() => askRemove(editing.entry, () => setEditing(null), editing.dateKey)} />
+    <EntryEditSheet
+      editing={editing}
+      onClose={() => setEditing(null)}
+      onSave={saveEdit}
+      onAskRemove={() => editing && askRemove(editing.entry, editing.dateKey)}
+      onEdit={() => setEditing((current) => current && { ...current, removing: false })}
+      onRemove={removeAsked}
+    />
   );
 
   const nextMealKey = defaultMealForNow();
