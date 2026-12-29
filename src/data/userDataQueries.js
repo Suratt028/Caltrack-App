@@ -71,7 +71,8 @@ export function prefetchUserData(queryClient, user) {
 // (optimistic updates and an offline queue come with the next phase).
 
 export async function completeOnboarding(queryClient, user, rawProfile) {
-  const merged = { ...rawProfile, ...buildProfileGoals(rawProfile) };
+  // Weight and height were just entered: the next check is 7 days from today.
+  const merged = { ...rawProfile, ...buildProfileGoals(rawProfile), bodyCheckedOn: todayKey() };
   const shared = isRemoteUser(user) ? await saveProfile(user.id, merged) : merged;
   const next = mapRemoteProfile(shared) || merged;
   queryClient.setQueryData(userDataKeys.profile(user?.id), next);

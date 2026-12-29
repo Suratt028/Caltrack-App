@@ -227,7 +227,7 @@ GET    /api/profiles/:userId
 PUT    /api/profiles/:userId
 DELETE /api/profiles/:userId
 GET    /api/weights/:userId
-PUT    /api/weights/:userId/:dateKey
+PUT    /api/weights/:userId/:dateKey   # { weightKg, heightCm?, profilePatch? } มี heightCm = ยืนยันทั้งสองค่า เริ่มนับ 7 วันใหม่
 DELETE /api/users/:userId/data
 GET    /api/logs/:userId
 POST   /api/logs/:userId
