@@ -549,7 +549,7 @@ sequenceDiagram
 | GET | `/api/admin/users/:userId/logs` | แอดมิน | บันทึกอาหารของผู้ใช้ |
 | GET | `/api/admin/foods` | แอดมิน | รายการอาหาร |
 | POST | `/api/admin/foods` | แอดมิน | เพิ่มอาหาร |
-| PATCH | `/api/admin/foods/:foodId` | แอดมิน | แก้อาหาร |
+| PATCH | `/api/admin/foods/:foodId` | แอดมิน | แก้ชื่อและสารอาหารของอาหาร ฟิลด์อื่นตอบ 400 |
 | DELETE | `/api/admin/foods/:foodId` | แอดมิน | ลบอาหาร |
 | GET | `/api/admin/announcements` | แอดมิน | ประกาศทั้งหมด |
 | POST | `/api/admin/announcements` | แอดมิน | เพิ่มประกาศ |

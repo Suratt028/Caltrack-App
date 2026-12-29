@@ -61,7 +61,7 @@
 
 | บรรทัด | ข้อความเดิม | ที่ถูกต้อง | หลักฐาน |
 | --- | --- | --- | --- |
-| 143–164 | รายการวิธีทดสอบ | มีชุดทดสอบอัตโนมัติ 509 รายการแล้ว ส่วนการทดสอบด้วยคนไม่มีบันทึกผล | [05](05-test-summary.md) |
+| 143–164 | รายการวิธีทดสอบ | มีชุดทดสอบอัตโนมัติ 529 รายการ และทดสอบระบบบนเว็บแล้ว 16 กรณี | [05](05-test-summary.md) |
 | 151 | ทดสอบ `/api/ai/scan` | ต้องส่ง token ผู้ใช้ และอายุในโปรไฟล์ต้อง 18 ปีขึ้นไป ผู้ไม่มีบัญชีใช้ `/api/ai/scan/trial` ได้ 3 ครั้งต่อ IP ต่อวันตามค่าเริ่มต้น หลังยืนยันอายุ | `server.js:2454-2462` |
 | 153, 177 | ไม่มี key ได้เมนูตัวอย่าง `fallback_no_key` | ได้ HTTP 503 ไม่มีค่า `fallback_no_key` ในโค้ด | `server.js` (`handleScan`) |
 | 158 | ทดสอบการเรนเดอร์หน้าจอ | ไม่มีเทสต์อัตโนมัติของหน้าจอ | `tests/` |
@@ -87,5 +87,5 @@
 | ไม่มีการแจ้งเตือน | มีบนมือถือ เวลา 20:00 เมื่อยังไม่บันทึกอาหาร และ 30 นาทีก่อนประกาศเริ่ม | `src/services/reminderService.js`, `src/utils/noticeReminders.js` |
 | แอดมินมี 7 เมนู | มี 8 เมนู เพิ่ม Announcements | `src/screens/Admin/AdminScreen.js:29` |
 | 11 คอลเลกชัน | 15 เพิ่ม `passwordResets`, `announcements`, `scanQuotas`, `chatConversations` | `server.js`, `server/scanQuota.js`, `server/chatHistory.js` |
-| ประมาณ 39 test case ใน 6 ไฟล์ | 509 รายการใน 69 ไฟล์ | `tests/` |
+| ประมาณ 39 test case ใน 6 ไฟล์ | 529 รายการใน 72 ไฟล์ | `tests/` |
 | React Native 0.86, Expo 57 | React Native 0.88.1, Expo 58 | `package.json` |
